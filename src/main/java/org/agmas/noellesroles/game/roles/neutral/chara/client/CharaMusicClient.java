@@ -2,7 +2,6 @@ package org.agmas.noellesroles.game.roles.neutral.chara.client;
 
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.cca.SREWorldBlackoutComponent;
-import io.wifi.starrailexpress.game.GameUtils;
 import io.wifi.starrailexpress.content.mail.MailboxScreen;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
@@ -14,7 +13,6 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import org.agmas.noellesroles.client.MomentMusicClient;
 import org.agmas.noellesroles.client.screen.RoleIntroduceScreen;
-import org.agmas.noellesroles.game.roles.neutral.chara.CharaRole;
 import static org.agmas.noellesroles.game.roles.neutral.chara.CharaSounds.*;
 
 /** 客户端独占音乐轨；时刻音乐始终拥有抢占权。 */
@@ -143,9 +141,11 @@ public final class CharaMusicClient {
             if (now < bellNobodyUntilMs) nobodyVolume = CharaClientConfig.full() ? .42F : .28F;
             else if (CharaHud.inRound() && CharaHud.state().getInt("lv") >= 13 && CharaHud.state().getInt("lv") < 19)
                 nobodyVolume = CharaClientConfig.full() ? .28F : .18F;
-            else if (publicTier >= 13 && !(SREGameWorldComponent.KEY.get(client.level).getRole(client.player) instanceof CharaRole)
-                    && GameUtils.isPlayerAliveAndSurvival(client.player) && SREWorldBlackoutComponent.KEY.get(client.level).isBlackoutActive())
-                nobodyVolume = CharaClientConfig.full() ? .24F : .16F;
+            else if (publicTier >= 13) {
+                boolean blackout = SREWorldBlackoutComponent.KEY.get(client.level).isBlackoutActive();
+                nobodyVolume = blackout ? (CharaClientConfig.full() ? .34F : .22F)
+                        : (CharaClientConfig.full() ? .24F : .16F);
+            }
         }
         nobodyTrack = update(client, nobodyTrack, CHARA_NOBODY_CAME, nobodyVolume, 7, voidTrack == null && pacifistTrack == null);
         voidTrack = update(client, voidTrack, CHARA_VOID_DIALOGUE, voidVolume, 12, nobodyTrack == null && pacifistTrack == null);

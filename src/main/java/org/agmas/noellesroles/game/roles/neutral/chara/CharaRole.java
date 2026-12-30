@@ -60,6 +60,7 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
     public static final int KILL_COINS = 60;
     public static final int RIVAL_KILL_COINS = 80;
     public static final int ABSORB_COINS = 25;
+    static final int ABSORB_CAP = 30;
     public static final int BASE_MAX_SPRINT_TIME = (int) (TMMRoles.CIVILIAN.getMaxSprintTime() * 2.5);
 
     static final ResourceLocation CHARA_CRIT_BREAK_PHASE = Noellesroles.id("chara_crit_break");
@@ -376,10 +377,14 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
         soundWorld(player, CharaSounds.BLOCK);
         CharaPackets.fx(player, shot ? CharaPackets.FxType.DEFLECT : CharaPackets.FxType.BLOCK, player.getEyePosition().add(player.getLookAngle().scale(.85)));
         boolean countered = canCounter && CharaMeta.counter(player, attacker, data);
+        data.parryStreak++;
+        data.maxParryStreak = Math.max(data.maxParryStreak, data.parryStreak);
         data.publish();
-        if (!canCounter) return true;
-        if (!countered) data.narrate(player, "parry", attacker.getScoreboardName());
-        CharaReplay.parry(player, attacker, countered);
+        if (!countered) {
+            if (data.parryStreak >= 2) CharaPackets.say(player, "parry_streak");
+            else if (canCounter) data.narrate(player, shot ? "deflect" : "parry", attacker.getScoreboardName());
+        }
+        if (canCounter) CharaReplay.parry(player, attacker, countered);
         return true;
     }
 
@@ -602,7 +607,8 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
         CharaPackets.fx(owner, CharaPackets.FxType.KNIFE_RIPOSTE, victim.position().add(0, victim.getBbHeight() * .6, 0));
         GameUtils.killPlayer(victim, true, owner, GameConstants.DeathReasons.KNIFE);
         owner.swing(InteractionHand.MAIN_HAND);
-        data.later(12, () -> CharaPackets.say(owner, "riposte_hit"));
+        if (GameUtils.isPlayerAliveAndSurvival(victim))
+            data.later(12, () -> CharaPackets.say(owner, "riposte_hit"));
     }
 
     @Override public boolean onUseKnifeHit(Player player, Player target) {
@@ -622,7 +628,9 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
     private static void perfectKill(ServerPlayer owner, Player victim, CharaRoleData d, boolean genocide) {
         long now = owner.level().getGameTime();
         if (!genocide) owner.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 30, 0));
-        if (++d.perfectStreak >= 2) d.later(16, () -> CharaPackets.say(owner, "perfect_streak"));
+        d.perfectStreak++;
+        d.maxPerfectStreak = Math.max(d.maxPerfectStreak, d.perfectStreak);
+        if (d.perfectStreak >= 2) d.later(16, () -> CharaPackets.say(owner, "perfect_streak"));
         if (genocide) {
             // 刀冷却压至 50 刻，连斩态持续 110 刻（5.5 秒），留出 3 秒充裕的绿区翻倍衔接窗。
             d.frenzyUntil = now + 110;
@@ -667,7 +675,7 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
     static boolean senseBody(ServerPlayer p, PlayerBodyEntity body) {
         var c = body.getComponent();
         var data = data(p);
-        return data != null && data.level > 1 && data.level < 19 && data.absorbedSouls < 30
+        return data != null && data.level > 1 && data.level < 19 && data.absorbedSouls < ABSORB_CAP
                 && data.souls < data.threshold - 1 && !body.isRemoved() && !body.isNonInteractable() && p.level() == body.level()
                 && p.distanceToSqr(body) <= (double) corpseSenseRange(data.level) * corpseSenseRange(data.level)
                 && !c.isFakeBody && !c.vultured && !c.isAshen() && !p.getUUID().equals(c.getKillerUuid())
@@ -851,6 +859,8 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
             var end = io.wifi.starrailexpress.cca.SREGameRoundEndComponent.KEY.get(level);
             var peacefulPlayers = new java.util.HashSet<java.util.UUID>();
             each(level, p -> {
+                if (end.getWinStatus().isInnocentWin() && GameUtils.isPlayerAliveAndSurvival(p)
+                        && CharaMeta.wasPacified(level, p)) CharaPackets.say(p, "pacified_win");
                 var d = data(p);
                 if (d != null && peaceful(p, d, end.getWinStatus())) peacefulPlayers.add(p.getUUID());
             });
@@ -882,9 +892,9 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
                 if (!metaNoteRecorded[0] && (erasedRound ? erased : peacefulPlayers.isEmpty() || peace)) {
                     metaNoteRecorded[0] = CharaReplay.recordRoundMetaNote(level, d, erased, peace);
                 }
-                CharaPackets.say(p, d.refugeeHijack ? erased ? "lobby_hijack_win" : d.timeoutLoss ? "lobby_hijack_timeout" : "lobby_hijack_repel" : d.timeoutLoss ? "lobby_timeout" : erased ? "lobby_win" : peace ? "lobby_peace" : d.judgeLoss ? "lobby_judge_loss"
-                        : d.level == 1 ? "lobby_peace_loss" : "lobby_loss");
-                if (peace && d.notebook.hesitations > 0) CharaPackets.say(p, "memory.peace");
+                String recap = lobbyLine(d, erased, peace);
+                CharaPackets.say(p, recap);
+                if (recap.equals("lobby_peace") && d.notebook.hesitations > 0) CharaPackets.say(p, "memory.peace");
                 if (peace && !d.peaceShown) {
                     d.peaceShown = true;
                     CharaPackets.play(p, CharaPackets.Scene.PEACE);
@@ -919,6 +929,8 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
             CharaMeta.markRecentKill(p.serverLevel(), p.getUUID(), 360);
             var d = data(p);
             boolean genocide = d != null && !d.erased && CharaMeta.isGenocideOwner(p);
+            boolean riposteKill = d != null && !d.erased && isRiposteImpact(p, victim);
+            if (riposteKill) CharaPackets.say(p, "riposte_kill");
             if (d != null && !d.erased && d.hitPerfect && knifeImpact(p, victim)) perfectKill(p, victim, d, genocide);
             if (genocide) {
                 d.hp = Math.min(d.maxHp, d.hp + 20);
@@ -955,7 +967,7 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
             d.fall(p);
             d.notebook.kill(p, victim, d);
             d.gain(p, rival ? 25 : 20);
-            if (!d.hitPerfect || !knifeImpact(p, victim)) {
+            if (!riposteKill && (!d.hitPerfect || !knifeImpact(p, victim))) {
                 int preyCount = oldPreyCount;
                 String stage = d.level < 7 ? "kill_early" : d.level < 13 ? "kill_mid" : "kill_late";
                 d.later(17, () -> {
@@ -1007,6 +1019,20 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
 
     private static boolean lastSurvivor(ServerPlayer owner) {
         return CharaMeta.countSurvivors(owner.serverLevel(), owner, null, null) == 0;
+    }
+
+    private static String lobbyLine(CharaRoleData d, boolean erased, boolean peace) {
+        if (d.refugeeHijack)
+            return erased ? "lobby_hijack_win" : d.timeoutLoss ? "lobby_hijack_timeout" : "lobby_hijack_repel";
+        if (erased) {
+            if (d.notebook.hadSavedAny()) return "lobby_betrayal";
+            if (d.maxPerfectStreak >= 3 || d.maxParryStreak >= 2) return "lobby_flawless_blade";
+            return "lobby_win";
+        }
+        if (peace) return d.notebook.hesitations >= 3 ? "lobby_hesitant_saint" : "lobby_peace";
+        if (d.timeoutLoss) return "lobby_timeout";
+        if (d.judgeLoss) return "lobby_judge_loss";
+        return d.level == 1 ? "lobby_peace_loss" : "lobby_loss";
     }
 
     @Override public WinStatus checkWin(ServerPlayer p, WinStatus status) {

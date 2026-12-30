@@ -41,6 +41,7 @@ public final class CharaRoleData extends SimpleRoleData {
     final Set<UUID> met = new HashSet<>();
     int nextMemory;
     int souls, threshold, absorbedSouls, hope, heroicDeeds, hopeStage = 1;
+    boolean absorbCapNotified, milestoneLv7, milestoneLv13, milestoneAlmost;
     int judges, survivors, limit;
     CharaPackets.Choice actMode = CharaPackets.Choice.CHECK;
     final CharaNotebook notebook = new CharaNotebook();
@@ -57,6 +58,7 @@ public final class CharaRoleData extends SimpleRoleData {
     float releaseTicks;
     boolean hitPerfect, lastHitRiposte, riposteActive;
     int perfectStreak, ripostePendingCd;
+    int parryStreak, maxParryStreak, maxPerfectStreak;
     long riposteUntil, frenzyUntil;
     UUID riposteTarget;
     int awakenBaseTicks;
@@ -142,6 +144,7 @@ public final class CharaRoleData extends SimpleRoleData {
     }
 
     public void restoreDesperadoHealth() {
+        if (player instanceof ServerPlayer p) CharaMeta.refreshAtmosphere(p.serverLevel(), null);
         if (hpBeforeDesperado <= 0) return;
         hp = Math.min(maxHp, hpBeforeDesperado);
         hpBeforeDesperado = 0;
@@ -336,6 +339,10 @@ public final class CharaRoleData extends SimpleRoleData {
             later(9, () -> CharaRole.sound(p, CharaSounds.LEVEL_UP));
             CharaMeta.advance(p, this, previous);
         }
+        if (!milestoneAlmost && level >= 2 && level < 19 && threshold > souls && threshold - souls <= 20) {
+            milestoneAlmost = true;
+            CharaPackets.say(p, "milestone_almost");
+        }
         publish();
     }
 
@@ -371,7 +378,7 @@ public final class CharaRoleData extends SimpleRoleData {
         clearRiposte();
         chargeStartTick = hitTick = -1;
         guardUntil = stabUntil = frenzyUntil = 0;
-        perfectStreak = 0;
+        parryStreak = perfectStreak = 0;
         hitPerfect = pendingCritBreak = lastHitRiposte = false;
     }
 
@@ -490,6 +497,7 @@ public final class CharaRoleData extends SimpleRoleData {
                 clearRiposte();
                 if (CharaRole.data(p) == this) publish();
             } else if (now >= riposteUntil) {
+                if (riposteActive) CharaPackets.say(p, "riposte_miss");
                 if (ripostePendingCd > 0 && knifeAt <= now) {
                     knifeAt = now + ripostePendingCd;
                     p.getCooldowns().addCooldown(CharaItems.KNIFE, ripostePendingCd);
@@ -578,6 +586,7 @@ public final class CharaRoleData extends SimpleRoleData {
                 knifeAt = staggerUntil;
                 p.getCooldowns().addCooldown(CharaItems.KNIFE, 14);
             }
+            parryStreak = 0;
             later(6, () -> CharaPackets.say(p, "guard_whiff"));
             publish();
         }
@@ -624,9 +633,9 @@ public final class CharaRoleData extends SimpleRoleData {
                 lastFootstep = p.position();
             }
             if (now % 80 == 0) CharaRole.each(p.serverLevel(), other -> {
-                if (other != p && other.distanceToSqr(p) <= 36 && GameUtils.isPlayerAliveAndSurvival(other))
-                    other.playNotifySound(net.minecraft.sounds.SoundEvents.WARDEN_HEARTBEAT,
-                            net.minecraft.sounds.SoundSource.PLAYERS, .16F, .72F);
+                double distanceSq = other.distanceToSqr(p);
+                if (other != p && distanceSq <= 100 && GameUtils.isPlayerAliveAndSurvival(other))
+                    CharaMeta.heartbeat(other, .28F - .014F * (float) Math.sqrt(distanceSq), .72F);
             });
         }
         if (body != null) {
@@ -649,6 +658,10 @@ public final class CharaRoleData extends SimpleRoleData {
                         int amount = Math.min(5, threshold - 1 - souls);
                         absorbedSouls += amount;
                         gain(p, amount);
+                        if (!absorbCapNotified && absorbedSouls >= CharaRole.ABSORB_CAP) {
+                            absorbCapNotified = true;
+                            CharaPackets.say(p, "absorb_cap");
+                        } else CharaPackets.say(p, "absorb_done");
                         CharaReplay.absorb(p, victimId, level);
                         body = null;
                     } else cancelAbsorb(p);

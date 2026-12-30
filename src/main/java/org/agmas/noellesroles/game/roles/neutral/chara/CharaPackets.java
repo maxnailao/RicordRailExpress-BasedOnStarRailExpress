@@ -235,7 +235,17 @@ public final class CharaPackets {
         @Override public Type<SoulRequest> type() { return ID; }
     }
 
+    public record HeartbeatPreference(boolean enabled) implements CustomPacketPayload {
+        public static final Type<HeartbeatPreference> ID = new Type<>(Noellesroles.id("chara_heartbeat_preference"));
+        static final StreamCodec<FriendlyByteBuf, HeartbeatPreference> CODEC = StreamCodec.composite(
+                ByteBufCodecs.BOOL, HeartbeatPreference::enabled, HeartbeatPreference::new);
+        @Override public Type<HeartbeatPreference> type() { return ID; }
+    }
+
     public static void register() {
+        PayloadTypeRegistry.playC2S().register(HeartbeatPreference.ID, HeartbeatPreference.CODEC);
+        ServerPlayNetworking.registerGlobalReceiver(HeartbeatPreference.ID, (msg, ctx) ->
+                CharaMeta.setHeartbeatEnabled(ctx.player(), msg.enabled()));
         PayloadTypeRegistry.playS2C().register(CharaArchiveSyncS2C.ID, CharaArchiveSyncS2C.CODEC);
         PayloadTypeRegistry.playC2S().register(SoulRequest.ID, SoulRequest.CODEC);
         ServerPlayNetworking.registerGlobalReceiver(SoulRequest.ID, (msg, ctx) -> {

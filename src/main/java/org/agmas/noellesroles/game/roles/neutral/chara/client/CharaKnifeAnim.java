@@ -45,7 +45,7 @@ public final class CharaKnifeAnim {
     private static long equipStart = -500, inspectAt, gazeAt;
     private static int lastSlot = -1, flourish, quietTicks, stare, inspection;
     private static float sprint, previousSprint;
-    private static boolean heldReal;
+    private static boolean heldReal, inspectSpoke;
     private static UUID watched;
     private static final DustParticleOptions EMBER = new DustParticleOptions(new Vector3f(.9F, .02F, .07F), .45F);
 
@@ -192,7 +192,24 @@ public final class CharaKnifeAnim {
             if (inspection == 5) inspection = 6;
             if (CharaClientArchive.isSoulless() && p.getRandom().nextInt(5) == 0) inspection = 5;
             inspectAt = now;
+            inspectSpoke = false;
             quietTicks = 0;
+        }
+        if (!inspectSpoke && inspectAge(now) >= 720) {
+            inspectSpoke = true;
+            CharaDialogueOverlay.sayInspect(switch (inspection) {
+                case 0 -> "inspect.glint";
+                case 1 -> {
+                    var state = CharaHud.state();
+                    float hpRatio = (float) state.getInt("hp") / Math.max(1, state.getInt("maxHp"));
+                    yield hpRatio < .4F ? "inspect.heart_low" : "inspect.heart";
+                }
+                case 2 -> "inspect.nines";
+                case 3 -> "inspect.remnant";
+                case 4 -> "inspect.rewind";
+                case 5 -> "inspect.soulless";
+                default -> "inspect.lag";
+            });
         }
     }
 

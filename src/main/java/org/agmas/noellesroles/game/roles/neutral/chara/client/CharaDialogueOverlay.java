@@ -63,8 +63,11 @@ public final class CharaDialogueOverlay {
             refugeeIntro = key != null && key.startsWith("meta.refugee_intro");
         }
     }
-    private static final Set<String> TAUNTS = Set.of("whiff", "whiff_streak", "guard_whiff", "slash_whiff",
+    private static final Set<String> TAUNTS = Set.of("whiff", "whiff_streak", "guard_whiff", "slash_whiff", "riposte_miss",
             "draw_abort", "memory.abort_twice", "memory.abort_more", "star_hurry", "no_shadow", "corrupt");
+    private static final Set<String> HIGHLIGHTS = Set.of("lv13_dread", "deflect", "parry_streak", "riposte_kill",
+            "absorb_cap", "milestone_lv7", "milestone_lv13", "milestone_almost", "refuse_attacker", "erase_graze",
+            "last_judge_self", "last_judge_chara", "ward_saved", "load_frisk", "pacified_win");
     private static final Set<String> URGENT = Set.of("draw", "nobody", "wrist", "fall", "hurt_low", "passive",
             "gcheck_target", "gcheck_bounty", "break_hit_weapon", "break_hit_empty", "break_target_weapon",
             "break_target_empty", "bell_triggered", "erase_kill", "erase_combo_kill", "erase_shield_break",
@@ -78,6 +81,8 @@ public final class CharaDialogueOverlay {
     private static final ArrayDeque<String> recent = new ArrayDeque<>();
     private static final Map<String, Long> ready = new HashMap<>();
     private static final Set<String> seen = new HashSet<>();
+    private static final Set<String> seenInspects = new HashSet<>();
+    private static long nextInspect;
     private static Bubble current;
     private static Screen owner;
     private static final long HEART_DURATION_MS = 25_000;
@@ -102,6 +107,8 @@ public final class CharaDialogueOverlay {
         queue.clear();
         ready.clear();
         seen.clear();
+        seenInspects.clear();
+        nextInspect = 0;
         pendingPostMatchOutcome = null;
         pendingCommandKey = null;
         pendingCommandArgs = new Object[0];
@@ -125,7 +132,7 @@ public final class CharaDialogueOverlay {
         return new Line(key, CharaClientArchive.text(chosen, args).getString());
     }
     private static boolean urgent(String key) {
-        return key.startsWith("cross.") || key.startsWith("chaos.") || key.startsWith("memory.") || key.startsWith("hijack_") || key.startsWith("refugee_omen_") || key.startsWith("refugee_self.") || key.equals("lobby_chara_refugee_win") || URGENT.contains(key) || key.startsWith("saved_") || key.startsWith("check.") || key.startsWith("gcheck.")
+        return HIGHLIGHTS.contains(key) || key.startsWith("cross.") || key.startsWith("chaos.") || key.startsWith("memory.") || key.startsWith("hijack_") || key.startsWith("refugee_omen_") || key.startsWith("refugee_self.") || key.equals("lobby_chara_refugee_win") || URGENT.contains(key) || key.startsWith("saved_") || key.startsWith("check.") || key.startsWith("gcheck.")
                 || key.startsWith("eat_") && !key.equals("eat_topped");
     }
     private static void begin(Line line) {
@@ -198,8 +205,8 @@ public final class CharaDialogueOverlay {
             if (!CharaMetaMemory.inCalm()) { queue.clear(); begin(pick(key)); }
         } else if (key.startsWith("lobby_")) {
             pendingPostMatchOutcome = switch (key) {
-                case "lobby_win" -> "win";
-                case "lobby_peace" -> "peace";
+                case "lobby_win", "lobby_betrayal", "lobby_flawless_blade" -> "win";
+                case "lobby_peace", "lobby_hesitant_saint" -> "peace";
                 case "lobby_judge_loss" -> "judge_loss";
                 case "lobby_timeout" -> "timeout";
                 default -> "loss";
@@ -253,6 +260,14 @@ public final class CharaDialogueOverlay {
             begin(pick(key + ".hud", args));
         }
     }
+    static void sayInspect(String key) {
+        long now = Util.getMillis();
+        if (!CharaClientConfig.full() || CharaMetaMemory.inCalm() || now < nextInspect) return;
+        if (!seenInspects.add(key) && ThreadLocalRandom.current().nextInt(100) >= 40) return;
+        nextInspect = now + 35_000;
+        begin(pick(key));
+    }
+
     private static void say(String key, Object... args) {
         if (!CharaClientConfig.enabled() || CharaMetaMemory.inCalm()) return;
         String group = switch (key) {
@@ -261,6 +276,11 @@ public final class CharaDialogueOverlay {
             default -> key.startsWith("kill_") ? "kill" : key;
         };
         int seconds = switch (group) {
+            case "deflect", "riposte_kill" -> 20;
+            case "parry_streak" -> 25;
+            case "riposte_miss" -> 35;
+            case "absorb_done" -> 40;
+            case "erase_graze" -> 30;
             case "riposte_hit" -> 45; case "perfect_streak" -> 60;
             case "shockwave_kill" -> 55; case "genocide_frenzy" -> 40;
             case "food_denied" -> 3; case "kill" -> 55; case "crit" -> 75; case "whiff" -> 16;
@@ -269,7 +289,8 @@ public final class CharaDialogueOverlay {
             default -> 0;
         };
         int chance = switch (group) {
-            case "riposte_hit", "shockwave_kill" -> 65;
+            case "riposte_hit", "riposte_miss", "shockwave_kill" -> 65;
+            case "absorb_done" -> 40;
             case "perfect_streak" -> 70; case "genocide_frenzy" -> 50;
             case "kill", "corpse" -> 40; case "crit" -> 55; case "whiff", "guard_whiff" -> 75;
             case "slash_whiff" -> 85; case "parry" -> 60; case "eat_topped" -> 25; default -> 100;
@@ -279,16 +300,20 @@ public final class CharaDialogueOverlay {
         if (current != null && current.allowInteractive && !urgent) return;
         if (taunt && (current != null && current.key.equals(key) || queue.stream().anyMatch(line -> line.key.equals(key)))) return;
         if ((!urgent && !taunt && now < nextAmbient) || now < ready.getOrDefault(group, 0L)) return;
-        if (!taunt && !CharaClientConfig.full() && (seconds > 0 || key.equals("eat_topped"))) return;
+        if (!taunt && !HIGHLIGHTS.contains(key) && !CharaClientConfig.full() && (seconds > 0 || key.equals("eat_topped"))) return;
         if (ThreadLocalRandom.current().nextInt(100) >= chance) return;
         if (key.equals("fall") || key.equals("draw")) queue.clear();
         if (seconds > 0) ready.put(group, now + seconds * 1000L);
         if (!taunt && !group.equals("food_denied")) nextAmbient = now + 20_000;
         var line = pick(key, args);
+        // 同一击可同时堕落、跨级和接近审判，按触发顺序展示。
+        boolean followUp = current != null && HIGHLIGHTS.contains(key)
+                && (current.key.equals("fall") || HIGHLIGHTS.contains(current.key));
         if (current != null && (current.key.equals("bell_triggered") && key.equals("nobody")
                 || current.key.equals("fall") && key.equals("memory.after_save")
                 || current.key.equals("lobby_peace") && key.equals("memory.peace"))) queue.addFirst(line);
-        else if (current == null || key.startsWith("cross.") || urgent && (!current.key.equals("draw") || key.equals("fall") || key.equals("genocide_timeout"))) begin(line);
+        else if (current == null || key.startsWith("cross.") || urgent && !followUp
+                && (!current.key.equals("draw") || key.equals("fall") || key.equals("genocide_timeout"))) begin(line);
         else { if (queue.size() >= 8) queue.removeLast(); queue.add(line); }
     }
     public static boolean hasVisibleBubble() {
@@ -510,7 +535,10 @@ public final class CharaDialogueOverlay {
         return switch (key) {
             case "cross.conspirator_lv1_target", "cross.manipulator_frisk", "cross.psychologist_frisk",
                     "cross.corpse_copy_frisk", "cross.voodoo_frisk_refuse_chara" -> CharaSounds.TXT_NARRATOR;
-            case "miss", "resolve", "hijack_resolve", "genocide_judge_gun" -> CharaSounds.TXT_JUDGE;
+            case "lv13_dread", "refuse_attacker", "erase_graze", "ward_saved", "load_frisk", "pacified_win" -> CharaSounds.TXT_NARRATOR;
+            case "miss", "resolve", "hijack_resolve", "genocide_judge_gun", "last_judge_self" -> CharaSounds.TXT_JUDGE;
+            case "deflect", "parry_streak", "riposte_kill", "riposte_miss", "absorb_done", "absorb_cap",
+                    "milestone_lv7", "milestone_lv13", "milestone_almost", "last_judge_chara" -> CharaSounds.TXT_CHARA;
             case "refugee_self.frisk_hint", "refugee_self.save_frisk", "refugee_self.refuse",
                     "memory.gaze", "memory.peace" -> CharaSounds.TXT_NARRATOR;
             case "nemesis", "rival", "nemesis_veteran", "rival_veteran", "memory_veteran",
@@ -520,7 +548,7 @@ public final class CharaDialogueOverlay {
                     "handcuffed", "other_chaos", "star_hurry", "no_shadow" -> CharaSounds.TXT_CHARA;
             case "gcheck_bounty", "bell_triggered" -> CharaSounds.TXT_CHARA;
             default -> key.startsWith("cross.") || key.startsWith("chaos.") || key.startsWith("memory.") || key.startsWith("hijack_") || key.startsWith("refugee_omen_") || key.startsWith("refugee_self.") || key.equals("lobby_chara_refugee_win")
-                    || key.startsWith("ui_") || key.startsWith("kill_") || key.startsWith("lobby_")
+                    || key.startsWith("ui_") || key.startsWith("kill_") || key.startsWith("lobby_") || key.startsWith("inspect.")
                     || key.startsWith("gcheck.") || key.startsWith("break_hit_") || key.startsWith("break_target_") || key.startsWith("erase_")
                     || key.startsWith("review.") || key.startsWith("meta.") || key.startsWith("gesture.")
                     || key.startsWith("tamper.") || key.startsWith("talk.")

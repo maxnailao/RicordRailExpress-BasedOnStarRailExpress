@@ -42,17 +42,19 @@ final class CharaNotebook {
         return true;
     }
 
+    boolean hadSavedAny() {
+        return entries.values().stream().anyMatch(e -> (e.bonds & SAVED) != 0);
+    }
+
     void inherit(ServerPlayer owner, CharaRoleData data) {
-        boolean saved = false;
         for (var pair : entries.entrySet()) {
             var e = pair.getValue();
-            saved |= (e.bonds & SAVED) != 0;
             if (e.clue.isEmpty()) continue;
             var target = owner.serverLevel().getPlayerByUUID(pair.getKey());
             if (target instanceof ServerPlayer p && GameUtils.isPlayerAliveAndSurvival(p))
                 CharaPackets.mark(owner, p, 30, 0xFF3348);
         }
-        if (saved) data.later(45, () -> CharaPackets.say(owner, "memory.after_save"));
+        if (hadSavedAny()) data.later(45, () -> CharaPackets.say(owner, "memory.after_save"));
     }
 
     void strike(ServerPlayer owner, Player target) {

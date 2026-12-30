@@ -5,7 +5,10 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import net.fabricmc.loader.api.FabricLoader;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.minecraft.client.Minecraft;
 import org.agmas.noellesroles.Noellesroles;
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaPackets;
 
 public final class CharaClientConfig {
     public enum CharaMetaIntensity {
@@ -36,6 +39,11 @@ public final class CharaClientConfig {
     public static boolean full() { return mode == CharaMetaIntensity.FULL; }
     public static boolean enabled() { return mode != CharaMetaIntensity.COMPETITIVE; }
 
+    static void syncHeartbeat() {
+        if (Minecraft.getInstance().getConnection() != null)
+            ClientPlayNetworking.send(new CharaPackets.HeartbeatPreference(enabled()));
+    }
+
     public static void cycle() {
         var modes = CharaMetaIntensity.values();
         setMode(modes[(mode.ordinal() + 1) % modes.length], false);
@@ -45,6 +53,8 @@ public final class CharaClientConfig {
         var old = mode;
         if (next == null || next == old) return;
         mode = next;
+        if ((old == CharaMetaIntensity.COMPETITIVE) != (next == CharaMetaIntensity.COMPETITIVE)) syncHeartbeat();
+        if (!enabled()) CharaMusicClient.stopInRoundMusic();
         if (!full()) CharaDialogueOverlay.clearWatchingHeart();
         try {
             Files.createDirectories(FILE.getParent());

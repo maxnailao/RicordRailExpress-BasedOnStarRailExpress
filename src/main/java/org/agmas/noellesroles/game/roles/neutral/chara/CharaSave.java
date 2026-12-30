@@ -14,6 +14,8 @@ final class CharaSave {
             if (!(victim instanceof ServerPlayer player) || CharaRole.bypassHealth(player, reason)) return true;
             var data = CharaRole.data(player);
             if (!tryAutoRefuse(player, data)) return true;
+            if (killer instanceof ServerPlayer attacker && attacker != player)
+                CharaPackets.say(attacker, "refuse_attacker");
             CharaReplay.starRefuse(player, killer);
             boolean firstRefuse = !data.refugeeRefuseCommented && !data.refugeeHijack
                     && org.agmas.harpymodloader.component.WorldModifierComponent.KEY.get(player.level()).isModifier(
@@ -140,6 +142,7 @@ final class CharaSave {
             else ability.setCooldown(2000);
             CharaPackets.play(player, CharaPackets.Scene.LOAD);
             CharaRole.tell(player, "loaded");
+            if (data.level == 1) CharaPackets.say(player, "load_frisk");
             CharaReplay.starLoad(player);
             data.publish();
             return true;

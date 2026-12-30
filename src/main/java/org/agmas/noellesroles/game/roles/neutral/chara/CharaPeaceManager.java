@@ -182,7 +182,7 @@ final class CharaPeaceManager {
         data(ward.owner).notebook.remember(target, CharaNotebook.RESCUED);
         data(ward.owner).hope(ward.owner, 30, true);
         CharaReplay.protectSave(ward.owner, target, killer);
-        CharaPackets.say(ward.owner, "refused", target.getScoreboardName());
+        if (GameUtils.isPlayerAliveAndSurvival(ward.owner)) CharaPackets.say(ward.owner, "ward_saved");
         if (killer != null && killer != target) CharaRole.repel(target, killer, 60);
         CharaPackets.say(target, "refused_self");
         CharaPackets.play(target, CharaPackets.Scene.REFUSE_LITE);

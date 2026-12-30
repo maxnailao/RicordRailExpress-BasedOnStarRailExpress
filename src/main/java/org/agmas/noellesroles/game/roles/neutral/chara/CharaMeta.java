@@ -39,6 +39,7 @@ import org.agmas.noellesroles.Noellesroles;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.protocol.game.ClientboundSetCarriedItemPacket;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.InventoryMenu;
@@ -382,6 +383,20 @@ public final class CharaMeta {
     ServerPlayer owner;
     private final Map<UUID, PendingSlash> pendingSlashes = new HashMap<>();
     private int publicTier;
+    private boolean lv13DreadAnnounced, lastJudgeAnnounced;
+
+    // 原版通知音不经过客户端对白开关，按连接记录是否接收氛围心跳。
+    private static final Set<UUID> HEARTBEAT_LISTENERS = new HashSet<>();
+
+    static void setHeartbeatEnabled(ServerPlayer player, boolean enabled) {
+        if (enabled) HEARTBEAT_LISTENERS.add(player.getUUID());
+        else HEARTBEAT_LISTENERS.remove(player.getUUID());
+    }
+
+    static void heartbeat(ServerPlayer viewer, float volume, float pitch) {
+        if (HEARTBEAT_LISTENERS.contains(viewer.getUUID()))
+            viewer.playNotifySound(SoundEvents.WARDEN_HEARTBEAT, SoundSource.PLAYERS, volume, pitch);
+    }
 
     private void sendAtmosphere(ServerPlayer player) {
         var tag = new CompoundTag();
@@ -394,6 +409,23 @@ public final class CharaMeta {
         if (tier == publicTier) return;
         publicTier = tier;
         each(level, this::sendAtmosphere);
+    }
+
+    private static int atmosphereTier(int lv) {
+        return lv >= 13 ? 13 : lv >= 7 ? 7 : 0;
+    }
+
+    static void refreshAtmosphere(ServerLevel level, @Nullable ServerPlayer leaving) {
+        var round = ROUNDS.get(level);
+        if (round == null || round.phase != null) return;
+        int[] highest = {0};
+        each(level, p -> {
+            // 离场回调可能早于玩家列表和职业数据清理。
+            if (p == leaving || p.hasDisconnected() || !GameUtils.isPlayerAliveAndSurvival(p)) return;
+            var d = data(p);
+            if (d != null) highest[0] = Math.max(highest[0], d.level);
+        });
+        round.updateAtmosphere(level, atmosphereTier(highest[0]));
     }
 
     private enum Finale { PHASE_CHOICE, PHASE_ERASE }
@@ -533,6 +565,7 @@ public final class CharaMeta {
         });
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
             var p = handler.player;
+            setHeartbeatEnabled(p, false);
             var refugee = RefugeeComponent.KEY.get(p.level());
             if (refugee.isCharaHijackActive) refugee.removePlayerSnapshot(p.getUUID());
             leave(p.serverLevel(), p);
@@ -553,7 +586,11 @@ public final class CharaMeta {
             }
         });
         OnPlayerDeathWithKiller.FINAL_EVENT.register((victim, killer, reason) -> {
-            if (!(victim instanceof ServerPlayer sp) || MomentManager.isDesperadoActive(sp.serverLevel())) return;
+            if (!(victim instanceof ServerPlayer sp)) return;
+            if (MomentManager.isDesperadoActive(sp.serverLevel())) {
+                if (data(sp) != null) refreshAtmosphere(sp.serverLevel(), sp);
+                return;
+            }
             var round = ROUNDS.get(sp.level());
             var data = data(sp);
             if (data != null) data.judgeLoss = round != null && round.owner == sp && round.running
@@ -791,7 +828,8 @@ public final class CharaMeta {
         d.changeLevel(lv);
         d.souls = lv == 20 ? d.threshold + 20 : (Math.max(0, lv - 2) * d.threshold + 16) / 17;
         d.equip();
-        advance(p, d, 0);
+        if (lv < previous) refreshAtmosphere(p.serverLevel(), null);
+        advance(p, d, previous);
         d.publish();
     }
 
@@ -801,7 +839,27 @@ public final class CharaMeta {
         var round = round(level);
         if (round.duration > 0 && round.owner != p) return;
         if (round.owner == null || !GameUtils.isPlayerAliveAndSurvival(round.owner) || d.level >= 19) round.owner = p;
-        round.updateAtmosphere(level, Math.max(round.publicTier, d.level >= 13 ? 13 : 7));
+        boolean dread = round.publicTier < 13 && d.level >= 13 && d.level < 19 && !round.lv13DreadAnnounced;
+        round.updateAtmosphere(level, Math.max(round.publicTier, atmosphereTier(d.level)));
+        if (dread) {
+            round.lv13DreadAnnounced = true;
+            var game = SREGameWorldComponent.KEY.get(level);
+            each(level, viewer -> {
+                if (viewer == p || viewer == round.owner || game.getRole(viewer) instanceof CharaRole) return;
+                heartbeat(viewer, .45F, .68F);
+                CharaPackets.say(viewer, "lv13_dread");
+            });
+        }
+        if (d.level < 19) {
+            if (previous < 7 && !d.milestoneLv7) {
+                d.milestoneLv7 = true;
+                CharaPackets.say(p, "milestone_lv7");
+            }
+            if (previous < 13 && d.level >= 13 && !d.milestoneLv13) {
+                d.milestoneLv13 = true;
+                CharaPackets.say(p, "milestone_lv13");
+            }
+        }
         if (previous < 7) d.equip();
         CharaReplay.levelMilestone(p, previous, d.level);
         if (d.level == 19 && previous < 19 && round.duration == 0) {
@@ -964,8 +1022,12 @@ public final class CharaMeta {
         });
     }
 
+    private static net.minecraft.world.phys.AABB slashBounds(ServerPlayer target) {
+        return target.getBoundingBox().inflate(.75, .25, .75);
+    }
+
     private static boolean intersectsWide(ServerPlayer target, CharaPackets.Slash slash) {
-        var bounds = target.getBoundingBox().inflate(.75, .25, .75);
+        var bounds = slashBounds(target);
         var center = target.getBoundingBox().getCenter();
         var origin = slash.start().lerp(slash.secondStart(), .5);
         for (int i = 0; i < slash.count(); i++) {
@@ -973,6 +1035,21 @@ public final class CharaMeta {
             var to = slash.to(i);
             if (!bounds.contains(from) && !bounds.contains(to) && bounds.clip(from, to).isEmpty()) continue;
             if (clearPath(target, origin, center) || clearPath(target, from, center)) return true;
+        }
+        return false;
+    }
+
+    private static boolean grazes(ServerPlayer target, CharaPackets.Slash slash) {
+        var bounds = slashBounds(target);
+        var center = bounds.getCenter();
+        for (int i = 0; i < slash.count(); i++) {
+            var from = slash.from(i);
+            var delta = slash.to(i).subtract(from);
+            if (delta.lengthSqr() < 1.0E-8) continue;
+            double t = Math.clamp(center.subtract(from).dot(delta) / delta.lengthSqr(), 0D, 1D);
+            var nearest = from.add(delta.scale(t));
+            double gapSq = bounds.distanceToSqr(nearest);
+            if (gapSq > 0 && gapSq <= 2.5 * 2.5 && clearPath(target, nearest, center)) return true;
         }
         return false;
     }
@@ -1014,8 +1091,9 @@ public final class CharaMeta {
         var combos = new ArrayList<ServerPlayer>();
         List<ServerPlayer> candidates = new ArrayList<>();
         each(level, target -> {
-            if (target != caster && !locked(level) && GameUtils.isPlayerAliveAndSurvival(target)
-                    && intersectsWide(target, slash)) candidates.add(target);
+            if (target == caster || locked(level) || !GameUtils.isPlayerAliveAndSurvival(target)) return;
+            if (intersectsWide(target, slash)) candidates.add(target);
+            else if (grazes(target, slash)) CharaPackets.say(target, "erase_graze");
         });
         candidates.sort(Comparator.comparing((ServerPlayer p) -> !(isPreyMarked(level, p) || isAnySlotBroken(level, p)))
                 .thenComparing(p -> !(running && judges.containsKey(p.getUUID())))
@@ -1296,7 +1374,15 @@ public final class CharaMeta {
     }
 
     private void updateLastJudge() {
-        if (running && judges.size() == 1) nextLock = Math.min(nextLock, pulse + 80);
+        if (!running || judges.size() != 1) return;
+        nextLock = Math.min(nextLock, pulse + 80);
+        if (lastJudgeAnnounced || initialJudges < 2 || owner == null || owner.hasDisconnected()) return;
+        var soleJudge = owner.serverLevel().getServer().getPlayerList().getPlayer(judges.keySet().iterator().next());
+        if (soleJudge != null && !soleJudge.hasDisconnected() && GameUtils.isPlayerAliveAndSurvival(soleJudge)) {
+            lastJudgeAnnounced = true;
+            CharaPackets.say(soleJudge, "last_judge_self");
+            CharaPackets.say(owner, "last_judge_chara");
+        }
     }
 
     private static void strip(ServerPlayer p) {
@@ -1667,7 +1753,11 @@ public final class CharaMeta {
                 d.erased = false;
             }
         }
-        if (round.owner != null && !player.hasDisconnected()) CharaPackets.play(player, CharaPackets.Scene.CLEAR);
+        refreshAtmosphere(level, player);
+        if (round.owner != null && !player.hasDisconnected()) {
+            CharaPackets.play(player, CharaPackets.Scene.CLEAR);
+            if (player.level() == level && round.publicTier > 0) round.sendAtmosphere(player);
+        }
     }
 
     private static void reset(ServerLevel level) {

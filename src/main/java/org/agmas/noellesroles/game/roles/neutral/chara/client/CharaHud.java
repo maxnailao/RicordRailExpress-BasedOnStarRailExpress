@@ -192,6 +192,7 @@ public final class CharaHud {
     private static CharaPeace preview;
 
     public static void register() {
+        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> CharaClientConfig.syncHeartbeat());
         ResourceManagerHelper.get(PackType.CLIENT_RESOURCES).registerReloadListener(new SimpleSynchronousResourceReloadListener() {
             @Override
             public ResourceLocation getFabricId() {
