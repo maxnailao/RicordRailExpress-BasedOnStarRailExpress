@@ -243,6 +243,8 @@ public final class CS2SkinInfo {
         // ═══════════════════════════════════════════════════════════════════
         register("back/back_cat_maid", "猫耳黑白女仆装",
                 "神话背饰：白粉猫耳与黑边蕾丝头饰搭配黑白女仆短裙、白色长袜与黑色玛丽珍鞋，分骨骼随动作自然贴合");
+        register("back/back_neko_maid", "猫猫女仆装",
+                "神话背饰：白粉动态猫耳与黑边头饰搭配洁白翻领、雾霾蓝蝴蝶结、白猫纽扣马甲与蓝眼小黑猫徽章围裙，分骨骼随动作自然贴合");
         register("back/nachoneko_newoutfit", "猫猫饰品",
                 "神话背饰（仅限指令获取 · /cheeseoutfit/back/nachoneko_newoutfit）：银灰白粉动态猫耳、蓝猫豆豆发卡与动态高翘灰白猫尾");
         register("back/penguin_body", "企鹅身体",

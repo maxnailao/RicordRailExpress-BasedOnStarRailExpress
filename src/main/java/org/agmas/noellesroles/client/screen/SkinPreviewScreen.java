@@ -11,6 +11,7 @@ import io.wifi.starrailexpress.index.SREDataComponentTypes;
 import io.wifi.starrailexpress.index.TMMItems;
 import io.wifi.starrailexpress.util.ItemSkinManager;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
@@ -98,6 +99,8 @@ public class SkinPreviewScreen extends Screen {
     private Category selectedCategory = Category.ALL;
     private int selectedIndex = -1;
     private int scrollOffset = 0;
+    @Nullable
+    private Entry hoveredEntry = null;
 
     // 音乐盒试听状态（仅点击试听按钮触发，选中时不自动播放）
     private SoundInstance currentPreviewSound = null;
@@ -469,6 +472,30 @@ public class SkinPreviewScreen extends Screen {
         g.pose().popPose();
 
         super.render(g, mouseX, mouseY, delta);
+        renderHoveredEntryTooltip(g, mouseX, mouseY);
+    }
+
+    private void renderHoveredEntryTooltip(GuiGraphics g, int mouseX, int mouseY) {
+        if (hoveredEntry == null) return;
+        List<Component> tooltip = new ArrayList<>();
+        tooltip.add(Component.literal(hoveredEntry.name));
+        String typeLabel = "music".equals(hoveredEntry.type)
+                ? "音乐盒"
+                : (hoveredEntry.id != null && hoveredEntry.id.contains("/")
+                        ? CS2SkinInfo.getItemTypeName(hoveredEntry.id.split("/")[0])
+                        : "饰品");
+        tooltip.add(Component.literal("类型: " + typeLabel).withStyle(ChatFormatting.GRAY));
+        if (hoveredEntry.id != null && !hoveredEntry.id.isEmpty()) {
+            tooltip.add(Component.literal("ID: " + hoveredEntry.id).withStyle(ChatFormatting.DARK_AQUA));
+        }
+        if (hoveredEntry.quality > 0) {
+            tooltip.add(Component.literal("品质: " + VintageTrainTicketTheme.qualityName(hoveredEntry.quality))
+                    .withStyle(ChatFormatting.GOLD));
+        }
+        if (hoveredEntry.desc != null && !hoveredEntry.desc.isEmpty()) {
+            tooltip.add(Component.literal(hoveredEntry.desc).withStyle(ChatFormatting.DARK_GRAY));
+        }
+        g.renderComponentTooltip(font, tooltip, mouseX, mouseY);
     }
 
     @Override
@@ -553,6 +580,7 @@ public class SkinPreviewScreen extends Screen {
 
     private void renderGrid(GuiGraphics g, int mouseX, int mouseY) {
         VintageTrainTicketTheme.drawInsetWell(g, gridX, gridY, gridW, gridH);
+        hoveredEntry = null;
         if (entries.isEmpty()) {
             g.drawCenteredString(font, "此分类暂无图鉴条目",
                     gridX + gridW / 2, gridY + gridH / 2 - 4, VintageTrainTicketTheme.INK_MUTED);
@@ -576,6 +604,7 @@ public class SkinPreviewScreen extends Screen {
             boolean hovered = mouseX >= gridX && mouseX < gridX + gridW
                     && mouseY >= gridY && mouseY < gridY + gridH
                     && mouseX >= x && mouseX < x + cardW && mouseY >= y && mouseY < y + cardH;
+            if (hovered) hoveredEntry = en;
             boolean sel = (selectedIndex == i);
 
             float hp = cardHoverAnim.getOrDefault(i, 0f);

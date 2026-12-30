@@ -1842,6 +1842,9 @@ public class CS2WarehouseScreen extends Screen {
             typeLabel = CS2SkinInfo.getItemTypeName(hoveredItem.id.split("/")[0]);
         }
         tooltip.add(Component.literal("类型: " + typeLabel).withStyle(ChatFormatting.GRAY));
+        if (hoveredItem.id != null && !hoveredItem.id.isEmpty()) {
+            tooltip.add(Component.literal("ID: " + hoveredItem.id).withStyle(ChatFormatting.DARK_AQUA));
+        }
 
         if (hoveredItem.quality > 0) {
             tooltip.add(Component.literal("品质: " + VintageTrainTicketTheme.qualityName(hoveredItem.quality))

@@ -267,6 +267,8 @@ public final class SRESkinRegistry {
         // ═══════════════════════════════════════════════════════════════════
         // 猫耳黑白女仆装（神话品质）
         registerSkin(SkinTypes.BACK, "back_cat_maid", QualityColor.UNBELIEVABLE);
+        // 猫猫女仆装（神话品质，新版蓝蝴蝶结猫猫纽扣前饰）
+        registerSkin(SkinTypes.BACK, "back_neko_maid", QualityColor.UNBELIEVABLE);
         // 猫猫饰品（神话品质，无掉落/商店获取方式，仅限指令获取：/cheeseoutfit/back/nachoneko_newoutfit）
         registerSkin(SkinTypes.BACK, "nachoneko_newoutfit", QualityColor.UNBELIEVABLE);
         registerSkin(SkinTypes.BACK, "penguin_body", QualityColor.UNBELIEVABLE);

@@ -39,7 +39,7 @@ import java.util.*;
 public class MythicQuotaAdminScreen extends Screen {
 
     public enum AdminTab {
-        QUOTA_POOL("当期 1% 配额池"),
+        QUOTA_POOL("当期神话配额池"),
         MYTHIC_SHOP("神话商店定价"),
         REDSTONE_CRATE("红石箱子奖池");
 
@@ -94,6 +94,9 @@ public class MythicQuotaAdminScreen extends Screen {
     private EditBox numberBox;
     private EditBox chanceBox;
     private EditBox searchBox;
+    private VintageTrainTicketTheme.TicketButton quotaTabBtn;
+    private VintageTrainTicketTheme.TicketButton shopTabBtn;
+    private VintageTrainTicketTheme.TicketButton redstoneTabBtn;
     private String lastSearch = "";
 
     private String toastMessage = "";
@@ -154,6 +157,7 @@ public class MythicQuotaAdminScreen extends Screen {
         if (payload.feedback() != null && !payload.feedback().isEmpty()) {
             showToast(payload.feedback());
         }
+        refreshTopTabLabels();
         rebuildFilteredList();
     }
 
@@ -162,6 +166,7 @@ public class MythicQuotaAdminScreen extends Screen {
         if (payload.feedback() != null && !payload.feedback().isEmpty()) {
             showToast(payload.feedback());
         }
+        refreshTopTabLabels();
         rebuildFilteredList();
     }
 
@@ -173,7 +178,23 @@ public class MythicQuotaAdminScreen extends Screen {
         if (payload.feedback() != null && !payload.feedback().isEmpty()) {
             showToast(payload.feedback());
         }
+        refreshTopTabLabels();
         rebuildFilteredList();
+    }
+
+    private void refreshTopTabLabels() {
+        if (quotaTabBtn != null) {
+            quotaTabBtn.setMessage(Component.literal((currentTab == AdminTab.QUOTA_POOL ? "✦ " : "")
+                    + "当期" + formatPercentLabel(dropChance) + "配额(" + selectedPool.size() + ")"));
+        }
+        if (shopTabBtn != null) {
+            shopTabBtn.setMessage(Component.literal((currentTab == AdminTab.MYTHIC_SHOP ? "✦ " : "")
+                    + "神话商店(" + shopCatalog.size() + ")"));
+        }
+        if (redstoneTabBtn != null) {
+            redstoneTabBtn.setMessage(Component.literal((currentTab == AdminTab.REDSTONE_CRATE ? "✦ " : "")
+                    + "红石箱子池(" + redstonePool.size() + ")"));
+        }
     }
 
     private int currentCrateQuota() {
@@ -233,7 +254,7 @@ public class MythicQuotaAdminScreen extends Screen {
         int tabY = panelY + 25;
         int topGap = 5;
         int topTabW = (innerW - topGap * 2) / 3;
-        addRenderableWidget(new VintageTrainTicketTheme.TicketButton(
+        quotaTabBtn = addRenderableWidget(new VintageTrainTicketTheme.TicketButton(
                 innerX, tabY, topTabW, 18,
                 Component.literal((currentTab == AdminTab.QUOTA_POOL ? "✦ " : "")
                         + "当期" + formatPercentLabel(dropChance) + "配额(" + selectedPool.size() + ")"),
@@ -241,14 +262,14 @@ public class MythicQuotaAdminScreen extends Screen {
                 currentTab == AdminTab.QUOTA_POOL
                         ? VintageTrainTicketTheme.ButtonStyle.PRIMARY
                         : VintageTrainTicketTheme.ButtonStyle.BRASS));
-        addRenderableWidget(new VintageTrainTicketTheme.TicketButton(
+        shopTabBtn = addRenderableWidget(new VintageTrainTicketTheme.TicketButton(
                 innerX + topTabW + topGap, tabY, topTabW, 18,
                 Component.literal((currentTab == AdminTab.MYTHIC_SHOP ? "✦ " : "") + "神话商店(" + shopCatalog.size() + ")"),
                 b -> switchTab(AdminTab.MYTHIC_SHOP),
                 currentTab == AdminTab.MYTHIC_SHOP
                         ? VintageTrainTicketTheme.ButtonStyle.PRIMARY
                         : VintageTrainTicketTheme.ButtonStyle.BRASS));
-        addRenderableWidget(new VintageTrainTicketTheme.TicketButton(
+        redstoneTabBtn = addRenderableWidget(new VintageTrainTicketTheme.TicketButton(
                 innerX + (topTabW + topGap) * 2, tabY, innerW - (topTabW + topGap) * 2, 18,
                 Component.literal((currentTab == AdminTab.REDSTONE_CRATE ? "✦ " : "") + "红石箱子池(" + redstonePool.size() + ")"),
                 b -> switchTab(AdminTab.REDSTONE_CRATE),
@@ -327,6 +348,19 @@ public class MythicQuotaAdminScreen extends Screen {
             chanceBox.setMaxLength(6);
             chanceBox.setFilter(s -> s.isEmpty() || s.matches("\\d{0,3}(\\.\\d{0,2})?"));
             chanceBox.setValue(formatPercentNumber(dropChance));
+            chanceBox.setResponder(raw -> {
+                String trimmed = raw == null ? "" : raw.trim();
+                if (trimmed.isEmpty() || trimmed.endsWith(".")) return;
+                try {
+                    double pct = Double.parseDouble(trimmed);
+                    if (!Double.isNaN(pct) && !Double.isInfinite(pct)) {
+                        double clampedPct = Mth.clamp(pct, 0.0, 100.0);
+                        dropChance = Math.round(clampedPct * 100.0) / 10000.0;
+                        refreshTopTabLabels();
+                    }
+                } catch (NumberFormatException ignored) {
+                }
+            });
             addRenderableWidget(chanceBox);
 
             addRenderableWidget(new VintageTrainTicketTheme.TicketButton(
@@ -343,6 +377,7 @@ public class MythicQuotaAdminScreen extends Screen {
                     b -> {
                         dropChance = WeeklyMythicQuotaManager.DEFAULT_DROP_CHANCE;
                         if (chanceBox != null) chanceBox.setValue(formatPercentNumber(dropChance));
+                        refreshTopTabLabels();
                         showToast("红皮概率已重置为 1.0%（点击保存生效）");
                     },
                     VintageTrainTicketTheme.ButtonStyle.BRASS));
@@ -377,6 +412,7 @@ public class MythicQuotaAdminScreen extends Screen {
                             }
                         }
                         rebuildFilteredList();
+                        refreshTopTabLabels();
                         showToast("已补全全部神话红皮（新增 " + added + " 项，记得保存）");
                     },
                     VintageTrainTicketTheme.ButtonStyle.BRASS));
@@ -433,6 +469,7 @@ public class MythicQuotaAdminScreen extends Screen {
                     b -> {
                         selectedPool.clear();
                         selectedPool.addAll(CrateRegistry.defaultFeaturedMythicPool());
+                        refreshTopTabLabels();
                         rebuildFilteredList();
                         showToast("已恢复默认神话池（未保存）");
                     },
@@ -442,6 +479,7 @@ public class MythicQuotaAdminScreen extends Screen {
                     innerX + 102, btnY, 68, 20, Component.literal("清空当期池"),
                     b -> {
                         selectedPool.clear();
+                        refreshTopTabLabels();
                         rebuildFilteredList();
                     },
                     VintageTrainTicketTheme.ButtonStyle.DANGER));
@@ -459,6 +497,7 @@ public class MythicQuotaAdminScreen extends Screen {
                         for (String id : CrateRegistry.defaultFeaturedMythicPool()) {
                             shopCatalog.putIfAbsent(id, p);
                         }
+                        refreshTopTabLabels();
                         rebuildFilteredList();
                         showToast("已按 " + p + " 碎片导入默认神话皮肤（未保存）");
                     },
@@ -468,6 +507,7 @@ public class MythicQuotaAdminScreen extends Screen {
                     innerX + 114, btnY, 68, 20, Component.literal("清空货架"),
                     b -> {
                         shopCatalog.clear();
+                        refreshTopTabLabels();
                         rebuildFilteredList();
                     },
                     VintageTrainTicketTheme.ButtonStyle.DANGER));
@@ -482,6 +522,7 @@ public class MythicQuotaAdminScreen extends Screen {
                     b -> {
                         redstonePool.clear();
                         redstonePool.addAll(CrateRegistry.defaultRedstonePool());
+                        refreshTopTabLabels();
                         rebuildFilteredList();
                         showToast("已恢复默认 7 款神话红皮（未保存）");
                     },
@@ -491,6 +532,7 @@ public class MythicQuotaAdminScreen extends Screen {
                     innerX + 110, btnY, 68, 20, Component.literal("清空箱子池"),
                     b -> {
                         redstonePool.clear();
+                        refreshTopTabLabels();
                         rebuildFilteredList();
                     },
                     VintageTrainTicketTheme.ButtonStyle.DANGER));
@@ -529,6 +571,7 @@ public class MythicQuotaAdminScreen extends Screen {
         if (chanceBox != null) {
             chanceBox.setValue(formatPercentNumber(dropChance));
         }
+        refreshTopTabLabels();
     }
 
     private static String formatPercentNumber(double ratio) {
@@ -890,15 +933,18 @@ public class MythicQuotaAdminScreen extends Screen {
                     if (currentTab == AdminTab.QUOTA_POOL) {
                         if (selectedPool.contains(id)) selectedPool.remove(id);
                         else selectedPool.add(id);
+                        refreshTopTabLabels();
                         if (activeFilter == FilterTab.ACTIVE) rebuildFilteredList();
                         return true;
                     } else if (currentTab == AdminTab.REDSTONE_CRATE) {
                         if (redstonePool.contains(id)) redstonePool.remove(id);
                         else redstonePool.add(id);
+                        refreshTopTabLabels();
                         if (activeFilter == FilterTab.ACTIVE) rebuildFilteredList();
                         return true;
                     } else {
                         handleShopCardClick(id, cx, cy, cellW, (int) mouseX, (int) mouseY);
+                        refreshTopTabLabels();
                         return true;
                     }
                 }

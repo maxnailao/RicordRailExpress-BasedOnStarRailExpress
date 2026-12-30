@@ -11,9 +11,10 @@ import org.agmas.noellesroles.utils.Pair;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /**
- * 复古列车 · 补给箱奖池检视车票界面（含当期 1% 神话饰品与精确单件概率展示）。
+ * 复古列车 · 补给箱奖池检视车票界面（含当期动态概率神话饰品与精确单件概率展示）。
  */
 public class CS2BoxPreviewScreen extends Screen {
 
@@ -128,14 +129,17 @@ public class CS2BoxPreviewScreen extends Screen {
         if (hasMythicBonusPool) {
             int remaining = Math.max(0, config.getMythicBonusQuota() - config.getMythicBonusUsed());
             if (mythicQuotaAvailable) {
-                bonusStatus = String.format("当期神话 %.1f%%（本箱本周剩余配额 %d/%d）",
-                        config.getMythicBonusChance() * 100.0, remaining, config.getMythicBonusQuota());
+                bonusStatus = String.format("当期神话 %s（本箱本周剩余配额 %d/%d）",
+                        formatChancePercent(config.getMythicBonusChance()), remaining, config.getMythicBonusQuota());
             } else {
                 bonusStatus = String.format("当期神话（本箱本周配额已满 %d/%d）",
                         config.getMythicBonusUsed(), config.getMythicBonusQuota());
             }
         } else if (!org.agmas.noellesroles.cs2.crate.CrateRegistry.supportsMythicBonusPool(config.getBoxId())) {
-            bonusStatus = "专属神话奖池（不含当期 1% 神话池）";
+            bonusStatus = "专属神话奖池（不参与额外当期神话池）";
+        } else if (config.getMythicBonusSkins() != null && !config.getMythicBonusSkins().isEmpty()
+                && config.getMythicBonusChance() <= 0.0) {
+            bonusStatus = "当期神话已暂停（当前概率 0%）";
         } else {
             bonusStatus = "当期未配置额外神话池";
         }
@@ -166,9 +170,14 @@ public class CS2BoxPreviewScreen extends Screen {
 
         int bonusSegW = 0;
         if (hasMythicBonusPool && mythicQuotaAvailable) {
-            bonusSegW = Math.min(54, Math.max(38, (int) Math.round(barW * effectiveMythicBonusProb)));
+            if (effectiveMythicBonusProb >= 0.9999) {
+                bonusSegW = barW;
+            } else {
+                int proportional = (int) Math.round(barW * effectiveMythicBonusProb);
+                bonusSegW = Math.min(Math.max(38, barW - 40), Math.max(38, proportional));
+            }
         }
-        int normalBarW = Math.max(1, barW - bonusSegW);
+        int normalBarW = Math.max(0, barW - bonusSegW);
         double normalScale = Math.max(0.0, 1.0 - effectiveMythicBonusProb);
 
         List<Pair<Double, List<String>>> allGroups = config.getAllQualityGroups();
@@ -187,22 +196,24 @@ public class CS2BoxPreviewScreen extends Screen {
             if (group.second != null && !group.second.isEmpty() && group.first > 0) activeGroups++;
         }
 
-        for (int q = 0; q < allGroups.size(); q++) {
-            Pair<Double, List<String>> group = allGroups.get(q);
-            if (group.second == null || group.second.isEmpty() || group.first <= 0) continue;
-            drawnGroups++;
-            double ratio = group.first / totalGroupProb;
-            int segW = (drawnGroups == activeGroups)
-                    ? (barX + normalBarW - x)
-                    : Math.max(3, (int) Math.round(ratio * normalBarW));
-            if (x + segW > barX + normalBarW) segW = barX + normalBarW - x;
-            int qc = VintageTrainTicketTheme.qualityColor(q);
-            g.fill(x, barY, x + segW, barY + barH, qc);
-            if (segW > 28) {
-                String pct = String.format("%.1f%%", ratio * normalScale * 100.0);
-                g.drawString(font, pct, x + (segW - font.width(pct)) / 2, barY + barH + 2, qc, false);
+        if (normalBarW > 0) {
+            for (int q = 0; q < allGroups.size(); q++) {
+                Pair<Double, List<String>> group = allGroups.get(q);
+                if (group.second == null || group.second.isEmpty() || group.first <= 0) continue;
+                drawnGroups++;
+                double ratio = group.first / totalGroupProb;
+                int segW = (drawnGroups == activeGroups)
+                        ? (barX + normalBarW - x)
+                        : Math.max(3, (int) Math.round(ratio * normalBarW));
+                if (x + segW > barX + normalBarW) segW = barX + normalBarW - x;
+                int qc = VintageTrainTicketTheme.qualityColor(q);
+                g.fill(x, barY, x + segW, barY + barH, qc);
+                if (segW > 28) {
+                    String pct = formatChancePercent(ratio * normalScale);
+                    g.drawString(font, pct, x + (segW - font.width(pct)) / 2, barY + barH + 2, qc, false);
+                }
+                x += segW;
             }
-            x += segW;
         }
 
         if (bonusSegW > 0) {
@@ -210,8 +221,10 @@ public class CS2BoxPreviewScreen extends Screen {
             int mythicCol = 0xFFE83E3E;
             g.fill(bx, barY, bx + bonusSegW, barY + barH, mythicCol);
             // 鎏金分隔线
-            g.fill(bx, barY, bx + 1, barY + barH, 0xFFFFD86B);
-            String pct = String.format("%.1f%%", effectiveMythicBonusProb * 100.0);
+            if (normalBarW > 0) {
+                g.fill(bx, barY, bx + 1, barY + barH, 0xFFFFD86B);
+            }
+            String pct = formatChancePercent(effectiveMythicBonusProb);
             g.drawString(font, pct, bx + (bonusSegW - font.width(pct)) / 2, barY + barH + 2, mythicCol, false);
         }
     }
@@ -249,15 +262,17 @@ public class CS2BoxPreviewScreen extends Screen {
             g.drawString(font, name, x + (cardW - font.width(name)) / 2, y + cardH - 18 - lift,
                     VintageTrainTicketTheme.INK_DARK, false);
 
-            // 当期 1% 神话饰品顶部角标
+            // 当期神话饰品顶部角标（实时反映后台动态配置的红皮触发概率）
             if (entry.mythicBonus) {
-                String tag = mythicQuotaAvailable ? "当期1%" : "已满额";
+                String tag = mythicQuotaAvailable
+                        ? ("当期" + formatChanceCompact(effectiveMythicBonusProb))
+                        : "已满额";
                 int tagBg = mythicQuotaAvailable ? 0xE6C62828 : 0xCC666666;
-                int tw = font.width(tag) + 4;
+                int tw = Math.min(cardW - 2, font.width(tag) + 4);
                 int tx = x + (cardW - tw) / 2;
                 int ty = y + 2;
                 g.fill(tx, ty, tx + tw, ty + 10, tagBg);
-                g.drawString(font, tag, tx + 2, ty + 1, 0xFFFFF3C4, false);
+                g.drawString(font, VintageTrainTicketTheme.clampText(font, tag, tw - 2), tx + 2, ty + 1, 0xFFFFF3C4, false);
             }
         }
 
@@ -294,11 +309,12 @@ public class CS2BoxPreviewScreen extends Screen {
             tooltip.add(Component.literal(desc).withStyle(ChatFormatting.DARK_GRAY));
         }
         if (hoveredEntry.mythicBonus) {
-            tooltip.add(Component.literal("✦ 当期限定神话饰品（全箱通用 1.0%）")
+            tooltip.add(Component.literal("✦ 当期限定神话饰品（全箱通用 "
+                    + formatChancePercent(config.getMythicBonusChance()) + "）")
                     .withStyle(ChatFormatting.RED));
             int remaining = Math.max(0, config.getMythicBonusQuota() - config.getMythicBonusUsed());
             if (mythicQuotaAvailable) {
-                tooltip.add(Component.literal(String.format("单件出货概率: %.2f%%", hoveredEntry.probability * 100.0))
+                tooltip.add(Component.literal("单件出货概率: " + formatItemProbability(hoveredEntry.probability))
                         .withStyle(ChatFormatting.GOLD));
                 tooltip.add(Component.literal("本箱本周剩余配额: " + remaining + " / " + config.getMythicBonusQuota())
                         .withStyle(ChatFormatting.YELLOW));
@@ -309,10 +325,43 @@ public class CS2BoxPreviewScreen extends Screen {
         } else {
             tooltip.add(Component.literal("品质: " + VintageTrainTicketTheme.qualityName(hoveredEntry.quality))
                     .withStyle(ChatFormatting.GOLD));
-            tooltip.add(Component.literal(String.format("单件基础概率: %.2f%%", hoveredEntry.probability * 100.0))
+            tooltip.add(Component.literal("单件基础概率: " + formatItemProbability(hoveredEntry.probability))
                     .withStyle(ChatFormatting.GRAY));
         }
         g.renderComponentTooltip(font, tooltip, mouseX, mouseY);
+    }
+
+    /** 格式化整体概率（如 0.01 -> 1.0%，0.001 -> 0.1%，0.0005 -> 0.05%） */
+    private static String formatChancePercent(double ratio) {
+        double pct = Math.max(0.0, Math.min(1.0, ratio)) * 100.0;
+        if (Math.abs(pct * 10.0 - Math.round(pct * 10.0)) < 1e-4) {
+            return String.format(Locale.ROOT, "%.1f%%", pct);
+        }
+        return String.format(Locale.ROOT, "%.2f%%", pct);
+    }
+
+    /** 格式化卡片角标用的紧凑百分比（如 0.01 -> 1%，0.001 -> 0.1%，0.0005 -> 0.05%） */
+    private static String formatChanceCompact(double ratio) {
+        double pct = Math.max(0.0, Math.min(1.0, ratio)) * 100.0;
+        if (Math.abs(pct - Math.round(pct)) < 1e-4) {
+            return String.format(Locale.ROOT, "%d%%", Math.round(pct));
+        }
+        if (Math.abs(pct * 10.0 - Math.round(pct * 10.0)) < 1e-4) {
+            return String.format(Locale.ROOT, "%.1f%%", pct);
+        }
+        return String.format(Locale.ROOT, "%.2f%%", pct);
+    }
+
+    /** 格式化单件概率，避免低概率（如 0.1% / 20 = 0.005%）被截断显示为 0.00% */
+    private static String formatItemProbability(double ratio) {
+        double pct = Math.max(0.0, ratio) * 100.0;
+        if (pct > 0.0 && pct < 0.01) {
+            return String.format(Locale.ROOT, "%.4f%%", pct);
+        }
+        if (pct > 0.0 && pct < 0.1) {
+            return String.format(Locale.ROOT, "%.3f%%", pct);
+        }
+        return String.format(Locale.ROOT, "%.2f%%", pct);
     }
 
     @Override
