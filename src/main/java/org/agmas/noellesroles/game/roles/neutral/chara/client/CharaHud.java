@@ -492,6 +492,28 @@ public final class CharaHud {
 
     private static int lastGroup = -1;
     private static long hoverAt, shatteredAt, shakeUntil, hurtUntil;
+    private static float lastDraw;
+    private static long releasedAt;
+    private static int aborts;
+
+    private static float drawPhase(float progress, long now) {
+        if (!isHuman() || !CharaClientConfig.enabled()) {
+            lastDraw = 0;
+            releasedAt = 0;
+            return 0;
+        }
+        if (progress > 0) {
+            lastDraw = progress;
+            releasedAt = 0;
+            return progress;
+        }
+        if (lastDraw < 20) return 0;
+        if (releasedAt == 0) {
+            releasedAt = now;
+            aborts = Math.min(3, aborts + 1);
+        }
+        return lastDraw * Math.clamp(1 - (now - releasedAt) / (230F + aborts * 80F), 0F, 1F);
+    }
     private static long targetFadeUntil;
     private static float targetFreezeTicks;
     private static boolean wasChargingKnife, wideBar, greenCue, turnCue;
@@ -554,9 +576,17 @@ public final class CharaHud {
         Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(event, 1F, .16F));
     }
 
+    public static boolean hideKnifeTooltip() {
+        var p = Minecraft.getInstance().player;
+        if (p == null || !p.getMainHandItem().is(CharaItems.KNIFE) || !visible()) return false;
+        long now = Util.getMillis();
+        return CharaKnifeAnim.busy(p, now) || CharaBladeTrace.harvestAge(now) < 945 || now - shatteredAt < 900;
+    }
+
     public static boolean renderUtHotbar(GuiGraphics graphics, net.minecraft.client.DeltaTracker delta) {
         if (!visible()) return false;
         var client = Minecraft.getInstance();
+        if (client.screen instanceof CharaEraseChoiceScreen) return true;
         var inventory = client.player.getInventory();
         int selected = inventory.selected;
         long now = Util.getMillis();
@@ -573,15 +603,16 @@ public final class CharaHud {
         // 列车状态条的图标下沿距底部 67 像素，留出引导条的位置。
         float scale = Math.min(TrainBottomHudLayout.visibleBarCount() > 0 ? .85F : 1F,
                 (graphics.guiWidth() - 8) / 244F);
-        guidance(graphics, client, state.getInt("lv"), now, scale);
+        if (now - shatteredAt >= 850 && CharaKnifeAnim.ascendAge(now) > 900 && !CharaKnifeAnim.busy(client.player, now))
+            guidance(graphics, client, state.getInt("lv"), now, scale);
         graphics.pose().pushPose();
         graphics.pose().translate(Math.round((graphics.guiWidth() - 244 * scale) / 2), graphics.guiHeight() - 60 * scale, 0);
         graphics.pose().scale(scale, scale, 1);
         graphics.fill(0, 0, 244, 12, 0xE0000000);
         int level = state.getInt("lv");
         String name = isHuman() ? "Frisk  HOPE " + "I".repeat(Math.clamp(state.getInt("stage"), 1, 3)) : "Chara  LV " + level;
-        float awakening = isHuman() && client.player.getUseItem().is(CharaItems.KNIFE) && CharaClientConfig.enabled()
-                ? state.getInt("awakenBase") + client.player.getTicksUsingItem() : 0;
+        float awakening = drawPhase(isHuman() && client.player.getUseItem().is(CharaItems.KNIFE)
+                ? state.getInt("awakenBase") + client.player.getTicksUsingItem() + delta.getGameTimeDeltaPartialTick(true) : 0, now);
         if (awakening >= 23 && awakening < 37 && (int)awakening % 4 == 0)
             name = "Fr sk" + name.substring(5);
         CharaFont.fit(graphics, name, 2, 1, 62, -1, false);
@@ -605,6 +636,8 @@ public final class CharaHud {
         for (int index = 0; index < BUTTONS.length; index++) {
             boolean active = index == group, broken = index == 3 && !isHuman();
             float center = 27.5F + index * 63;
+            if (index == 3 && awakening > 12 && awakening < 36)
+                center += Math.round(Math.sin(now * .11) * (awakening < 20 ? .8 : 1.6));
             if (broken && now < shakeUntil) center += Math.round(Math.sin(now * .16) * 2);
             if (broken) {
                 BTN_MERCY_BROKEN.draw(graphics, 0, center, 46.5F, .5F);
@@ -612,6 +645,13 @@ public final class CharaHud {
             } else {
                 BUTTONS[index].draw(graphics, active ? 1 : 0, center, 46.5F, .5F);
                 if (active) HEART.draw(graphics, 0, center - 38.5F * .5F, 46.5F, .5F);
+            }
+            if (index != 3 && awakening > 20)
+                graphics.fill(Math.round(center) - 28, 36, Math.round(center) + 28, 58,
+                        (int)(165 * Math.min(1, (awakening - 20) / 8F)) << 24);
+            if (index == 0 && shatteredAt > 0 && now - shatteredAt < 620 && CharaClientConfig.enabled()) {
+                int a = (int)(255 * (1 - (now - shatteredAt) / 620F));
+                graphics.renderOutline(0, 35, 56, 23, a << 24 | 0xFFF2A9);
             }
             if (index == 3 && awakening >= 20) {
                 int x = Math.round(center);
@@ -651,6 +691,15 @@ public final class CharaHud {
             } else slot(graphics, FIRST[index], middle, -1);
         }
         graphics.pose().popPose();
+        if (awakening >= 28 && CharaClientConfig.full()) {
+            int x = graphics.guiWidth() / 2 + Math.round(94.5F * scale);
+            int y = graphics.guiHeight() - Math.round(13.5F * scale);
+            int tx = CharaBladeTrace.tipX(graphics.guiWidth(), now);
+            int ty = CharaBladeTrace.tipY(graphics.guiHeight(), now);
+            float t = Math.min(1, (awakening - 28) / 8);
+            CharaCombatOverlay.line(graphics, tx, ty, tx + (x-tx) * t, ty + (y-ty) * t, 1, 0xF8C50829);
+            if (t >= 1) graphics.renderOutline(x - 30, y - 13, 60, 26, 0xFFFF2142);
+        }
         return true;
     }
 
@@ -817,7 +866,7 @@ public final class CharaHud {
             float pivotX = SHARD_X[piece] * .5F, pivotY = SHARD_Y[piece] * .5F;
             float direction = Math.signum(pivotX);
             float drift = direction * (16 + piece * 13 % 31) * time;
-            float fall = (86 * time - 59 - piece * 17 % 42) * time;
+            float fall = (152 * time - 65 - piece * 17 % 42) * time;
             graphics.pose().pushPose();
             graphics.pose().translate(center + pivotX + drift, 46.5F + pivotY + fall, 300);
             graphics.pose().mulPose(com.mojang.math.Axis.ZP.rotationDegrees(direction * time * (105 + piece * 31)));
@@ -1004,6 +1053,8 @@ public final class CharaHud {
 
     private static void resetKnife() {
         wasChargingKnife = greenCue = turnCue = wideBar = false;
+        lastDraw = aborts = 0;
+        releasedAt = 0;
         targetFadeUntil = lastReleaseAt = 0;
         lastReleaseTicks = 0;
     }
@@ -1050,7 +1101,7 @@ public final class CharaHud {
                 0F, CharaItems.WORN_AWAKEN_TICKS);
         float ratio = progress / CharaItems.WORN_AWAKEN_TICKS;
         boolean pastHalf = progress >= CharaItems.WORN_HALF_TICKS;
-        float pulse = .5F + .5F * (float) Math.sin(now * .019);
+        float pulse = progress >= 36 ? .5F : .5F + .5F * (float) Math.sin(now * .019);
         int width = g.guiWidth(), height = g.guiHeight();
         if (pastHalf && CharaClientConfig.enabled()) {
             // 分段低 drawcall 四边暗角，避免逐像素 renderOutline。
@@ -1070,7 +1121,7 @@ public final class CharaHud {
             }
         }
         int center = width / 2, y = height / 2 + 24;
-        int x = center - 60 + (pastHalf ? Math.round((float) Math.sin(now * .098)) : 0);
+        int x = center - 60 + (pastHalf && progress < 36 ? Math.round((float) Math.sin(now * .098)) : 0);
         int border = pastHalf ? net.minecraft.util.FastColor.ARGB32.lerp(pulse, 0xFFB40C29, 0xFFFF243C) : 0xFF9E3A46;
         g.fill(x, y, x + 120, y + 7, 0xFF000000);
         g.renderOutline(x, y, 120, 7, border);

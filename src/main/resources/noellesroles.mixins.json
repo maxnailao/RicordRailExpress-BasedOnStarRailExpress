@@ -139,6 +139,7 @@
     "client.roles.chara.CharaScreenshotMixin",
     "client.roles.chara.CharaKnifeModelMixin",
     "client.roles.chara.CharaBladeMixin",
+    "client.roles.chara.CharaTooltipMixin",
     "client.roles.chara.CharaFirstPersonMixin",
     "client.SkyFlareLightMixin",
     "client.SkyFlareBlockUpdateMixin",

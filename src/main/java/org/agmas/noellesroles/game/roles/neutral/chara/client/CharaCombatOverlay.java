@@ -131,28 +131,7 @@ final class CharaCombatOverlay {
             case REFUSE_LITE -> refuseLite(graphics, elapsed, centerX, centerY);
             case LOAD -> impact(graphics, centerX, centerY, elapsed / 700F);
             case ERASE -> erase(graphics, elapsed);
-            case FALL -> {
-                float fade = Math.max(0, 1 - elapsed / 750F);
-                int w = graphics.guiWidth(), h = graphics.guiHeight();
-                int edge = (int) (78 * fade * fade) << 24 | 0xA80618;
-                int mid = (int) (32 * fade * fade) << 24 | 0xFF1028;
-                graphics.fillGradient(0, 0, w, centerY, edge, mid);
-                graphics.fillGradient(0, centerY, w, h, mid, edge);
-                float scale = Math.min(io.wifi.starrailexpress.client.hud.TrainBottomHudLayout.visibleBarCount() > 0 ? .85F : 1F,
-                        (w - 8) / 244F);
-                centerX += Math.round(94.5F * scale);
-                centerY = h - Math.round(28 * scale);
-                if (elapsed < 320) {
-                    (elapsed < 150 ? HEART : HEART_BREAK).draw(graphics, 0, centerX + elapsed / 25 % 3 - 1, centerY, .85F);
-                } else {
-                    float t = Math.min(1, (elapsed - 320) / 430F);
-                    graphics.setColor(1, 1, 1, 1 - t);
-                    for (int i = 0; i < 4; i++) {
-                        double a = .78 + i * Math.PI / 2;
-                        shard(graphics, i, centerX + 26 * t * Math.cos(a), centerY + 23 * t * Math.sin(a) + 8 * t * t, a * t, .65F);
-                    }
-                }
-            }
+            case FALL -> fall(graphics, elapsed);
             case PEACE -> {
                 HEART.draw(graphics, 0, centerX, centerY, 2);
                 graphics.drawCenteredString(font, CharaClientArchive.text("peace"), centerX, centerY + 26, 0xFFFFE45C);
@@ -160,6 +139,74 @@ final class CharaCombatOverlay {
         }
         graphics.setColor(1, 1, 1, 1);
         RenderSystem.disableBlend();
+    }
+
+    static void line(GuiGraphics g, float x, float y, float endX, float endY, int width, int color) {
+        float dx = endX - x, dy = endY - y;
+        int length = (int)Math.hypot(dx, dy);
+        if (length == 0) return;
+        g.pose().pushPose();
+        g.pose().translate(x, y, 0);
+        g.pose().mulPose(Axis.ZP.rotation((float)Math.atan2(dy, dx)));
+        g.fill(0, -width / 2, length, width - width / 2, color);
+        g.pose().popPose();
+    }
+
+    private static void fall(GuiGraphics g, int age) {
+        int w = g.guiWidth(), h = g.guiHeight();
+        float scale = Math.min(io.wifi.starrailexpress.client.hud.TrainBottomHudLayout.visibleBarCount() > 0 ? .85F : 1F,
+                (w - 8) / 244F);
+        int x = w / 2 + Math.round(94.5F * scale), y = h - Math.round(13.5F * scale);
+        if (age < 175) {
+            int a = (int)(255 * (1 - age / 175F));
+            line(g, x + 38, y - 44, x - 21, y + 24, 7, a << 24 | 0xEB002A);
+            line(g, x + 38, y - 44, x - 21, y + 24, 3, a << 24 | 0xFFFFFF);
+            HEART_BREAK.draw(g, 0, x, y - 6, .85F);
+            return;
+        }
+        float t = Math.min(1, (age - 175) / 530F);
+        long now = Util.getMillis();
+        float tx = CharaBladeTrace.tipX(w, now), ty = CharaBladeTrace.tipY(h, now);
+        float bend = 4 * t * (1 - t);
+        for (int i = 0; i < 4; i++) {
+            float u = t * t;
+            shard(g, i, x + (tx - x) * u + (i - 1.5) * 22 * bend,
+                    y - 6 + (ty - y) * u - (22 + i * 12) * bend,
+                    (i + 3) * Math.PI * t, .83F * (1 - t * t));
+        }
+    }
+
+    static void accents(GuiGraphics g) {
+        if (!CharaClientConfig.enabled()) return;
+        long now = Util.getMillis();
+        long block = CharaKnifeAnim.blockAge(now), ascend = CharaKnifeAnim.ascendAge(now);
+        int w = g.guiWidth(), h = g.guiHeight();
+        if (block < 180 && CharaClientConfig.full()) {
+            int shade = CharaEffects.isGenocideActive() ? 123 : 51;
+            g.fill(0, 0, w, h, (int)(shade * (1 - block / 180F)) << 24);
+        }
+        long harvest = CharaBladeTrace.harvestAge(now);
+        if (harvest > 400 && harvest < 945 && CharaHud.visible()) {
+            float t = (harvest - 400) / 545F;
+            float s = Math.min(io.wifi.starrailexpress.client.hud.TrainBottomHudLayout.visibleBarCount() > 0 ? .85F : 1F,
+                    (w - 8) / 244F);
+            int x = CharaBladeTrace.tipX(w, now), y = CharaBladeTrace.tipY(h, now);
+            for (int i = 0; i < 4; i++) {
+                float u = Math.clamp(1.24F * t - .08F * i, 0F, 1F);
+                shard(g, i, x + (w * .5 - 84 * s - x) * u, y + (h - 53 * s - y) * u
+                        - (11 + 7 * i) * Math.sin(u * Math.PI), u * 5, .55F * (1 - u * u));
+            }
+        }
+        if (ascend >= 890 || !CharaClientConfig.full()) return;
+        float t = ascend / 890F;
+        int r = Math.round((1 - Math.min(1, t * 1.7F)) * Math.max(w, h) * .52F + 30);
+        int a = Math.min(255, Math.round(880 * (1 - t)));
+        int x = w / 2, y = h / 2;
+        if (t < .58F) {
+            g.renderOutline(x - r, y - r, r * 2, r * 2, 0xEEFFFFFF);
+            g.renderOutline(x - r - 1, y - r - 1, r * 2 + 2, r * 2 + 2, 0xD7000000);
+        } else CharaWorldSlashRenderer.brackets(g, x, y, r + (int)((t - .58F) * 85), 9, a << 24 | 0xFFFFFF);
+        if (t > .24F && t < .71F) HEART.draw(g, 0, x, y, .8F + .21F * (float)Math.sin(t * 19));
     }
 
     private static void flash(GuiGraphics graphics, float strength) {
@@ -203,11 +250,12 @@ final class CharaCombatOverlay {
             (elapsed < 145 ? HEART : HEART_BREAK).draw(graphics, 0, centerX + jitter, centerY, 2);
         } else if (elapsed < 1650) {
             flash(graphics, impulse(elapsed - 300, 95));
-            double progress = Math.max(0, elapsed - 900) / 750.0;
+            double progress = Math.max(0, elapsed - 1030) / 620.0;
             double speed = Math.expm1(4 * progress) / Math.expm1(4);
-            double radius = Math.min(58, centerY * .46) * (1 - speed);
+            double spread = 1 - Math.pow(Math.max(0, 1 - (elapsed - 300) / 435.0), 3);
+            double radius = Math.min(58, centerY * .46) * spread * (1 - speed);
             for (int index = 0; index < 4; index++) {
-                double angle = index * Math.PI / 2 + (elapsed - 300) * .00054 + speed * Math.PI * 4;
+                double angle = index * Math.PI / 2 + spread * .79 - speed * .79;
                 shard(graphics, index, centerX + radius * Math.cos(angle), centerY + radius * Math.sin(angle), angle, 1.6F);
             }
             String line = CharaClientArchive.text("refuse").getString();

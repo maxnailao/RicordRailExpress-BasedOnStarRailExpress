@@ -3,7 +3,7 @@ uniform sampler2D DiffuseSampler;
 uniform vec2 OutSize;
 uniform float Strength, Tier, Proximity, InvertPulse, Motion, Elapsed;
 uniform vec4 CutA, CutB;
-uniform float CutPower;
+uniform float CutPower, LastCut;
 in vec2 texCoord;
 out vec4 fragColor;
 
@@ -25,6 +25,12 @@ void main() {
     vec2 uv = texCoord;
     if (CutPower > 0.) {
         uv += round(clamp(shear(uv, CutA) + shear(uv, CutB), -1., 1.) * 4. * CutPower) / OutSize;
+    }
+    if (LastCut > 0.) {
+        vec2 n = vec2(-.39073, .92050);
+        vec2 p = (uv - .5) * OutSize;
+        float jump = smoothstep(.42, .84, LastCut);
+        uv -= sign(dot(n, p)) * jump * (n * .112 + vec2(.032, .014)) * OutSize.y / OutSize;
     }
     vec2 delta = uv - 0.5;
     float dist = length(delta);
@@ -63,5 +69,6 @@ void main() {
         neg.r += 0.32 * (1.0 - smoothstep(0.0, 0.66, dist));
         col = mix(col, neg, clamp(InvertPulse, 0.0, 1.0));
     }
+    col = mix(col, vec3(luma), smoothstep(0., .24, LastCut));
     fragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
 }

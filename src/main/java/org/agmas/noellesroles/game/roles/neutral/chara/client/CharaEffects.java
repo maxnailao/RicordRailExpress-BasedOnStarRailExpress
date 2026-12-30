@@ -20,10 +20,10 @@ public final class CharaEffects {
 
     public static boolean isGenocideActive() { return active; }
     public static long renderedWorldFrame() { return worldFrame; }
-    public static boolean wantsPostShader() { return CharaWorldSlashRenderer.split() > 0 || CharaGenocideHud.shaderStrength() > .001F || CharaGenocideHud.shaderInvert() > .005F; }
+    public static boolean wantsPostShader() { return CharaWorldSlashRenderer.split() > 0 || CharaEraseChoiceScreen.cutPhase() > 0 || CharaGenocideHud.shaderStrength() > .001F || CharaGenocideHud.shaderInvert() > .005F; }
     private static final long SHADER_CLOCK_START = System.nanoTime();
     public static float shaderTime() { return (float) (((System.nanoTime() - SHADER_CLOCK_START) * 1.0e-9) % 86400.0); }
-    public static float fadeStep() { return CharaWorldSlashRenderer.split() > 0 ? 1 : CharaGenocideHud.fadeStep; }
+    public static float fadeStep() { return CharaWorldSlashRenderer.split() > 0 || CharaEraseChoiceScreen.cutPhase() > 0 ? 1 : CharaGenocideHud.fadeStep; }
 
     public static void configure(net.minecraft.client.renderer.PostPass pass, float visibility) {
         var effect = pass.getEffect();
@@ -34,6 +34,7 @@ public final class CharaEffects {
         effect.safeGetUniform("InvertPulse").set(CharaGenocideHud.shaderInvert() * visibility);
         effect.safeGetUniform("Motion").set(CharaGenocideHud.shaderMotion());
         effect.safeGetUniform("Elapsed").set(shaderTime());
+        effect.safeGetUniform("LastCut").set(CharaEraseChoiceScreen.cutPhase() * visibility);
         effect.safeGetUniform("CutA").set(CharaWorldSlashRenderer.seam());
         effect.safeGetUniform("CutB").set(CharaWorldSlashRenderer.secondSeam());
         effect.safeGetUniform("CutPower").set(CharaWorldSlashRenderer.split() * visibility);
@@ -126,11 +127,12 @@ public final class CharaEffects {
             return;
         }
         if (scene == Scene.CUT) { brokenShopTicks = 120; return; }
-        if (scene == Scene.FALL) { CharaHud.shatter(); CharaGenocideHud.triggerInvert(.55F); }
+        if (scene == Scene.FALL) { CharaHud.shatter(); }
         CharaCombatOverlay.start(scene);
     }
 
     static void render(GuiGraphics g, float partialTick) {
+        CharaCombatOverlay.accents(g);
         CharaWorldSlashRenderer.hud(g);
         if (active) {
             int w = g.guiWidth(), h = g.guiHeight();
