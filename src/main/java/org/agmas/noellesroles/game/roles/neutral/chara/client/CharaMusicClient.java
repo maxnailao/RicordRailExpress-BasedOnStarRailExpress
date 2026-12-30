@@ -72,12 +72,8 @@ public final class CharaMusicClient {
 
     public static void startPacifistWin() {
         if (!CharaClientConfig.enabled() || pacifistTrack != null) return;
-        // CharaRole 的 OnGameEnd 注册早于 MomentManager，局末时刻清空包可能稍晚抵达。
-        if (MomentMusicClient.current() != null) {
-            pacifistPendingUntilMs = Util.getMillis() + 2000L;
-            return;
-        }
-        launchPacifistWin(Minecraft.getInstance());
+        // 停局黑幕期间原版会直接丢弃主音量为零的播放请求，等结算接管并恢复音量。
+        pacifistPendingUntilMs = Util.getMillis() + 12_000L;
     }
 
     private static void launchPacifistWin(Minecraft client) {
@@ -104,7 +100,9 @@ public final class CharaMusicClient {
     public static void tick(Minecraft client) {
         CharaUiMeta.trackScreen(client.screen);
         if (client.level == null || client.player == null) { reset(true); return; }
-        boolean active = SREGameWorldComponent.KEY.get(client.level).getGameStatus() == SREGameWorldComponent.GameStatus.ACTIVE;
+        var game = SREGameWorldComponent.KEY.get(client.level);
+        var status = game.getGameStatus();
+        boolean active = status == SREGameWorldComponent.GameStatus.ACTIVE;
         boolean moment = MomentMusicClient.current() != null;
         long now = Util.getMillis();
         if (pacifistTrack != null) {
@@ -118,16 +116,18 @@ public final class CharaMusicClient {
                         || now - pacifistStartedMs >= 45_000L) pacifistTrack.fadeOut(16);
             }
         }
+        if (pacifistPendingUntilMs > 0 && (now > pacifistPendingUntilMs
+                || status == SREGameWorldComponent.GameStatus.STARTING || !CharaClientConfig.enabled())) {
+            pacifistPendingUntilMs = 0;
+        }
         if (moment) {
             // 时刻轨已由另一入口启动，硬停才能保证没有交叠的一个 tick。
             stopInRoundMusic();
             if (pacifistTrack != null) cutPacifistImmediately();
             return;
         }
-        if (pacifistPendingUntilMs > 0) {
-            if (now <= pacifistPendingUntilMs) launchPacifistWin(client);
-            else pacifistPendingUntilMs = 0;
-        }
+        if (pacifistPendingUntilMs > 0 && status == SREGameWorldComponent.GameStatus.INACTIVE
+                && game.getFade() == 0) launchPacifistWin(client);
         boolean enabled = CharaClientConfig.enabled();
         boolean choice = client.screen instanceof CharaEraseChoiceScreen;
         boolean blocked = CharaEffects.isGenocideActive() || CharaCombatOverlay.erasing();

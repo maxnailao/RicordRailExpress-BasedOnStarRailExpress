@@ -155,8 +155,10 @@ public final class RoundSettlementScreen extends Screen {
         if (fresh == null) {
             return;
         }
+        boolean atDesk = timeline >= deskEndTime();
         this.snapshot = fresh;
         rebuildDerivedData();
+        if (atDesk || erased()) showDesk();
     }
 
     @Override
@@ -166,16 +168,21 @@ public final class RoundSettlementScreen extends Screen {
         rebuildDerivedData();
         if (erased() || !CinemaUiBridge.motionEnabled()) {
             // 低动效直达案卷终态，同时保持 14 秒自动关闭倒计时正常运转
-            timeline = deskEndTime();
-            pennantDropSpring.snap(1.0F);
-            sealImpactSpring.snap(1.0F);
-            lastAutoCloseNanos = System.nanoTime();
+            showDesk();
         } else if (timeline <= 0.001F) {
             pennantDropSpring.snap(0.0F);
             sealImpactSpring.snap(0.0F);
         }
-        if (erased()) charaSlashTime = CinemaUiBridge.motionEnabled() ? 0.0F : 1.8F;
         playEndPianoOnce();
+    }
+
+    private void showDesk() {
+        timeline = deskEndTime();
+        pennantDropSpring.snap(1.0F);
+        sealImpactSpring.snap(1.0F);
+        if (lastAutoCloseNanos == 0L) lastAutoCloseNanos = System.nanoTime();
+        // 调整窗口大小会再次调用 init，保留已经播放过的揭幕进度。
+        if (erased() && !CinemaUiBridge.motionEnabled()) charaSlashTime = 1.8F;
     }
 
     private float apocalypseOffset() {

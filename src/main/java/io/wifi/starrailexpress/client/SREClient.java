@@ -543,6 +543,7 @@ public class SREClient implements ClientModInitializer {
             trainComponent = null;
             moodComponent = null;
             localPlayerPsychoActive = false;
+            syncFadeMasterVolume(client, null);
             lastFadeVolume = Float.NaN;
             io.wifi.starrailexpress.anticheat.ClickAntiCheatClient.clear();
             StormClient.clear();
