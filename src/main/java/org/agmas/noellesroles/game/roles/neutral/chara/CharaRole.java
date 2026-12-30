@@ -982,17 +982,43 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
             d.kills++;
             d.fall(p);
             d.notebook.kill(p, victim, d);
+            int prevLv = d.level;
+            boolean hadLv7 = d.milestoneLv7, hadLv13 = d.milestoneLv13, hadAlmost = d.milestoneAlmost;
             int aliveBeforeKill = CharaMeta.countSurvivors(p.serverLevel(), p,
                     victim instanceof ServerPlayer sp ? sp : null, null) + 1;
-            d.gain(p, CharaRoleData.killExp(aliveBeforeKill) + (rival ? CharaRoleData.RIVAL_BONUS_EXP : 0));
-            if (!riposteKill && (!d.hitPerfect || !knifeImpact(p, victim))) {
-                int preyCount = oldPreyCount;
-                String stage = d.level < 7 ? "kill_early" : d.level < 13 ? "kill_mid" : "kill_late";
-                d.later(17, () -> {
-                    if (preyCount >= 3) d.narrate(p, "kill_old_prey", victim.getScoreboardName(), preyCount);
-                    else d.narrate(p, stage, victim.getScoreboardName());
-                });
+            int baseExp = CharaRoleData.killExp(aliveBeforeKill);
+            int gainedExp = baseExp + (rival ? CharaRoleData.RIVAL_BONUS_EXP : 0);
+            d.gain(p, gainedExp);
+            int newLv = d.level;
+            boolean milestoneFired = newLv >= 19 || (!hadLv7 && d.milestoneLv7)
+                    || (!hadLv13 && d.milestoneLv13) || (!hadAlmost && d.milestoneAlmost);
+            if (milestoneFired || riposteKill) return;
+
+            int preyCount = oldPreyCount;
+            int lvDelta = newLv - prevLv;
+            boolean perfect = d.hitPerfect && knifeImpact(p, victim);
+            if (perfect && (d.perfectStreak >= 2 || newLv >= 13 || preyCount >= 3)) return;
+            Runnable line;
+            if (preyCount >= 3) {
+                line = () -> d.narrate(p, "kill_old_prey", victim.getScoreboardName(), preyCount);
+            } else if (!d.expEarlySteadySpoken && aliveBeforeKill >= 10 && baseExp <= 16 && newLv >= 3 && newLv <= 5) {
+                d.expEarlySteadySpoken = true;
+                line = () -> CharaPackets.say(p, "exp_early_steady");
+            } else if (baseExp >= 26 && d.expSurgeCount < 2) {
+                d.expSurgeCount++;
+                line = () -> CharaPackets.say(p, "exp_surge", gainedExp);
+            } else if (lvDelta >= 3 && d.expJumpCount < 2) {
+                d.expJumpCount++;
+                line = () -> CharaPackets.say(p, "exp_jump", newLv);
+            } else if (perfect) {
+                return;
+            } else if (lvDelta > 0 && p.getRandom().nextFloat() < 0.40F) {
+                line = () -> CharaPackets.say(p, "exp_rise", gainedExp, newLv);
+            } else {
+                String stage = newLv < 7 ? "kill_early" : newLv < 13 ? "kill_mid" : "kill_late";
+                line = () -> d.narrate(p, stage, victim.getScoreboardName());
             }
+            d.later(17, line);
         });
         AttackEntityCallback.EVENT.register((p, world, hand, entity, hit) -> {
             if (CharaMeta.isPacified(world, p) && entity instanceof Player) return InteractionResult.FAIL;

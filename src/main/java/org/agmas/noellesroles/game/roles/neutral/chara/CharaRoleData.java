@@ -47,6 +47,8 @@ public final class CharaRoleData extends SimpleRoleData {
     int nextMemory;
     int souls, threshold, absorbedSouls, hope, heroicDeeds, hopeStage = 1;
     boolean absorbCapNotified, milestoneLv7, milestoneLv13, milestoneAlmost;
+    boolean expEarlySteadySpoken;
+    int expSurgeCount, expJumpCount, expAbsorbSurgeCount;
     int judges, survivors, limit;
     CharaPackets.Choice actMode = CharaPackets.Choice.CHECK;
     final CharaNotebook notebook = new CharaNotebook();
@@ -689,11 +691,19 @@ public final class CharaRoleData extends SimpleRoleData {
                         int capLeft = Math.max(0, CharaRole.ABSORB_CAP - absorbedSouls);
                         int amount = Math.min(Math.min(absorbExp(aliveOthers), capLeft), Math.max(0, threshold - 1 - souls));
                         absorbedSouls += amount;
+                        boolean hadLv7 = milestoneLv7, hadLv13 = milestoneLv13, hadAlmost = milestoneAlmost;
                         gain(p, amount);
+                        boolean milestoneFired = level >= 19 || (!hadLv7 && milestoneLv7)
+                                || (!hadLv13 && milestoneLv13) || (!hadAlmost && milestoneAlmost);
                         if (!absorbCapNotified && absorbedSouls >= CharaRole.ABSORB_CAP) {
                             absorbCapNotified = true;
                             CharaPackets.say(p, "absorb_cap");
-                        } else CharaPackets.say(p, "absorb_done");
+                        } else if (!milestoneFired && amount >= 7 && expAbsorbSurgeCount < 2) {
+                            expAbsorbSurgeCount++;
+                            CharaPackets.say(p, "exp_absorb_surge", amount);
+                        } else if (!milestoneFired) {
+                            CharaPackets.say(p, "absorb_done");
+                        }
                         CharaReplay.absorb(p, victimId, level);
                         body = null;
                     } else cancelAbsorb(p);

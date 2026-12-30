@@ -8360,5 +8360,22 @@
   "message.noellesroles.chara.lobby_flawless_blade.0": "* 刚才那几刀，连我都挑不出毛病。……你终于开始像{r}我{/r}了，搭档。",
   "message.noellesroles.chara.lobby_flawless_blade.1": "* 干净、利落、分毫不差。……真刀落在你手里，总算没有白费，搭档。",
   "message.noellesroles.chara.lobby_hesitant_saint.0": "* 握了那么多次刀柄，最后还是忍住了？……别装了，搭档。我知道你只是在等下一局。",
-  "message.noellesroles.chara.lobby_hesitant_saint.1": "* 一次又一次把刀举起来，却又硬生生演完好人结局。……真有意思，搭档。"
+  "message.noellesroles.chara.lobby_hesitant_saint.1": "* 一次又一次把刀举起来，却又硬生生演完好人结局。……真有意思，搭档。",
+  "message.noellesroles.chara.exp_early_steady.0": "* 车厢里还太吵了，这点数字只算热身。……不急，搭档，一个个来。",
+  "message.noellesroles.chara.exp_early_steady.1": "* 涨得慢？别皱眉，搭档。等车上安静下来，数字会自己追上来的。",
+  "message.noellesroles.chara.exp_early_steady.2": "* 才动了一小格。……也好，反正还剩那么多人，慢慢清。",
+  "message.noellesroles.chara.exp_surge.0": "* {r}+%s EXP{/r}。车厢越空，剩下的命就越值钱呢，搭档。",
+  "message.noellesroles.chara.exp_surge.1": "* {r}+%s EXP{/r}。活人越来越少了，每一刀的分量都变重了。=)",
+  "message.noellesroles.chara.exp_surge.2": "* 一下子跳了 {r}%s{/r}。……人越少，收尾就越痛快，不是吗？",
+  "message.noellesroles.chara.exp_surge.3": "* {r}+%s EXP{/r}。他们以为藏起来就能拖延时间——结果只是把自己养肥了。",
+  "message.noellesroles.chara.exp_jump.0": "* 直接跳到 {r}LV %s{/r}。……心脏是不是跟着漏了一拍，搭档？",
+  "message.noellesroles.chara.exp_jump.1": "* 一刀跨到 {r}LV %s{/r}。看来你的刀，比他们逃得更快。",
+  "message.noellesroles.chara.exp_jump.2": "* {r}LV %s{/r}。……这种往上窜的感觉，真让人上瘾啊。=)",
+  "message.noellesroles.chara.exp_rise.0": "* {r}+%s EXP{/r}，{r}LV %s{/r}。每次数字上涨时的那种感觉……你记住它了吗，搭档？",
+  "message.noellesroles.chara.exp_rise.1": "* {r}+%s EXP{/r}，到 {r}LV %s{/r} 了。……手腕是不是比刚才更轻了？",
+  "message.noellesroles.chara.exp_rise.2": "* {r}+%s EXP{/r}。{r}LV %s{/r}——数字从不撒谎，你正在变成我喜欢的样子。",
+  "message.noellesroles.chara.exp_rise.3": "* {r}+%s EXP{/r}，{r}LV %s{/r}。听起来真悦耳。……下一个，搭档。",
+  "message.noellesroles.chara.exp_absorb_surge.0": "* 连残渣都涨到 {r}+%s EXP{/r} 了。……这趟列车快被掏空了，搭档。",
+  "message.noellesroles.chara.exp_absorb_surge.1": "* {r}+%s EXP{/r}。剩的人越少，连死人留下的余温都更烫手呢。",
+  "message.noellesroles.chara.exp_absorb_surge.2": "* {r}+%s EXP{/r}。捡完这一口，差不多该去收活口了。=)"
 }

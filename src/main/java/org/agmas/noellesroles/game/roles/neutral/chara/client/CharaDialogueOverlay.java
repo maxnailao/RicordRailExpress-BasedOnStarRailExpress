@@ -66,6 +66,7 @@ public final class CharaDialogueOverlay {
     private static final Set<String> TAUNTS = Set.of("whiff", "whiff_streak", "guard_whiff", "slash_whiff", "riposte_miss",
             "draw_abort", "memory.abort_twice", "memory.abort_more", "star_hurry", "no_shadow", "corrupt");
     private static final Set<String> HIGHLIGHTS = Set.of("lv13_dread", "deflect", "parry_streak", "riposte_kill",
+            "exp_early_steady", "exp_surge", "exp_jump", "exp_absorb_surge",
             "absorb_cap", "milestone_lv7", "milestone_lv13", "milestone_almost", "refuse_attacker", "erase_graze",
             "last_judge_self", "last_judge_chara", "ward_saved", "load_frisk", "pacified_win");
     private static final Set<String> URGENT = Set.of("draw", "nobody", "wrist", "fall", "hurt_low", "passive",
@@ -276,9 +277,9 @@ public final class CharaDialogueOverlay {
             default -> key.startsWith("kill_") ? "kill" : key;
         };
         int seconds = switch (group) {
-            case "deflect", "riposte_kill" -> 20;
-            case "parry_streak" -> 25;
-            case "riposte_miss" -> 35;
+            case "deflect", "riposte_kill", "exp_jump" -> 20;
+            case "parry_streak", "exp_surge", "exp_absorb_surge" -> 25;
+            case "riposte_miss", "exp_rise" -> 35;
             case "absorb_done" -> 40;
             case "erase_graze" -> 30;
             case "riposte_hit" -> 45; case "perfect_streak" -> 60;
@@ -548,7 +549,7 @@ public final class CharaDialogueOverlay {
                     "handcuffed", "other_chaos", "star_hurry", "no_shadow" -> CharaSounds.TXT_CHARA;
             case "gcheck_bounty", "bell_triggered" -> CharaSounds.TXT_CHARA;
             default -> key.startsWith("cross.") || key.startsWith("chaos.") || key.startsWith("memory.") || key.startsWith("hijack_") || key.startsWith("refugee_omen_") || key.startsWith("refugee_self.") || key.equals("lobby_chara_refugee_win")
-                    || key.startsWith("ui_") || key.startsWith("kill_") || key.startsWith("lobby_") || key.startsWith("inspect.")
+                    || key.startsWith("ui_") || key.startsWith("exp_") || key.startsWith("kill_") || key.startsWith("lobby_") || key.startsWith("inspect.")
                     || key.startsWith("gcheck.") || key.startsWith("break_hit_") || key.startsWith("break_target_") || key.startsWith("erase_")
                     || key.startsWith("review.") || key.startsWith("meta.") || key.startsWith("gesture.")
                     || key.startsWith("tamper.") || key.startsWith("talk.")

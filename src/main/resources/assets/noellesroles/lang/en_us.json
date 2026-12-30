@@ -7900,5 +7900,22 @@
   "message.noellesroles.chara.lobby_flawless_blade.0": "* Even I could not fault those cuts. ...You are finally starting to move like {r}me{/r}, partner.",
   "message.noellesroles.chara.lobby_flawless_blade.1": "* Sharp, effortless, not a hair off. ...The Real Knife wasn't wasted on you, partner.",
   "message.noellesroles.chara.lobby_hesitant_saint.0": "* Grabbed the hilt that many times and still held back? ...Drop the act, partner. I know you're just waiting for the next round.",
-  "message.noellesroles.chara.lobby_hesitant_saint.1": "* Lifting the blade over and over, only to play the saint to the credits. ...How curious, partner."
+  "message.noellesroles.chara.lobby_hesitant_saint.1": "* Lifting the blade over and over, only to play the saint to the credits. ...How curious, partner.",
+  "message.noellesroles.chara.exp_early_steady.0": "* Too much noise on this train. Call these numbers a warm-up. ...Take your time, partner. One by one.",
+  "message.noellesroles.chara.exp_early_steady.1": "* Rising slowly? Don't frown, partner. Once the cars go quiet, the numbers will catch up on their own.",
+  "message.noellesroles.chara.exp_early_steady.2": "* Barely a notch. ...Fine. Plenty of people left to clear out anyway.",
+  "message.noellesroles.chara.exp_surge.0": "* {r}+%s EXP{/r}. The emptier the train gets, the more each remaining life is worth, partner.",
+  "message.noellesroles.chara.exp_surge.1": "* {r}+%s EXP{/r}. Fewer living left, and every cut carries more weight now. =)",
+  "message.noellesroles.chara.exp_surge.2": "* A jump of {r}%s{/r}. ...The fewer they are, the sweeter the cleanup, isn't it?",
+  "message.noellesroles.chara.exp_surge.3": "* {r}+%s EXP{/r}. They thought hiding would buy them time—all it did was make them worth more.",
+  "message.noellesroles.chara.exp_jump.0": "* Straight to {r}LV %s{/r}. ...Did your heart just skip a beat, partner?",
+  "message.noellesroles.chara.exp_jump.1": "* One cut and we're at {r}LV %s{/r}. Looks like your blade moves faster than they run.",
+  "message.noellesroles.chara.exp_jump.2": "* {r}LV %s{/r}. ...That surge upward really is addictive, isn't it? =)",
+  "message.noellesroles.chara.exp_rise.0": "* {r}+%s EXP{/r}, {r}LV %s{/r}. That feeling whenever a number increases... Do you remember it, partner?",
+  "message.noellesroles.chara.exp_rise.1": "* {r}+%s EXP{/r}. {r}LV %s{/r} now. ...Doesn't your wrist feel lighter already?",
+  "message.noellesroles.chara.exp_rise.2": "* {r}+%s EXP{/r}. {r}LV %s{/r}—numbers never lie. You're becoming exactly what I hoped for.",
+  "message.noellesroles.chara.exp_rise.3": "* {r}+%s EXP{/r}, {r}LV %s{/r}. What a pleasant sound. ...Next one, partner.",
+  "message.noellesroles.chara.exp_absorb_surge.0": "* Even the scraps are up to {r}+%s EXP{/r}. ...This train is nearly hollowed out, partner.",
+  "message.noellesroles.chara.exp_absorb_surge.1": "* {r}+%s EXP{/r}. The fewer left breathing, the warmer even the dead feel.",
+  "message.noellesroles.chara.exp_absorb_surge.2": "* {r}+%s EXP{/r}. Finish that bite, then let's go collect the living. =)"
 }
