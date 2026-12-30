@@ -652,7 +652,7 @@ public final class CharaKnifeAnim {
 
     static boolean busy(Player p, long now) {
         var a = actions.get(p.getUUID());
-        return heldReal && sprint > 0 || p.getUseItem().is(CharaItems.KNIFE)
+        return p.getUseItem().is(CharaItems.KNIFE)
                 || a != null && now < a.end || inspectAge(now) >= 0;
     }
 
