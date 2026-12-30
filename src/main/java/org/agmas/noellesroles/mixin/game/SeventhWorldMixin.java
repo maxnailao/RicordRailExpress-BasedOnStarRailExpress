@@ -14,8 +14,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.ItemCooldowns;
-import net.minecraft.world.item.ServerItemCooldowns;
 import org.agmas.noellesroles.game.apocalypse.SeventhSealManager;
 import org.agmas.noellesroles.utils.RoleUtils;
 import org.spongepowered.asm.mixin.*;
@@ -145,17 +143,6 @@ abstract class SeventhExecutionMixin {
                 && !CharaCrossRole.captureJudgment(p, killer);
     }
 
-}
-
-@Mixin(ServerItemCooldowns.class)
-abstract class SeventhCooldownMixin extends ItemCooldowns {
-    @Shadow @Final private ServerPlayer player;
-
-    @Override
-    public void tick() {
-        super.tick();
-        if (SeventhSealManager.cooldownStep(player.level()) == 2) super.tick();
-    }
 }
 
 @Mixin(value = io.wifi.starrailexpress.game.modes.SREMurderGameMode.class, remap = false)

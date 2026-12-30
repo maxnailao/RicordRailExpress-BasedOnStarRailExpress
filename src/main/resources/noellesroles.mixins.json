@@ -11,7 +11,6 @@
     "game.SeventhResultMixin",
     "game.SeventhCustomMixin",
     "game.SeventhExecutionMixin",
-    "game.SeventhCooldownMixin",
     "game.SeventhOutcomeMixin",
     "roles.ma_chen_xu.GhostArtInventoryMixin",
     "roles.ma_chen_xu.GhostArtContainerMixin",
@@ -125,6 +124,7 @@
     "roles.dagou.DogMinigameMixin",
     "roles.miejianguo.RealityMixin",
     "roles.miejianguo.TimePlayerMixin",
+    "roles.miejianguo.TimeSkillMixin",
     "roles.miejianguo.TimeUseMixin",
     "roles.dagou.DogTaskMixin",
     "roles.snow_hunter.SnowHunterPronePoseMixin"

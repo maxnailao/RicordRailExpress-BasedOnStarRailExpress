@@ -46,6 +46,7 @@ public final class SeventhSealVoteHud {
     private static boolean preview, released, flow;
 
     public static void register() {
+        org.agmas.noellesroles.game.apocalypse.SeventhSealManager.setLocalBattleProbe(() -> !preview && battle());
         ClientPlayNetworking.registerGlobalReceiver(SeventhSealStateS2CPacket.ID,
                 (packet, ctx) -> ctx.client().execute(() -> accept(packet)));
         ClientPlayNetworking.registerGlobalReceiver(SeventhSealRevealS2CPacket.ID,

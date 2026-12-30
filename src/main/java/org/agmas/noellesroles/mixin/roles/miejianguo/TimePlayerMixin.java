@@ -23,6 +23,8 @@ public abstract class TimePlayerMixin {
     @WrapWithCondition(method = "tick", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/item/ItemCooldowns;tick()V"))
     private boolean mie$slowItems(ItemCooldowns cooldowns) {
         Player p = (Player) (Object) this;
-        return !p.hasEffect(ModEffects.TIME_STONE) || p.tickCount % 6 == 0;
+        int step = org.agmas.noellesroles.game.apocalypse.SeventhSealManager.playerCooldownStep(p);
+        if (step == 2) cooldowns.tick();
+        return step != 0;
     }
 }

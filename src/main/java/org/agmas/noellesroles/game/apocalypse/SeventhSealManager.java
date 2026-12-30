@@ -153,6 +153,22 @@ public final class SeventhSealManager {
         return game != null && game.phase == Phase.BUFFER;
     }
 
+    private static java.util.function.BooleanSupplier localBattle = () -> false;
+
+    public static void setLocalBattleProbe(java.util.function.BooleanSupplier probe) {
+        localBattle = probe;
+    }
+
+    public static int playerCooldownStep(net.minecraft.world.entity.player.Player player) {
+        var level = player.level();
+        int interval = player.hasEffect(org.agmas.noellesroles.init.ModEffects.TIME_STONE) ? 6 : 1;
+        long now = level.getGameTime();
+        if (now % interval != 0) return 0;
+        // 第七印每三个有效冷却刻额外推进一次，不能在每个六倍减速刻都加速。
+        boolean accelerated = level.isClientSide ? localBattle.getAsBoolean() : battle(level);
+        return accelerated && now / interval % 3 == 0 ? 2 : 1;
+    }
+
     public static int cooldownStep(Level level) {
         return battle(level) && level.getGameTime() % 3 == 0 ? 2 : 1;
     }
