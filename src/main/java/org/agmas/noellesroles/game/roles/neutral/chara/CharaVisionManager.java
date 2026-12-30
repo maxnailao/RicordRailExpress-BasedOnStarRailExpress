@@ -134,10 +134,12 @@ final class CharaVisionManager {
             meta.lockUntil = meta.pulse + 50;
             meta.nextLock = meta.pulse + meta.lockInterval();
         }
-        var aliveTargets = new HashSet<ServerPlayer>();
+        var aliveTargets = new ArrayList<ServerPlayer>();
+        var publicTargets = new ArrayList<ServerPlayer>();
         if (meta.running) {
             var game = SREGameWorldComponent.KEY.get(level);
             each(level, target -> {
+                if (target == meta.owner || meta.judges.containsKey(target.getUUID())) publicTargets.add(target);
                 if (target != meta.owner && CharaMeta.isCountedAlive(target) && !CharaMeta.isExemptRole(game, target))
                     aliveTargets.add(target);
             });
@@ -155,10 +157,11 @@ final class CharaVisionManager {
             boolean finalKill = !meta.running && d.level >= 13 && d.level <= 18 && d.souls + 20 >= d.threshold;
             var candidates = new LinkedHashMap<ServerPlayer, Candidate>();
             var previews = new ArrayList<ServerPlayer>();
-            each(level, target -> {
+            // 审判时只有持刀者需要感知全部猎物；其余人只检查审判者与持刀者。
+            var targets = !meta.running ? level.players() : viewer == meta.owner ? aliveTargets : publicTargets;
+            each(targets, target -> {
                 if (viewer == target || !GameUtils.isPlayerAliveAndSurvival(target)
                         || (!(meta.running && viewer == meta.owner) && target.isInvisibleTo(viewer))) return;
-                if (meta.running && viewer == meta.owner && !aliveTargets.contains(target)) return;
                 double dist = viewer.distanceToSqr(target);
                 var sensed = sense(viewer, target, d, now, dist, endgameSprint);
                 if (sensed != null) candidates.put(target, new Candidate(sensed, dist, target == meta.owner));

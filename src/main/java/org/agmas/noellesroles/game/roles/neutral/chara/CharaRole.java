@@ -703,7 +703,11 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
     }
 
     static void each(ServerLevel level, Consumer<ServerPlayer> action) {
-        for (var p : level.players()) {
+        each(level.players(), action);
+    }
+
+    static void each(Iterable<ServerPlayer> players, Consumer<ServerPlayer> action) {
+        for (var p : players) {
             try {
                 action.accept(p);
             } catch (RuntimeException | LinkageError e) {
