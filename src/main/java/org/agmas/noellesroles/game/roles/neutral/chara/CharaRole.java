@@ -410,10 +410,15 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
         attacker.hurtMarked = true;
     }
 
+    // 疯狂组件即使从未启动也默认存着一层护甲，只有倒计时生效时才能抵挡伤害。
+    private static int psychoShields(SREPlayerPsychoComponent psycho) {
+        return psycho.getPsychoTicks() > 0 ? Math.max(0, psycho.getArmour()) : 0;
+    }
+
     static int shieldCount(Player target) {
         var armor = SREArmorPlayerComponent.KEY.get(target);
         return armor.getArmor() + SREWeakArmorPlayerComponent.KEY.get(target).getWeakArmor()
-                + (SREPlayerPsychoComponent.KEY.get(target).getArmour() > 0 ? 1 : 0);
+                + psychoShields(SREPlayerPsychoComponent.KEY.get(target));
     }
 
     public static boolean critBreak(Player victim, Player killer, ResourceLocation reason) {
@@ -422,13 +427,13 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
             if (ownerData != null) ownerData.notebook.strike(owner, victim);
             if (ownerData != null && ownerData.pendingCritBreak) {
                 ownerData.pendingCritBreak = false;
-                breakShield(victim, owner);
+                breakShield(victim, owner, reason);
             }
         }
         return true;
     }
 
-    static boolean breakShield(Player target, ServerPlayer owner) {
+    static boolean breakShield(Player target, ServerPlayer owner, @Nullable ResourceLocation reason) {
         var armor = SREArmorPlayerComponent.KEY.get(target);
         if (armor.getPermanentArmor() > 0) {
             armor.setArmor(armor.getPermanentArmor() - 1, false);
@@ -444,11 +449,12 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
                 }
             } else {
                 var weak = SREWeakArmorPlayerComponent.KEY.get(target);
-                if (weak.getWeakArmor() > 0) weak.consumeWeakArmor();
+                if (reason == null ? weak.getWeakArmor() > 0 : weak.canBlockDeathReason(reason)) weak.consumeWeakArmor();
                 else {
                     var psycho = SREPlayerPsychoComponent.KEY.get(target);
-                    if (psycho.getArmour() <= 0) return false;
-                    psycho.setArmour(0);
+                    int layers = psychoShields(psycho);
+                    if (layers == 0) return false;
+                    psycho.setArmour(layers - 1);
                 }
             }
         }

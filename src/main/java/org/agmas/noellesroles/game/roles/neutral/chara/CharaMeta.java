@@ -378,6 +378,7 @@ public final class CharaMeta {
         peace.tickPeace(level);
     }
 
+    private static final ResourceLocation ERASE_SLASH = Noellesroles.id("chara_erase_slash");
     private record PendingSlash(ServerPlayer caster, CharaPackets.Slash slash) {}
     private record PreyMark(UUID ownerId, long until) {}
     private record BrokenSlot(int slot, int alt, long until, boolean keyItem) {}
@@ -1038,18 +1039,20 @@ public final class CharaMeta {
     }
 
     private static net.minecraft.world.phys.AABB slashBounds(ServerPlayer target) {
-        return target.getBoundingBox().inflate(.75, .25, .75);
+        return target.getBoundingBox().inflate(CharaCombatTrace.SLASH_WIDTH, .25, CharaCombatTrace.SLASH_WIDTH);
     }
 
     private static boolean intersectsWide(ServerPlayer target, CharaPackets.Slash slash) {
+        var body = target.getBoundingBox();
         var bounds = slashBounds(target);
-        var center = target.getBoundingBox().getCenter();
-        var origin = slash.start().lerp(slash.secondStart(), .5);
         for (int i = 0; i < slash.count(); i++) {
             var from = slash.from(i);
             var to = slash.to(i);
-            if (!bounds.contains(from) && !bounds.contains(to) && bounds.clip(from, to).isEmpty()) continue;
-            if (clearPath(target, origin, center) || clearPath(target, from, center)) return true;
+            if (from.distanceToSqr(to) < 1.0E-8) continue;
+            // 斩线已按方块截断，直接穿过身体时无需再向被掩体遮住的腰部补射。
+            if (CharaCombatTrace.contact(body, from, to) != null) return true;
+            var edge = CharaCombatTrace.contact(bounds, from, to);
+            if (edge != null && CharaCombatTrace.clear(target, from, CharaCombatTrace.nearest(body, edge))) return true;
         }
         return false;
     }
@@ -1064,14 +1067,9 @@ public final class CharaMeta {
             double t = Math.clamp(center.subtract(from).dot(delta) / delta.lengthSqr(), 0D, 1D);
             var nearest = from.add(delta.scale(t));
             double gapSq = bounds.distanceToSqr(nearest);
-            if (gapSq > 0 && gapSq <= 2.5 * 2.5 && clearPath(target, nearest, center)) return true;
+            if (gapSq > 0 && gapSq <= 2.5 * 2.5 && CharaCombatTrace.clear(target, nearest, center)) return true;
         }
         return false;
-    }
-
-    private static boolean clearPath(ServerPlayer target, Vec3 from, Vec3 center) {
-        return target.level().clip(new ClipContext(from, center, ClipContext.Block.COLLIDER,
-                ClipContext.Fluid.NONE, target)).getType() == HitResult.Type.MISS;
     }
 
     private void tickPendingSlashes(ServerLevel level) {
@@ -1118,32 +1116,42 @@ public final class CharaMeta {
         for (var target : candidates) {
             try {
                 hits.add(target);
-                if (parry(target, caster) || dodge(target, caster, true)) continue;
+                var impact = target.position().add(0, target.getBbHeight() * .6, 0);
+                if (parry(target, caster)) continue;
+                var judge = judges.get(target.getUUID());
+                boolean protectedJudge = running && judge != null && level.getGameTime() < judge.safeUntil;
+                if (dodge(target, caster, true)) {
+                    if (protectedJudge) CharaPackets.fx(caster, CharaPackets.FxType.BLOCK, impact);
+                    continue;
+                }
                 var casterData = data(caster);
                 if (casterData != null) casterData.notebook.strike(caster, target);
                 boolean exposed = isPreyMarked(level, target) || isAnySlotBroken(level, target);
-                boolean shielded = shieldCount(target) > 0;
                 flashVessel(target, caster);
+                boolean shielded = breakShield(target, caster, ERASE_SLASH);
                 if (shielded) {
-                    breakShield(target, caster);
                     broken.add(target);
+                    CharaPackets.fx(caster, CharaPackets.FxType.KNIFE_SHIELD, impact);
                     soundWorld(target, CharaSounds.HEART_CRACK);
                 }
                 if (killsRemaining <= 0 || (shielded && !exposed)) {
+                    if (killsRemaining <= 0) CharaPackets.fx(caster, CharaPackets.FxType.KNIFE_SHOCKWAVE, impact);
                     target.push(direction.x * .65, .18, direction.z * .65);
                     target.hurtMarked = true;
                     target.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 60, 0));
                     target.addEffect(new MobEffectInstance(MobEffects.GLOWING, 60, 0));
                     continue;
                 }
-                CharaPackets.fx(target, CharaPackets.FxType.KNIFE_CRIT, target.position().add(0, 1, 0));
-                GameUtils.killPlayer(target, true, caster, Noellesroles.id("chara_erase_slash"));
+                GameUtils.killPlayer(target, true, caster, ERASE_SLASH);
                 // 击杀赏金回调需要先读取猎物印记。
                 if (shielded && preyMarks.remove(target.getUUID()) != null) knifeRevision++;
                 if (!GameUtils.isPlayerAliveAndSurvival(target)) {
                     killsRemaining--;
                     killed.add(target);
                     if (shielded) combos.add(target);
+                    CharaPackets.fx(caster, CharaPackets.FxType.KNIFE_CRIT, impact);
+                } else {
+                    CharaPackets.fx(caster, CharaPackets.FxType.BLOCK, impact);
                 }
             } catch (RuntimeException | LinkageError e) {
                 Noellesroles.LOGGER.warn("Chara ERASE {}", target.getUUID(), e);
@@ -1470,7 +1478,8 @@ public final class CharaMeta {
         var end = target.position().add(0, target.getBbHeight() * .65, 0);
         round.broadcastSlash(player.serverLevel(), new CharaPackets.Slash(start, end, start, start, now, true));
         flashVessel(target, player);
-        breakShield(target, player);
+        // 反击斩波本身不造成伤害，可主动拆除任意一种生效中的盾。
+        breakShield(target, player, null);
         markVulnerable(player.serverLevel(), target.getUUID(), now + 80);
         target.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 40, 0));
         target.addEffect(new MobEffectInstance(MobEffects.GLOWING, 40, 0));

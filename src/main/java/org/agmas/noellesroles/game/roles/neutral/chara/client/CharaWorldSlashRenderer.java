@@ -17,6 +17,7 @@ import net.minecraft.Util;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.world.phys.Vec3;
 import org.agmas.noellesroles.game.roles.neutral.chara.CharaPackets.Slash;
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaCombatTrace;
 import org.joml.Matrix4f;
 
 final class CharaWorldSlashRenderer {
@@ -124,7 +125,15 @@ final class CharaWorldSlashRenderer {
                 side = side.normalize();
                 boolean crossing = line.count() > 1 && index == 0;
                 boolean near = start.lengthSqr() < 4;
+                Vec3 edge = delta.cross(new Vec3(0, 1, 0));
+                edge = edge.lengthSqr() < 1.0E-4 ? side : edge.normalize();
                 if (burst) {
+                    if (age < 90) {
+                        var edgeOffset = edge.scale(CharaCombatTrace.SLASH_WIDTH);
+                        var stroke = side.scale(.018 * (1 - age / 90F));
+                        ribbon(output, matrix, start.add(edgeOffset), end.add(edgeOffset), stroke, 0xB0FF3944);
+                        ribbon(output, matrix, start.subtract(edgeOffset), end.subtract(edgeOffset), stroke, 0xB0FF3944);
+                    }
                     float phase = Math.min(1, age / 360F);
                     float size = (1 - phase) * (1 - phase);
                     float width = (CharaClientConfig.enabled() ? .235F : .08F) * size;
@@ -161,10 +170,8 @@ final class CharaWorldSlashRenderer {
                     warning = t;
                     framed = true;
                 }
-                Vec3 edge = delta.cross(new Vec3(0, 1, 0));
-                edge = edge.lengthSqr() < 1.0E-4 ? side : edge.normalize();
                 for (int sign = -1; sign <= 1; sign += 2) {
-                    var offset = edge.scale(sign * .75);
+                    var offset = edge.scale(sign * CharaCombatTrace.SLASH_WIDTH);
                     for (int i = 0; i < 24; i++) {
                         var a = start.lerp(end, i / 24.0).add(offset);
                         var b = start.lerp(end, (i + (imminent ? .92 : .56)) / 24.0).add(offset);
