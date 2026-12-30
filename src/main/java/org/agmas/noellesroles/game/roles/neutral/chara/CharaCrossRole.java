@@ -366,9 +366,14 @@ public final class CharaCrossRole {
             if (binding.charaProgress == 1 || binding.charaProgress % 20 == 0) binding.sync();
             return false;
         }
+        if (star && !CharaSave.restore(player, data)) {
+            binding.charaProgress = 0;
+            binding.sync();
+            line(player, "rope_star_stop");
+            return false;
+        }
         breakBinding(player);
         if (star) {
-            if (!CharaSave.restore(player, data)) return true;
             data.clearStar();
             CharaPackets.play(player, CharaPackets.Scene.LOAD);
             player.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 60));
