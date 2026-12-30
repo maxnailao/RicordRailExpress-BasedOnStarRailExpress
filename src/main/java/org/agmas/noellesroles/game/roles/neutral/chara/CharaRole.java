@@ -697,8 +697,7 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
     static boolean senseBody(ServerPlayer p, PlayerBodyEntity body) {
         var c = body.getComponent();
         var data = data(p);
-        return data != null && data.level > 1 && data.level < 19 && data.absorbedSouls < ABSORB_CAP
-                && data.souls < data.threshold - 1 && !body.isRemoved() && !body.isNonInteractable() && p.level() == body.level()
+        return data != null && data.canGainFromBody() && !body.isRemoved() && !body.isNonInteractable() && p.level() == body.level()
                 && p.distanceToSqr(body) <= (double) corpseSenseRange(data.level) * corpseSenseRange(data.level)
                 && !c.isFakeBody && !c.vultured && !c.isAshen() && !p.getUUID().equals(c.getKillerUuid())
                 && !body.getTags().contains("noellesroles.chara_drained");
@@ -738,6 +737,19 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
     public static void onRefugeePendingDeath(ServerPlayer player) {
         var d = data(player);
         if (d != null && !d.refugeeHijack) CharaMeta.onNativeCharaRefugeeDeath(player, d);
+    }
+
+    private static void rewardMark(ServerPlayer p, Player victim, CharaRoleData d) {
+        SREPlayerShopComponent.KEY.get(p).addToBalance(20, MoneyFlow.IncomeType.SKILL);
+        long now = p.level().getGameTime();
+        if (d.knifeAt > now) {
+            int remaining = (int) ((d.knifeAt - now) / 2);
+            d.knifeAt = now + remaining;
+            if (remaining > 0) p.getCooldowns().addCooldown(CharaItems.KNIFE, remaining);
+            else p.getCooldowns().removeCooldown(CharaItems.KNIFE);
+        }
+        d.later(8, () -> CharaPackets.say(p, "gcheck_bounty", victim.getScoreboardName()));
+        CharaReplay.huntBounty(p, victim);
     }
 
     public static void register() {
@@ -802,24 +814,6 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
         AfterShieldAllowPlayerDeathWithKiller.EVENT.addPhaseOrdering(CHARA_WARD_PHASE, Event.DEFAULT_PHASE);
         AfterShieldAllowPlayerDeathWithKiller.EVENT.addPhaseOrdering(Event.DEFAULT_PHASE, CHARA_REFUSE_PHASE);
         AfterShieldAllowPlayerDeathWithKiller.EVENT.addPhaseOrdering(CHARA_REFUSE_PHASE, CHARA_HP_PHASE);
-        // CharaMeta 的死亡回调会清理印记，赏金必须先结算。
-        OnPlayerDeathWithKiller.FINAL_EVENT.register((victim, killer, reason) -> {
-            if (!(killer instanceof ServerPlayer p) || p == victim
-                    || !CharaMeta.isPreyMarkedBy(p.level(), p.getUUID(), victim.getUUID())) return;
-            var d = data(p);
-            if (d == null || d.erased || RefugeeComponent.KEY.get(p.level()).isAnyRevivals) return;
-            SREPlayerShopComponent.KEY.get(p).addToBalance(20, MoneyFlow.IncomeType.SKILL);
-            long now = p.level().getGameTime();
-            if (d.knifeAt > now) {
-                int remaining = (int) ((d.knifeAt - now) / 2);
-                d.knifeAt = now + remaining;
-                if (remaining > 0) p.getCooldowns().addCooldown(CharaItems.KNIFE, remaining);
-                else p.getCooldowns().removeCooldown(CharaItems.KNIFE);
-            }
-            d.gain(p, CharaRoleData.CHECK_BONUS_EXP);
-            d.later(8, () -> CharaPackets.say(p, "gcheck_bounty", victim.getScoreboardName()));
-            CharaReplay.huntBounty(p, victim);
-        });
         CharaCrossRole.register();
         CharaMeta.register();
         CharaSave.register();
@@ -937,6 +931,10 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
                     ? TrueFalseResult.TRUE : TrueFalseResult.FALSE;
         });
         OnPlayerDeathWithKiller.FINAL_EVENT.register((victim, killer, reason) -> {
+            // 死亡清理会移除标记，先取快照，待本次死亡处理完再一次性结算经验。
+            boolean marked = killer instanceof ServerPlayer && killer != victim
+                    && CharaMeta.isPreyMarkedBy(killer.level(), killer.getUUID(), victim.getUUID());
+            CharaMeta.onFinalDeath(victim, killer, reason);
             var victimData = data(victim);
             if (victimData != null && reason != null && "chara_genocide_timeout".equals(reason.getPath())) victimData.timeoutLoss = true;
             cleanup(victim);
@@ -944,6 +942,8 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
             if (!(killer instanceof ServerPlayer p) || victim == p) return;
             CharaMeta.markRecentKill(p.serverLevel(), p.getUUID(), 360);
             var d = data(p);
+            if (marked && d != null && !d.erased && !RefugeeComponent.KEY.get(p.level()).isAnyRevivals)
+                rewardMark(p, victim, d);
             boolean genocide = d != null && !d.erased && CharaMeta.isGenocideOwner(p);
             boolean riposteKill = d != null && !d.erased && isRiposteImpact(p, victim);
             if (riposteKill) CharaPackets.say(p, "riposte_kill");
@@ -982,17 +982,18 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
             d.kills++;
             d.fall(p);
             d.notebook.kill(p, victim, d);
+            if (d.level >= 19) return;
             int prevLv = d.level;
-            boolean hadLv7 = d.milestoneLv7, hadLv13 = d.milestoneLv13, hadAlmost = d.milestoneAlmost;
-            int aliveBeforeKill = CharaMeta.countSurvivors(p.serverLevel(), p,
-                    victim instanceof ServerPlayer sp ? sp : null, null) + 1;
+            var dead = victim instanceof ServerPlayer sp ? sp : null;
+            int remaining = CharaMeta.countSurvivors(p.serverLevel(), p, dead, null);
+            int aliveBeforeKill = dead != null && CharaMeta.isExemptRole(SREGameWorldComponent.KEY.get(p.level()), dead)
+                    ? remaining : remaining + 1;
             int baseExp = CharaRoleData.killExp(aliveBeforeKill);
-            int gainedExp = baseExp + (rival ? CharaRoleData.RIVAL_BONUS_EXP : 0);
-            d.gain(p, gainedExp);
-            int newLv = d.level;
-            boolean milestoneFired = newLv >= 19 || (!hadLv7 && d.milestoneLv7)
-                    || (!hadLv13 && d.milestoneLv13) || (!hadAlmost && d.milestoneAlmost);
+            int gainedExp = baseExp + (rival ? CharaRoleData.RIVAL_BONUS_EXP : 0)
+                    + (marked ? CharaRoleData.CHECK_BONUS_EXP : 0);
+            boolean milestoneFired = d.gain(p, gainedExp, remaining);
             if (milestoneFired || riposteKill) return;
+            int newLv = d.level;
 
             int preyCount = oldPreyCount;
             int lvDelta = newLv - prevLv;

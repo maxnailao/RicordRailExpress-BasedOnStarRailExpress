@@ -366,8 +366,17 @@ public final class CharaRoleData extends SimpleRoleData {
         return (int) (((long) cap * 75L * 6L + (long) (lv - 13) * cap * 25L + 599L) / 600L);
     }
 
-    void gain(ServerPlayer p, int amount) {
-        if (level >= 19) return;
+    boolean canGainFromBody() {
+        return level > 1 && level < 19 && absorbedSouls < ABSORB_EXP_CAP && souls < threshold - 1;
+    }
+
+    boolean oneKillAway(int opponents) {
+        return opponents > 0 && level >= 13 && level < 19 && threshold - souls <= killExp(opponents);
+    }
+
+    boolean gain(ServerPlayer p, int amount, int opponents) {
+        if (level >= 19) return true;
+        boolean hadLv7 = milestoneLv7, hadLv13 = milestoneLv13, hadAlmost = milestoneAlmost;
         souls = Math.min(threshold, souls + amount);
         int previous = level;
         changeLevel(levelForExp(souls, threshold));
@@ -375,11 +384,13 @@ public final class CharaRoleData extends SimpleRoleData {
             later(9, () -> CharaRole.sound(p, CharaSounds.LEVEL_UP));
             CharaMeta.advance(p, this, previous);
         }
-        if (!milestoneAlmost && level >= 2 && level < 19 && threshold > souls && threshold - souls <= 20) {
+        if (!milestoneAlmost && oneKillAway(opponents)) {
             milestoneAlmost = true;
             CharaPackets.say(p, "milestone_almost");
         }
         publish();
+        return level >= 19 || (!hadLv7 && milestoneLv7) || (!hadLv13 && milestoneLv13)
+                || (!hadAlmost && milestoneAlmost);
     }
 
     boolean isFrenzyActive(long now) {
@@ -643,7 +654,7 @@ public final class CharaRoleData extends SimpleRoleData {
             boolean active = CharaRole.active(p);
             if (active) CharaArchiveSavedData.get(p.serverLevel()).encounter(p, this);
             boolean found = false;
-            if (active && level > 1 && level < 19) {
+            if (active && canGainFromBody()) {
                 for (var nearby : p.level().getEntitiesOfClass(PlayerBodyEntity.class, p.getBoundingBox().inflate(3))) {
                     var id = nearby.getPlayerUuid();
                     if (id == null || !CharaRole.canAbsorb(p, nearby) || !p.hasLineOfSight(nearby)) continue;
@@ -687,14 +698,11 @@ public final class CharaRoleData extends SimpleRoleData {
                         nearCorpse = false;
                         var victimId = body.getPlayerUuid();
                         SREPlayerShopComponent.KEY.get(p).addToBalance(CharaRole.ABSORB_COINS, MoneyFlow.IncomeType.SKILL);
-                        int aliveOthers = Math.max(1, CharaMeta.countSurvivors(p.serverLevel(), p, null, null));
+                        int aliveOthers = CharaMeta.countSurvivors(p.serverLevel(), p, null, null);
                         int capLeft = Math.max(0, CharaRole.ABSORB_CAP - absorbedSouls);
                         int amount = Math.min(Math.min(absorbExp(aliveOthers), capLeft), Math.max(0, threshold - 1 - souls));
                         absorbedSouls += amount;
-                        boolean hadLv7 = milestoneLv7, hadLv13 = milestoneLv13, hadAlmost = milestoneAlmost;
-                        gain(p, amount);
-                        boolean milestoneFired = level >= 19 || (!hadLv7 && milestoneLv7)
-                                || (!hadLv13 && milestoneLv13) || (!hadAlmost && milestoneAlmost);
+                        boolean milestoneFired = gain(p, amount, aliveOthers);
                         if (!absorbCapNotified && absorbedSouls >= CharaRole.ABSORB_CAP) {
                             absorbCapNotified = true;
                             CharaPackets.say(p, "absorb_cap");

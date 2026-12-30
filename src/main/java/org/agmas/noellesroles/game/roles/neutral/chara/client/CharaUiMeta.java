@@ -126,7 +126,7 @@ public final class CharaUiMeta {
         String intrusion;
         if (CharaHud.inRound() && level >= 7) {
             intrusion = level >= 19 ? "§c§lLV: 19  |  ERASE: READY  |  =)"
-                    : "§cLV: " + level + "  |  SOULS: " + state.getInt("souls")
+                    : "§cLV: " + level + "  |  EXP: " + state.getInt("souls")
                             + "/" + state.getInt("threshold") + "  |  =)";
         } else if (CharaClientArchive.isSoulless()) {
             intrusion = "§cSOUL: ABSENT [962]  |  =)";

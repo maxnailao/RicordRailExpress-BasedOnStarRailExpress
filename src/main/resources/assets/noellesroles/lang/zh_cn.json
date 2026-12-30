@@ -606,7 +606,7 @@
   "message.noellesroles.chara.peace": "* 哪怕到了最后，依然是你。",
   "hud.noellesroles.chara.human": "Frisk    LV %s",
   "hud.noellesroles.chara.fallen": "Chara    LV %s",
-  "hud.noellesroles.chara.exp": "EXP  %s / %s 魂",
+  "hud.noellesroles.chara.exp": "EXP  %s / %s",
   "hud.noellesroles.chara.spare": "宽恕  %s / %s",
   "hud.noellesroles.chara.act": "ACT · 和平线",
   "hud.noellesroles.chara.save": "存档 %s 秒",

@@ -591,27 +591,6 @@ public final class CharaMeta {
                 if (RefugeeComponent.KEY.get(p.level()).isHijacker(p.getUUID())) p.getInventory().clearContent();
             }
         });
-        OnPlayerDeathWithKiller.FINAL_EVENT.register((victim, killer, reason) -> {
-            if (!(victim instanceof ServerPlayer sp)) return;
-            if (MomentManager.isDesperadoActive(sp.serverLevel())) {
-                if (data(sp) != null) refreshAtmosphere(sp.serverLevel(), sp);
-                return;
-            }
-            var round = ROUNDS.get(sp.level());
-            var data = data(sp);
-            if (data != null) data.judgeLoss = round != null && round.owner == sp && round.running
-                    && (Noellesroles.id("chara_genocide_timeout").equals(reason)
-                    || killer != null && round.judges.containsKey(killer.getUUID()));
-            boolean byChara = round != null && round.running && killer == round.owner && sp != round.owner;
-            boolean fell = round != null && round.running && round.judges.containsKey(sp.getUUID());
-            leave(sp.serverLevel(), sp);
-            failHijack(sp.serverLevel(), sp, reason);
-            if (fell) round.judgeFell(sp, byChara);
-            else if (byChara) {
-                int bonus = round.addTime(sp.serverLevel(), 100);
-                round.broadcast(sp.serverLevel(), "kill", sp, bonus > 0 ? 5 : 0);
-            }
-        });
         UseItemCallback.EVENT.register((p, level, hand) -> {
             var stack = p.getItemInHand(hand);
             return blockedTool(p, stack) ? InteractionResultHolder.fail(stack) : InteractionResultHolder.pass(stack);
@@ -628,6 +607,28 @@ public final class CharaMeta {
         });
         AttackEntityCallback.EVENT.register((p, level, hand, target, hit) ->
                 blockedTool(p, p.getItemInHand(hand)) ? InteractionResult.FAIL : InteractionResult.PASS);
+    }
+
+    static void onFinalDeath(Player victim, @Nullable Player killer, @Nullable ResourceLocation reason) {
+        if (!(victim instanceof ServerPlayer sp)) return;
+        if (MomentManager.isDesperadoActive(sp.serverLevel())) {
+            if (data(sp) != null) refreshAtmosphere(sp.serverLevel(), sp);
+            return;
+        }
+        var round = ROUNDS.get(sp.level());
+        var data = data(sp);
+        if (data != null) data.judgeLoss = round != null && round.owner == sp && round.running
+                && (Noellesroles.id("chara_genocide_timeout").equals(reason)
+                || killer != null && round.judges.containsKey(killer.getUUID()));
+        boolean byChara = round != null && round.running && killer == round.owner && sp != round.owner;
+        boolean fell = round != null && round.running && round.judges.containsKey(sp.getUUID());
+        leave(sp.serverLevel(), sp);
+        failHijack(sp.serverLevel(), sp, reason);
+        if (fell) round.judgeFell(sp, byChara);
+        else if (byChara) {
+            int bonus = round.addTime(sp.serverLevel(), 100);
+            round.broadcast(sp.serverLevel(), "kill", sp, bonus > 0 ? 5 : 0);
+        }
     }
 
     public static boolean fireBlocked(ServerPlayer p) {

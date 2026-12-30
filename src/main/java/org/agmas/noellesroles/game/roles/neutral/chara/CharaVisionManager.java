@@ -154,7 +154,8 @@ final class CharaVisionManager {
             if (lock && meta.judges.containsKey(viewer.getUUID()))
                 CharaPackets.sendFx(viewer, new CharaPackets.WorldFx(CharaPackets.FxType.PULSE, meta.owner.position().add(0, 1, 0)));
             if (lock && viewer == meta.owner) CharaPackets.say(meta.owner, "genocide_locked_chara");
-            boolean finalKill = !meta.running && d.level >= 13 && d.level <= 18 && d.souls + 20 >= d.threshold;
+            boolean finalKill = !meta.running && d.level >= 13 && d.level < 19
+                    && d.oneKillAway(CharaMeta.countSurvivors(level, viewer, null, null));
             var candidates = new LinkedHashMap<ServerPlayer, Candidate>();
             var previews = new ArrayList<ServerPlayer>();
             // 审判时只有持刀者需要感知全部猎物；其余人只检查审判者与持刀者。
@@ -179,7 +180,7 @@ final class CharaVisionManager {
             }
             var entries = new ArrayList<CharaPackets.Entry>();
             candidates.values().stream().sorted(VISION_ORDER).limit(32).map(Candidate::entry).forEach(entries::add);
-            if (!meta.running && d.level > 1 && d.level < 19 && entries.size() < 32) {
+            if (!meta.running && d.canGainFromBody() && entries.size() < 32) {
                 int bodyRange = corpseSenseRange(d.level);
                 var bodies = level.getEntitiesOfClass(PlayerBodyEntity.class,
                         viewer.getBoundingBox().inflate(bodyRange), body -> senseBody(viewer, body));
