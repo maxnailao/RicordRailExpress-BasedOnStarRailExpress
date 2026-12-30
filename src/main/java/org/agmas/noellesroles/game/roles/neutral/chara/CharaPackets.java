@@ -245,6 +245,14 @@ public final class CharaPackets {
         public Vec3 to(int index) { return index == 0 ? end : secondEnd; }
     }
 
+    public record Stab(int target, int ticks, float yaw, float pitch) implements CustomPacketPayload {
+        public static final Type<Stab> ID = new Type<>(Noellesroles.id("chara_stab"));
+        static final StreamCodec<FriendlyByteBuf, Stab> CODEC = StreamCodec.of(
+                (buf, msg) -> buf.writeVarInt(msg.target).writeByte(msg.ticks).writeFloat(msg.yaw).writeFloat(msg.pitch),
+                buf -> new Stab(buf.readVarInt(), buf.readUnsignedByte(), buf.readFloat(), buf.readFloat()));
+        @Override public Type<Stab> type() { return ID; }
+    }
+
     public record Hold(int entity) implements CustomPacketPayload {
         public static final Type<Hold> ID = new Type<>(Noellesroles.id("chara_hold"));
         static final StreamCodec<FriendlyByteBuf, Hold> CODEC = StreamCodec.composite(
@@ -306,6 +314,8 @@ public final class CharaPackets {
         PayloadTypeRegistry.playS2C().register(Slash.ID, Slash.CODEC);
         PayloadTypeRegistry.playS2C().register(State.ID, State.CODEC);
         PayloadTypeRegistry.playS2C().register(Effect.ID, Effect.CODEC);
+        PayloadTypeRegistry.playC2S().register(Stab.ID, Stab.CODEC);
+        ServerPlayNetworking.registerGlobalReceiver(Stab.ID, CharaRole::receiveStab);
         PayloadTypeRegistry.playC2S().register(Hold.ID, Hold.CODEC);
         ServerPlayNetworking.registerGlobalReceiver(Hold.ID, (msg, ctx) -> {
             var player = ctx.player();

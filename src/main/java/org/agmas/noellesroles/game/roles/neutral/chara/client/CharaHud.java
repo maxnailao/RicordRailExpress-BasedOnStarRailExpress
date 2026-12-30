@@ -7,7 +7,11 @@ import io.wifi.starrailexpress.client.SREClient;
 import io.wifi.starrailexpress.client.hud.TrainBottomHudLayout;
 import io.wifi.starrailexpress.api.data.RoleData;
 import net.minecraft.Util;
-import io.wifi.starrailexpress.content.item.KnifeItem;
+import io.wifi.starrailexpress.SRE;
+import io.wifi.starrailexpress.compat.CrosshairaddonsCompat;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.entity.Entity;
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaCombatTrace;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import org.agmas.noellesroles.game.roles.neutral.chara.CharaSounds;
@@ -211,15 +215,6 @@ public final class CharaHud {
         CharaMeta.setLocalSpeedProbe(CharaEffects::localMovementSpeedMultiplier);
         CharaMeta.setLocalGenocideOwnerProbe(player -> CharaEffects.isGenocideOwner(player.getUUID()));
         CharaItems.setLocalKnifeProbes(p -> {
-            int ticks = Util.getMillis() - lastReleaseAt <= 120 ? lastReleaseTicks : p.getTicksUsingItem();
-            boolean perfect = perfectAim(p, ticks);
-            float reach = perfect ? 4.2F : 3F;
-            // 原版射线可以先碰到扩大的碰撞箱，服务端还会检查玩家中心距离。
-            if (KnifeItem.getKnifeTarget(p, reach) instanceof EntityHitResult hit
-                    && hit.getEntity() instanceof Player target && p.distanceTo(target) > (perfect ? 4.25 : 3.0))
-                return 0F;
-            return reach;
-        }, p -> {
             if (p != Minecraft.getInstance().player || state.getInt("riposte") <= 0) return false;
             state.putInt("riposte", 0);
             wasChargingKnife = false;
@@ -228,11 +223,17 @@ public final class CharaHud {
             return true;
         }, (p, ticks) -> {
             if (p != Minecraft.getInstance().player) return;
-            lastReleaseTicks = ticks;
-            lastReleaseAt = Util.getMillis();
             targetFreezeTicks = ticks;
-            boolean perfect = perfectAim(p, ticks);
+            var victim = CharaCombatTrace.pick(p, entity -> perfectAim(entity, ticks));
+            boolean perfect = perfectAim(victim, ticks);
             CharaKnifeAnim.predictLocal(p, perfect ? "perfect" : "stab", perfect ? 10 : 7, ticks);
+            ClientPlayNetworking.send(new CharaPackets.Stab(victim == null ? -1 : victim.getId(), ticks,
+                    p.getYRot(), p.getXRot()));
+            if (victim != null) {
+                if (SRE.REPLAY_MANAGER != null) SRE.REPLAY_MANAGER.recordItemUse(p.getUUID(),
+                        BuiltInRegistries.ITEM.getKey(CharaItems.KNIFE));
+                CrosshairaddonsCompat.onAttack(victim);
+            }
         });
         ClientPlayNetworking.registerGlobalReceiver(CharaPackets.Vision.ID, (packet, ctx) -> {
             vision.clear();
@@ -531,8 +532,6 @@ public final class CharaHud {
     private static long targetFadeUntil;
     private static float targetFreezeTicks;
     private static boolean wasChargingKnife, wideBar, greenCue, turnCue;
-    private static long lastReleaseAt;
-    private static int lastReleaseTicks;
     private static final int[] FIRST = {0, 2, 3, 8};
     private static int lastItem = 3;
     private static long expandedAt;
@@ -967,7 +966,7 @@ public final class CharaHud {
         float alpha = charging ? 1F : Math.clamp((targetFadeUntil - now) / 350F, 0, 1);
         int top = graphics.guiHeight() / 2 + 14;
         int left = center - 84;
-        boolean crit = inGreen(ticks);
+        boolean crit = inGreen((int) ticks);
         com.mojang.blaze3d.systems.RenderSystem.enableBlend();
         graphics.setColor(1, 1, 1, alpha);
         TARGET_BAR.draw(graphics, 0, center, top + 18, 168F / TARGET_BAR.width);
@@ -1084,22 +1083,19 @@ public final class CharaHud {
         wasChargingKnife = greenCue = turnCue = wideBar = false;
         lastDraw = aborts = 0;
         releasedAt = 0;
-        targetFadeUntil = lastReleaseAt = 0;
-        lastReleaseTicks = 0;
+        targetFadeUntil = 0;
     }
 
-    private static boolean aimedAt(Player player, String key) {
-        var targets = state.getList(key, Tag.TAG_STRING);
-        return !targets.isEmpty() && KnifeItem.getKnifeTarget(player, 4.2F) instanceof EntityHitResult hit
-                && targets.contains(StringTag.valueOf(hit.getEntity().getStringUUID()));
+    private static boolean listed(Entity target, String key) {
+        return target != null && state.getList(key, Tag.TAG_STRING).contains(StringTag.valueOf(target.getStringUUID()));
     }
 
-    private static boolean widened(Player player) {
-        return state.getInt("frenzy") > 0 || state.getInt("lv") >= 7 && aimedAt(player, "widenedTargets");
+    private static boolean widened(Entity target) {
+        return state.getInt("frenzy") > 0 || state.getInt("lv") >= 7 && listed(target, "widenedTargets");
     }
 
-    private static boolean perfectAim(Player player, int ticks) {
-        return CharaItems.isPerfectWindow(ticks, widened(player)) || aimedAt(player, "vulnerableTargets");
+    private static boolean perfectAim(Entity target, int ticks) {
+        return CharaItems.isPerfectWindow(ticks, widened(target)) || listed(target, "vulnerableTargets");
     }
 
     private static void tickKnife(Minecraft client) {
@@ -1109,7 +1105,9 @@ public final class CharaHud {
             return;
         }
         int ticks = player.getTicksUsingItem();
-        wideBar = widened(player);
+        wideBar = state.getInt("frenzy") > 0 || state.getInt("lv") >= 7
+                && !state.getList("widenedTargets", Tag.TAG_STRING).isEmpty()
+                && widened(CharaCombatTrace.pick(player, entity -> true));
         if (!greenCue && CharaItems.isPerfectWindow(ticks, wideBar)) {
             greenCue = true;
             client.getSoundManager().play(SimpleSoundInstance.forUI(CharaSounds.UI_HOVER, turnCue ? 1.28F : 1.45F, .18F));

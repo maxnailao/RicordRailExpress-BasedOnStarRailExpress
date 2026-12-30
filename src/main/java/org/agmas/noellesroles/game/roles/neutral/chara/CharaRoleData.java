@@ -63,6 +63,8 @@ public final class CharaRoleData extends SimpleRoleData {
     private final Set<UUID> seenBodies = new HashSet<>();
     boolean judgeLoss, pacified, crit, pendingCritBreak;
     float releaseTicks;
+    long releaseAt = -1;
+    final CharaCombatTrace knifeTrace = new CharaCombatTrace();
     boolean hitPerfect, lastHitRiposte, riposteActive;
     int perfectStreak, ripostePendingCd;
     int parryStreak, maxParryStreak, maxPerfectStreak;
@@ -422,8 +424,9 @@ public final class CharaRoleData extends SimpleRoleData {
 
     void resetKnife() {
         resetAwakening();
+        knifeTrace.clearHistory();
         clearRiposte();
-        chargeStartTick = hitTick = -1;
+        chargeStartTick = hitTick = releaseAt = -1;
         guardUntil = stabUntil = frenzyUntil = 0;
         parryStreak = perfectStreak = 0;
         hitPerfect = pendingCritBreak = lastHitRiposte = false;
@@ -614,6 +617,7 @@ public final class CharaRoleData extends SimpleRoleData {
         if (p.tickCount % 5 == 0 || level > 1 && !inventory.getItem(8).isEmpty()) organizeHotbar(p);
         // 强制切槽会直接 stopUsingItem，不经过松手回调。
         boolean usingKnife = p.getUseItem().is(CharaItems.KNIFE);
+        if (usingKnife && level > 1 && chargeStartTick >= 0) knifeTrace.remember(p, now);
         if (chargeStartTick >= 0 && !usingKnife) cancelCharge(p, now);
         if (confirmUntil > 0 && now > confirmUntil && level == 1 && !usingKnife) {
             resetAwakening();
@@ -635,7 +639,6 @@ public final class CharaRoleData extends SimpleRoleData {
         }
         if (stabUntil != 0 && now >= stabUntil) {
             stabUntil = 0;
-            knifeAt = now + 75;
             perfectStreak = 0;
             whiffStreak++;
             String taunt = whiffStreak >= 2 ? "whiff_streak" : "whiff";
