@@ -210,11 +210,74 @@ public class SREClientConfig implements ConfigData {
 
     @Category("skin")
     @ConfigEntry.Gui.Tooltip
-    public boolean hideAllHats = false; // 不显示所有人的帽子
+    public boolean hideAllHats = false; // 隐藏所有人的饰品（头饰与背饰）
 
     @Category("skin")
     @ConfigEntry.Gui.Tooltip
-    public boolean showOwnHatOnly = false; // 只显示自己的帽子
+    public boolean showOwnHatOnly = false; // 只显示自己的饰品（头饰与背饰）
+
+    /**
+     * 饰品显示模式：隐藏 -> 只显示自己 -> 显示全部（循环切换）。
+     * 底层复用 {@link #hideAllHats} 与 {@link #showOwnHatOnly} 字段以保持旧配置完全兼容。
+     */
+    public enum CosmeticDisplayMode {
+        HIDE("隐藏"),
+        SELF_ONLY("只显示自己"),
+        ALL("显示全部");
+
+        private final String label;
+
+        CosmeticDisplayMode(String label) {
+            this.label = label;
+        }
+
+        public String label() {
+            return label;
+        }
+
+        public CosmeticDisplayMode next() {
+            return switch (this) {
+                case HIDE -> SELF_ONLY;
+                case SELF_ONLY -> ALL;
+                case ALL -> HIDE;
+            };
+        }
+    }
+
+    public CosmeticDisplayMode getCosmeticDisplayMode() {
+        if (hideAllHats) {
+            return CosmeticDisplayMode.HIDE;
+        }
+        if (showOwnHatOnly) {
+            return CosmeticDisplayMode.SELF_ONLY;
+        }
+        return CosmeticDisplayMode.ALL;
+    }
+
+    public void setCosmeticDisplayMode(CosmeticDisplayMode mode) {
+        CosmeticDisplayMode target = mode == null ? CosmeticDisplayMode.ALL : mode;
+        switch (target) {
+            case HIDE -> {
+                this.hideAllHats = true;
+                this.showOwnHatOnly = false;
+            }
+            case SELF_ONLY -> {
+                this.hideAllHats = false;
+                this.showOwnHatOnly = true;
+            }
+            case ALL -> {
+                this.hideAllHats = false;
+                this.showOwnHatOnly = false;
+            }
+        }
+    }
+
+    public CosmeticDisplayMode cycleCosmeticDisplayMode() {
+        CosmeticDisplayMode next = getCosmeticDisplayMode().next();
+        setCosmeticDisplayMode(next);
+        HANDLER.save();
+        return next;
+    }
 
     public boolean isUltraPerfMode() {
         return ultraPerfMode;

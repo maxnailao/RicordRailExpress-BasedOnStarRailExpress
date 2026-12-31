@@ -208,10 +208,9 @@ public final class ClientOptionsScreen extends Screen {
 
         // III · 外观与声音
         List<OptionRow> look = new ArrayList<>();
-        look.add(OptionRow.toggle("隐藏所有人的帽子", "关闭大厅与局内全部玩家的头饰渲染",
-                () -> cfg.hideAllHats, v -> cfg.hideAllHats = v));
-        look.add(OptionRow.toggle("只显示自己的帽子", "保留自身头饰，隐藏其他玩家帽子以减少视觉干扰",
-                () -> cfg.showOwnHatOnly, v -> cfg.showOwnHatOnly = v));
+        look.add(OptionRow.cycle("饰品显示", "依次切换：隐藏 / 只显示自己 / 显示全部（控制头饰与背饰渲染；开启直觉时自动隐藏他人饰品）",
+                () -> cfg.getCosmeticDisplayMode().label(),
+                () -> cfg.setCosmeticDisplayMode(cfg.getCosmeticDisplayMode().next())));
         look.add(OptionRow.toggle("主播随机内置皮肤", "开启后启用资源包配置的随机皮肤替换模式",
                 () -> cfg.enableRandomSkinForStreaming, v -> cfg.enableRandomSkinForStreaming = v));
         look.add(OptionRow.toggle("禁用主标题背景音乐", "在标题界面保持静音，不再播放列车环境音",

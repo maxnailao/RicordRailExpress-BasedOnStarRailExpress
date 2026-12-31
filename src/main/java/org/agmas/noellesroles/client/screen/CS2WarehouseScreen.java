@@ -171,9 +171,11 @@ public class CS2WarehouseScreen extends Screen {
     private VintageTrainTicketTheme.TicketButton actionBtn;
     private VintageTrainTicketTheme.TicketButton destroyBtn;
     private VintageTrainTicketTheme.TicketButton backBtn;
+    private VintageTrainTicketTheme.TicketButton cosmeticDisplayBtn;
     private VintageTrainTicketTheme.TicketButton gunSoundBtn;
     private VintageTrainTicketTheme.TicketButton previewEquipBtn;
     private VintageTrainTicketTheme.TicketButton previewSecondaryBtn;
+    private int bottomButtonsLeftX = Integer.MAX_VALUE;
 
     public CS2WarehouseScreen() {
         this(null);
@@ -248,6 +250,15 @@ public class CS2WarehouseScreen extends Screen {
                 b -> minecraft.setScreen(parent != null ? parent : new MenuHubScreen()),
                 VintageTrainTicketTheme.ButtonStyle.BRASS);
         addRenderableWidget(backBtn);
+
+        cosmeticDisplayBtn = new VintageTrainTicketTheme.TicketButton(
+                0, btnY, 108, btnH, Component.literal("饰品显示: 显示全部"),
+                b -> cycleCosmeticDisplayMode(),
+                VintageTrainTicketTheme.ButtonStyle.BRASS);
+        cosmeticDisplayBtn.setTooltip(Tooltip.create(
+                Component.literal("点击依次切换：隐藏 / 只显示自己 / 显示全部\n（开启直觉时自动隐藏他人饰品以优化帧数）")));
+        syncCosmeticDisplayButton();
+        addRenderableWidget(cosmeticDisplayBtn);
 
         // 右侧预览舱主操作按钮（装备/使用/开启箱子）、副按钮（贴纸/试听/奖池）与 TaCZ 枪皮专属枪声开关
         previewEquipBtn = new VintageTrainTicketTheme.TicketButton(
@@ -562,14 +573,47 @@ public class CS2WarehouseScreen extends Screen {
         }
     }
 
+    private void syncCosmeticDisplayButton() {
+        if (cosmeticDisplayBtn == null) return;
+        io.wifi.starrailexpress.SREClientConfig cfg = io.wifi.starrailexpress.SREClientConfig.instance();
+        io.wifi.starrailexpress.SREClientConfig.CosmeticDisplayMode mode =
+                cfg != null ? cfg.getCosmeticDisplayMode() : io.wifi.starrailexpress.SREClientConfig.CosmeticDisplayMode.ALL;
+        String text = "饰品显示: " + mode.label();
+        cosmeticDisplayBtn.setMessage(Component.literal(text));
+        cosmeticDisplayBtn.setWidth(Math.max(88, font.width(text) + 12));
+    }
+
+    private void cycleCosmeticDisplayMode() {
+        io.wifi.starrailexpress.SREClientConfig cfg = io.wifi.starrailexpress.SREClientConfig.instance();
+        if (cfg == null) return;
+        io.wifi.starrailexpress.SREClientConfig.CosmeticDisplayMode next = cfg.cycleCosmeticDisplayMode();
+        syncCosmeticDisplayButton();
+        layoutBottomButtons();
+        if (minecraft != null && minecraft.player != null) {
+            minecraft.player.displayClientMessage(
+                    Component.literal("§e[饰品显示] 已切换为：§f" + next.label()), true);
+        }
+    }
+
     private void layoutBottomButtons() {
         org.agmas.noellesroles.client.crate.CrateShowcaseClient.setLocalInspectingBox(
                 selectedItem != null && "box".equals(selectedItem.type) ? selectedItem.id : "");
         int btnY = ticketY + ticketH - 24;
         int gap = 5;
         List<VintageTrainTicketTheme.TicketButton> visibleBtns = new ArrayList<>();
-        shopBtn.visible = backBtn.visible = selectedCategory != Category.STICKERS;
-        visibleBtns.add(shopBtn);
+        boolean nonSticker = selectedCategory != Category.STICKERS;
+        shopBtn.visible = backBtn.visible = nonSticker;
+        if (nonSticker) visibleBtns.add(shopBtn);
+
+        // 头饰与背饰分类提供「饰品显示」三态切换按钮（隐藏 / 只显示自己 / 显示全部）
+        if (cosmeticDisplayBtn != null) {
+            boolean showCosmeticToggle = selectedCategory == Category.HAT || selectedCategory == Category.BACK;
+            cosmeticDisplayBtn.visible = showCosmeticToggle;
+            if (showCosmeticToggle) {
+                syncCosmeticDisplayButton();
+                visibleBtns.add(cosmeticDisplayBtn);
+            }
+        }
 
         // 右侧预览舱已接管选中物品的使用/开启/装备按钮，底栏仅保留快捷开启(未选中箱子且在箱子栏时)与销毁/返回
         openBoxBtn.visible = false;
@@ -578,13 +622,17 @@ public class CS2WarehouseScreen extends Screen {
         updateDestroyButton();
         if (destroyBtn.visible) visibleBtns.add(destroyBtn);
 
-        visibleBtns.add(backBtn);
+        if (nonSticker) visibleBtns.add(backBtn);
 
         int totalW = 0;
         for (var b : visibleBtns) totalW += b.getWidth();
         totalW += Math.max(0, visibleBtns.size() - 1) * gap;
 
-        int startX = ticketX + (ticketW - totalW) / 2;
+        // 优先居中；若显示了饰品显示按钮，靠右放置以给左下角碎片提示留出充足间距
+        int startX = (cosmeticDisplayBtn != null && cosmeticDisplayBtn.visible)
+                ? Math.max(ticketX + 12, ticketX + ticketW - 14 - totalW)
+                : ticketX + (ticketW - totalW) / 2;
+        bottomButtonsLeftX = visibleBtns.isEmpty() ? Integer.MAX_VALUE : startX;
         int cx = startX;
         for (var b : visibleBtns) {
             b.setX(cx);
@@ -1760,7 +1808,14 @@ public class CS2WarehouseScreen extends Screen {
         if (player != null) {
             CS2InventoryComponent inv = CS2InventoryComponent.KEY.get(player);
             String shardHint = "✦ 开箱获 1 神话碎片（不含音乐盒/贴纸箱） · 持有 " + inv.getMythicShards();
-            g.drawString(font, shardHint, ticketX + 14, ticketY + ticketH - 20, VintageTrainTicketTheme.INK_MUTED, false);
+            int leftX = ticketX + 14;
+            int maxW = (bottomButtonsLeftX == Integer.MAX_VALUE)
+                    ? (ticketW - 28)
+                    : (bottomButtonsLeftX - leftX - 8);
+            if (maxW >= 48) {
+                g.drawString(font, VintageTrainTicketTheme.clampText(font, shardHint, maxW),
+                        leftX, ticketY + ticketH - 20, VintageTrainTicketTheme.INK_MUTED, false);
+            }
         }
     }
 

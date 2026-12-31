@@ -48,8 +48,12 @@ public class HatFeatureRenderer extends RenderLayer<AbstractClientPlayer, Player
         if (player.isInvisible()) {
             return;
         }
+        boolean hasPreview = previewHatOverride != null && CosmeticVisibility.isLocalPlayer(player);
+        if (!CosmeticVisibility.shouldRenderCosmetic(player, hasPreview)) {
+            return;
+        }
         String hat;
-        if (previewHatOverride != null && player == Minecraft.getInstance().player) {
+        if (hasPreview) {
             // 饰品预览：强制覆盖本地玩家头顶帽子（空串=不戴帽，去除玩偶自带帽）
             hat = previewHatOverride;
         } else {
@@ -81,12 +85,15 @@ public class HatFeatureRenderer extends RenderLayer<AbstractClientPlayer, Player
                     hat, player.getName().getString());
         }
 
+        // 剥离轮廓缓冲：直觉/被动高亮时只显示玩家轮廓，不显示饰品轮廓
+        MultiBufferSource effectiveBuffer = CosmeticVisibility.unwrapOutlineBuffer(bufferSource);
+
         if (io.wifi.starrailexpress.event.LaowuScarfEvents.HAT_SKIN.equals(hat)) {
             float phaseSeed = (player.getUUID().hashCode() & 0xFFFF) * 0.001f;
             float hissProgress = LaowuScarfAnimClient.getHissProgress(player.getId());
             LaowuScarfModel.renderAnimated(
                     poseStack,
-                    bufferSource.getBuffer(net.minecraft.client.renderer.RenderType.entityCutoutNoCull(LaowuScarfModel.TEXTURE)),
+                    effectiveBuffer.getBuffer(net.minecraft.client.renderer.RenderType.entityCutoutNoCull(LaowuScarfModel.TEXTURE)),
                     light,
                     net.minecraft.client.renderer.texture.OverlayTexture.NO_OVERLAY,
                     this.getParentModel(),
@@ -101,7 +108,7 @@ public class HatFeatureRenderer extends RenderLayer<AbstractClientPlayer, Player
 
         poseStack.pushPose();
         this.getParentModel().getHead().translateAndRotate(poseStack);
-        HatSkinRenderer.renderOnHead(hat, poseStack, bufferSource, light);
+        HatSkinRenderer.renderOnHead(hat, poseStack, effectiveBuffer, light);
         poseStack.popPose();
     }
 

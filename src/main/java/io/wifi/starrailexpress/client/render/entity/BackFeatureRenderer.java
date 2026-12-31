@@ -80,6 +80,10 @@ public class BackFeatureRenderer extends RenderLayer<AbstractClientPlayer, Playe
 
     public static Outfit outfit(AbstractClientPlayer player) {
         if (player.isInvisible() || player.isSpectator()) return Outfit.NONE;
+        boolean hasPreview = previewBackOverride != null && CosmeticVisibility.isLocalPlayer(player);
+        if (!CosmeticVisibility.shouldRenderCosmetic(player, hasPreview)) {
+            return Outfit.NONE;
+        }
         String back = resolveBack(player);
         if (back == null) return Outfit.NONE;
         if (!PENGUIN_BODY.equalsIgnoreCase(back)) return Outfit.OTHER;
@@ -99,17 +103,24 @@ public class BackFeatureRenderer extends RenderLayer<AbstractClientPlayer, Playe
         if (player.isInvisible()) {
             return;
         }
+        boolean hasPreview = previewBackOverride != null && CosmeticVisibility.isLocalPlayer(player);
+        if (!CosmeticVisibility.shouldRenderCosmetic(player, hasPreview)) {
+            return;
+        }
         String normalized = resolveBack(player);
         if (normalized == null) {
             return;
         }
 
+        // 剥离轮廓缓冲：直觉/被动高亮时只显示玩家轮廓，不显示背饰轮廓
+        MultiBufferSource effectiveBuffer = CosmeticVisibility.unwrapOutlineBuffer(bufferSource);
+
         if (BACK_CAT_MAID.equalsIgnoreCase(normalized)) {
-            renderCatMaidOutfit(poseStack, bufferSource, light, player, limbSwing, limbSwingAmount, ageInTicks);
+            renderCatMaidOutfit(poseStack, effectiveBuffer, light, player, limbSwing, limbSwingAmount, ageInTicks);
         } else if (BACK_NEKO_MAID.equalsIgnoreCase(normalized)) {
-            renderNekoMaidOutfit(poseStack, bufferSource, light, player, limbSwing, limbSwingAmount, ageInTicks);
+            renderNekoMaidOutfit(poseStack, effectiveBuffer, light, player, limbSwing, limbSwingAmount, ageInTicks);
         } else if (BACK_NACHONEKO_NEWOUTFIT.equalsIgnoreCase(normalized)) {
-            renderNachonekoNewOutfit(poseStack, bufferSource, light, player, limbSwing, limbSwingAmount, ageInTicks);
+            renderNachonekoNewOutfit(poseStack, effectiveBuffer, light, player, limbSwing, limbSwingAmount, ageInTicks);
         }
     }
 
