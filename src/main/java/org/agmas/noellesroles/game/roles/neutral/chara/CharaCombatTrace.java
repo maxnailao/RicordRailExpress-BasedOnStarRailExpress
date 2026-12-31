@@ -23,7 +23,7 @@ import java.util.function.ToDoubleFunction;
 public final class CharaCombatTrace {
     public static final double NORMAL = 3, PERFECT = 4.25;
     public static final double SLASH_WIDTH = .75;
-    static final double SLASH_HEIGHT = .25;
+    private static final double SLASH_HEIGHT = .25;
     private static final double EDGE_STEP = .125;
     private static final int HISTORY = 4;
     private record Sample(long tick, int id, Vec3 position, AABB bounds) {}
@@ -40,7 +40,9 @@ public final class CharaCombatTrace {
 
     static Vec3 clip(Entity source, Vec3 from, Vec3 to) {
         if (from.distanceToSqr(to) < 1.0E-8) return from;
-        return blockHit(source, from, to).getLocation();
+        var hit = blockHit(source, from, to);
+        // 起点在方块内时原版会返回向前偏移的命中点，不能用这段短线再扩出刀宽。
+        return hit.isInside() ? from : hit.getLocation();
     }
 
     // AABB.clip 只求入射面，起点已在箱内或恰好在端点接触时需单独处理。
@@ -54,16 +56,36 @@ public final class CharaCombatTrace {
                 Math.clamp(point.z, box.minZ, box.maxZ));
     }
 
+    // 水平扩箱的四角会让斜斩多出最多约 0.31 格。沿线求与最近角的圆弧交点，
+    // 保留相切和极短的重叠区间，不依赖取样恰好落在角内。
+    private static @Nullable Vec3 roundCorner(AABB body, Vec3 start, Vec3 end) {
+        var offset = nearest(body, start).subtract(start);
+        double outside = offset.horizontalDistanceSqr() - SLASH_WIDTH * SLASH_WIDTH;
+        if (outside <= 0) return start;
+        var delta = end.subtract(start);
+        double along = delta.x * offset.x + delta.z * offset.z;
+        double discriminant = along * along - delta.horizontalDistanceSqr() * outside;
+        if (along <= 0 || discriminant < -1.0E-10) return null;
+        double t = outside / (along + Math.sqrt(Math.max(0, discriminant)));
+        return t <= 1 ? start.lerp(end, t) : null;
+    }
+
     // 中心线已在第一处方块截断。擦边时，入射点对应的身体部位可能被台沿挡住。
     private static @Nullable Vec3 edgeContact(Entity source, AABB body, Vec3 from, Vec3 to,
-                                              double width, double height) {
+                                              double width, double height, boolean round) {
         var bounds = body.inflate(width, height, width);
         var entry = contact(bounds, from, to);
         if (entry == null || from.equals(to)) return null;
-        if (clear(source, from, nearest(body, entry))) return entry;
-
         var exit = contact(bounds, to, from);
         if (exit == null) exit = entry;
+        if (round) {
+            var first = roundCorner(body, entry, exit);
+            if (first == null) return null;
+            exit = roundCorner(body, exit, entry);
+            if (exit == null) return null;
+            entry = first;
+        }
+        if (clear(source, from, nearest(body, entry))) return entry;
         // 只在斩线与容差箱重叠的区间取样，检查的点同时属于身体和当处的刀锋。
         int steps = Math.max(2, (int) Math.ceil(entry.distanceTo(exit) / EDGE_STEP));
         for (int i = 0; i <= steps; i++) {
@@ -71,33 +93,43 @@ public final class CharaCombatTrace {
             if (i != 0 && clear(source, from, nearest(body, point))) return point;
             if (i != 0 && i != steps / 2 && i != steps) continue;
             var slice = new AABB(point, point).inflate(width, height, width).intersect(body);
-            if (visibleSlice(source, from, slice)) return point;
+            if (visibleSlice(source, from, slice, p -> !round
+                    || p.subtract(point).horizontalDistanceSqr() <= width * width)) return point;
         }
         return null;
     }
 
-    private static boolean visibleSlice(Entity source, Vec3 from, AABB slice) {
-        if (clear(source, from, slice.getCenter())) return true;
+    private static boolean visibleSlice(Entity source, Vec3 from, AABB slice, Predicate<Vec3> inside) {
+        var center = slice.getCenter();
+        if (inside.test(center) && clear(source, from, center)) return true;
         for (int corner = 0; corner < 8; corner++) {
             var point = new Vec3((corner & 1) == 0 ? slice.minX : slice.maxX,
                     (corner & 2) == 0 ? slice.minY : slice.maxY,
                     (corner & 4) == 0 ? slice.minZ : slice.maxZ);
-            if (clear(source, from, point)) return true;
+            if (inside.test(point) && clear(source, from, point)) return true;
         }
         return false;
     }
 
     static boolean visible(Player source, Entity target) {
-        return source.hasLineOfSight(target) || visibleSlice(source, source.getEyePosition(), target.getBoundingBox());
+        return source.hasLineOfSight(target)
+                || visibleSlice(source, source.getEyePosition(), target.getBoundingBox(), p -> true);
     }
 
     static boolean slashHits(Entity caster, AABB body, Vec3 from, Vec3 to) {
         return from.distanceToSqr(to) >= 1.0E-8 && (contact(body, from, to) != null
-                || edgeContact(caster, body, from, to, SLASH_WIDTH, SLASH_HEIGHT) != null);
+                || edgeContact(caster, body, from, to, SLASH_WIDTH, SLASH_HEIGHT, true) != null);
+    }
+
+    static double slashGapSq(AABB body, Vec3 point) {
+        var offset = nearest(body, point).subtract(point);
+        double horizontal = Math.max(0, offset.horizontalDistance() - SLASH_WIDTH);
+        double vertical = Math.max(0, Math.abs(offset.y) - SLASH_HEIGHT);
+        return horizontal * horizontal + vertical * vertical;
     }
 
     private static @Nullable Vec3 knifeEdge(Player owner, AABB box, Vec3 eye, Vec3 end) {
-        return edgeContact(owner, box, eye, end, .2, .1);
+        return edgeContact(owner, box, eye, end, .2, .1, false);
     }
 
     private static boolean targetable(Entity e) {

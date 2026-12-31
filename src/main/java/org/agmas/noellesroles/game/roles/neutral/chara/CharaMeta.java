@@ -381,7 +381,15 @@ public final class CharaMeta {
     }
 
     private static final ResourceLocation ERASE_SLASH = Noellesroles.id("chara_erase_slash");
-    private record PendingSlash(ServerPlayer caster, CharaPackets.Slash slash) {}
+    private record PendingSlash(ServerPlayer caster, Vec3 eye, Vec3 origin, CharaPackets.Slash slash) {
+        // 预警期间可以关门，爆发时按出刀位置复查前伸段和双斩的两条侧移段。
+        Vec3 impactEnd(int index) {
+            var from = slash.from(index);
+            if (clip(caster, eye, origin).distanceToSqr(origin) > 1.0E-8
+                    || clip(caster, origin, from).distanceToSqr(from) > 1.0E-8) return from;
+            return clip(caster, from, slash.to(index));
+        }
+    }
     private record PreyMark(UUID ownerId, long until) {}
     public static final int SLOT_BREAK_SHOP_TICKS = 11 * 20;
 
@@ -1083,7 +1091,7 @@ public final class CharaMeta {
             slash = new CharaPackets.Slash(first, clip(player, first, end.subtract(offset)), second,
                     clip(player, second, end.add(offset)), now + warnTicks, false, warnTicks, true, lv19, 2);
         }
-        round.pendingSlashes.put(player.getUUID(), new PendingSlash(player, slash));
+        round.pendingSlashes.put(player.getUUID(), new PendingSlash(player, eye, start, slash));
         data.eraseReadyAt = now + CharaRoleData.eraseCooldownTicks(single, genocide);
         data.genocideActGlobalAt = now + 30;
         soundWorld(player, CharaSounds.SLASH_WARN);
@@ -1106,8 +1114,7 @@ public final class CharaMeta {
     }
 
     private static boolean grazes(ServerPlayer target, CharaPackets.Slash slash) {
-        var bounds = target.getBoundingBox().inflate(CharaCombatTrace.SLASH_WIDTH,
-                CharaCombatTrace.SLASH_HEIGHT, CharaCombatTrace.SLASH_WIDTH);
+        var bounds = target.getBoundingBox();
         var center = bounds.getCenter();
         for (int i = 0; i < slash.count(); i++) {
             var from = slash.from(i);
@@ -1115,7 +1122,7 @@ public final class CharaMeta {
             if (delta.lengthSqr() < 1.0E-8) continue;
             double t = Math.clamp(center.subtract(from).dot(delta) / delta.lengthSqr(), 0D, 1D);
             var nearest = from.add(delta.scale(t));
-            double gapSq = bounds.distanceToSqr(nearest);
+            double gapSq = CharaCombatTrace.slashGapSq(bounds, nearest);
             if (gapSq > 0 && gapSq <= 2.5 * 2.5 && CharaCombatTrace.clear(target, nearest, center)) return true;
         }
         return false;
@@ -1141,9 +1148,9 @@ public final class CharaMeta {
         if (caster == null || caster.hasDisconnected() || caster.serverLevel() != level || !active(caster)) return;
         var warning = entry.slash;
         boolean single = warning.count() == 1;
-        var slash = new CharaPackets.Slash(warning.start(), clip(caster, warning.start(), warning.end()),
+        var slash = new CharaPackets.Slash(warning.start(), entry.impactEnd(0),
                 single ? warning.start() : warning.secondStart(),
-                single ? warning.start() : clip(caster, warning.secondStart(), warning.secondEnd()),
+                single ? warning.start() : entry.impactEnd(1),
                 warning.impact(), true, warning.warnTicks(), true, warning.lv19(), warning.count());
         broadcastSlash(level, slash);
         var origin = single ? slash.start() : slash.start().lerp(slash.secondStart(), .5);
