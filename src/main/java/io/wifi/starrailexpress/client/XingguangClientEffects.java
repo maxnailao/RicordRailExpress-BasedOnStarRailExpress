@@ -148,6 +148,7 @@ public final class XingguangClientEffects {
     }
 
     public static void register() {
+        ClientTickEvents.END_CLIENT_TICK.register(BloodletterRenderer::tick);
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (client.level == null || client.player == null || client.options == null) {
                 return;

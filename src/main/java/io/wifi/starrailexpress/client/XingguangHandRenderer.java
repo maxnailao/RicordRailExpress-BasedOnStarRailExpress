@@ -184,13 +184,7 @@ public final class XingguangHandRenderer {
             clawLoggedOnce = true;
             io.wifi.starrailexpress.SRE.LOGGER.info("[XGHand] renderClawInItemSpace called");
         }
-        ensureModel();
-        float flipCurl = ClawFlipManager.curl();
-        if (flipCurl >= 0.0F) {
-            applyCurlCustom(player, flipCurl, ClawFlipManager.thumbSpread());
-        } else {
-            applyCurl(player);
-        }
+        clawGrip(player, ClawFlipManager.curl(), ClawFlipManager.thumbSpread());
         drawAt(poseStack, buffer, light, player, CLAW_X, CLAW_Y, CLAW_Z, CLAW_SCALE);
     }
 
@@ -253,6 +247,17 @@ public final class XingguangHandRenderer {
         model.thumb.xRot = -0.10F - curl * 0.70F;
         float side = player.getMainArm() == HumanoidArm.LEFT ? -1.0F : 1.0F;
         model.thumb.zRot = side * (0.10F + curl * 0.35F);
+    }
+
+    /** 两把刀共用右手与指节姿态，握点由各自的刀柄决定。 */
+    static ModelPart clawGrip(AbstractClientPlayer player, float curl, float spread) {
+        ensureModel();
+        if (curl >= 0.0F) {
+            applyCurlCustom(player, curl, spread);
+        } else {
+            applyCurl(player);
+        }
+        return model.hand;
     }
 
     /** 切刀动画专用：curl 直接给值(0摊开~1攥拳)，spread 控制拇指张开（翻刀段短暂开掌）。 */

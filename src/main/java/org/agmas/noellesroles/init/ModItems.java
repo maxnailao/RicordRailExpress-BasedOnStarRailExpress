@@ -1234,6 +1234,9 @@ public class ModItems {
     public static final Item RICORD_PINGGUO = register(
             new Item(new Item.Properties().stacksTo(1)),
             "ricord_pingguo", RICORD_ACCESSORIES_GROUP);
+    public static final Item RICORD_XIAOHA = register(
+            new Item(new Item.Properties().stacksTo(1)),
+            "ricord_xiaoha", RICORD_ACCESSORIES_GROUP);
 
     /**
      * 沙漠之鹰

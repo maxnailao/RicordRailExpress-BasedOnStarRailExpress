@@ -157,8 +157,11 @@ public class InputHandler {
         if (inspectKeybind.consumeClick()) {
             if (client.player != null && client.screen == null) {
                 ItemStack mainHand = client.player.getMainHandItem();
-                if (isLegacyQualityKnife(client.player, mainHand)) {
-                    if (LizhuangDaoManager.isLizhuangDao(mainHand)) {
+                if (canInspectKnife(client.player, mainHand)) {
+                    if (io.wifi.starrailexpress.client.model.BloodletterModel.SKIN.equals(
+                            ItemSkinManager.getEquippedSkin(client.player, mainHand))) {
+                        BloodletterRenderer.toggleInspect();
+                    } else if (LizhuangDaoManager.isLizhuangDao(mainHand)) {
                         // 礼装·碧玺检视：再按一次 H 退出
                         if (LizhuangDaoManager.isInspecting()) {
                             LizhuangDaoManager.notifyInspectEnded();
@@ -259,13 +262,13 @@ public class InputHandler {
         }
     }
 
-    /** 主手是否为传承品质（LEGACY）的刀：检视仅对传承品质开放，非传承按 H 无任何反应 */
-    private static boolean isLegacyQualityKnife(Player player, ItemStack stack) {
+    /** 紫水晶镰刀只使用普通持刀动作，不进入传承刀的检视流程。 */
+    private static boolean canInspectKnife(Player player, ItemStack stack) {
         if (player == null || !(stack.getItem() instanceof KnifeItem)) {
             return false;
         }
         String skinId = ItemSkinManager.getEquippedSkin(player, stack);
-        if (skinId == null) {
+        if (skinId == null || KnifeItem.AMETHYST_SCYTHE.equals(skinId)) {
             return false;
         }
         int color = ItemSkinManager.getColorFromName(ItemSkinManager.SkinTypes.KNIFE, skinId);

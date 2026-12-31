@@ -61,6 +61,8 @@ public final class CS2SkinInfo {
         register("knife/knife_xingguang", "星光", "凝聚星空曙光的传承之刃，暗金之躯中沉睡着偶尔苏醒的赤红之光");
         register("knife/knife_xinghongzhizhua", "猩红之爪", "染血的猛禽之爪，撕裂猎物于无声之中的猩红凶器");
         register("knife/knife_lizhuangdao", "礼装·碧玺", "来自于高尚的学院的传奇之刀");
+        register("knife/knife_bloodletter", "石缝榨血刀", "骨钩咬进石缝，四道血刃依次亮起。");
+        register("knife/knife_amethyst_scythe", "紫水晶镰刀", "紫晶沿镰锋生长，挥过之处，碎晶如星。");
 
         // ═══════════════════════════════════════════════════════════════════
         // REVOLVER（左轮）
@@ -126,6 +128,7 @@ public final class CS2SkinInfo {
         register("grenade/grenade_jingonglei", "进攻雷", "军用进攻型手雷，杀伤力惊人");
         register("grenade/grenade_moshuiping", "墨水瓶", "爆开后墨水四溅，文人的愤怒");
         register("grenade/grenade_huyaoweiyingtang", "糖果", "甜蜜诱人的糖果雷，爆炸也裹着糖霜");
+        register("grenade/grenade_candy_mason_jar", "个人用投掷形糖片梅森杯", "拧紧杯盖，别让糖片洒在车厢里。");
 
         // ═══════════════════════════════════════════════════════════════════
         // BOW（弓）
@@ -176,6 +179,7 @@ public final class CS2SkinInfo {
         register("hat/hat_ricord_xiaohuli", "小狐狸", "小狐狸趴在头顶，陪你听车轮咔嗒咔嗒响。");
         register("hat/hat_ricord_jianshouzhe_taotao", "监守者头套", "嘘，隔壁车厢有人在踮着脚走路。");
         register("hat/hat_ricord_pingguo", "苹果", "顶稳了，列车马上要过弯了！");
+        register("hat/hat_ricord_xiaoha", "放弃了很多的小哈", "小哈收起翅膀，在你头顶歇一会儿。");
         // 特殊玩偶帽
         registerHat("justacheese", "cheese");
         registerHat("spbgcp", "spbgcp");
