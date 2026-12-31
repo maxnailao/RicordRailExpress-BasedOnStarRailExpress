@@ -298,6 +298,13 @@ public final class CharaPackets {
         @Override public Type<SoulRequest> type() { return ID; }
     }
 
+    public record InstinctState(boolean enabled) implements CustomPacketPayload {
+        public static final Type<InstinctState> ID = new Type<>(Noellesroles.id("chara_instinct_state"));
+        static final StreamCodec<FriendlyByteBuf, InstinctState> CODEC = StreamCodec.composite(
+                ByteBufCodecs.BOOL, InstinctState::enabled, InstinctState::new);
+        @Override public Type<InstinctState> type() { return ID; }
+    }
+
     public record HeartbeatPreference(boolean enabled) implements CustomPacketPayload {
         public static final Type<HeartbeatPreference> ID = new Type<>(Noellesroles.id("chara_heartbeat_preference"));
         static final StreamCodec<FriendlyByteBuf, HeartbeatPreference> CODEC = StreamCodec.composite(
@@ -306,6 +313,9 @@ public final class CharaPackets {
     }
 
     public static void register() {
+        PayloadTypeRegistry.playC2S().register(InstinctState.ID, InstinctState.CODEC);
+        ServerPlayNetworking.registerGlobalReceiver(InstinctState.ID, (msg, ctx) ->
+                CharaMeta.setKillerInstinct(ctx.player(), msg.enabled()));
         PayloadTypeRegistry.playC2S().register(HeartbeatPreference.ID, HeartbeatPreference.CODEC);
         ServerPlayNetworking.registerGlobalReceiver(HeartbeatPreference.ID, (msg, ctx) ->
                 CharaMeta.setHeartbeatEnabled(ctx.player(), msg.enabled()));

@@ -254,9 +254,11 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
         data.hp = Math.max(0, data.hp - damage);
         data.publish();
         if (data.hp == 0) return true;
-        if (!blastOrPoison && killer instanceof ServerPlayer attacker && attacker != player
-                && !attacker.isCreative() && !attacker.isSpectator())
-            CharaMeta.round(player.serverLevel()).trackWeaponHit(attacker, path);
+        if (!blastOrPoison && killer instanceof ServerPlayer attacker && attacker != player) {
+            if (!attacker.isCreative() && !attacker.isSpectator())
+                CharaMeta.round(player.serverLevel()).trackWeaponHit(attacker, path);
+            CharaMeta.onKillerHitSurvived(player, attacker, data);
+        }
         data.safeUntil = now + 25;
         var away = killer == null || killer == player ? player.getLookAngle().reverse()
                 : player.position().subtract(killer.position()).normalize();
@@ -392,6 +394,7 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
         soundWorld(player, CharaSounds.BLOCK);
         CharaPackets.fx(player, shot ? CharaPackets.FxType.DEFLECT : CharaPackets.FxType.BLOCK, player.getEyePosition().add(player.getLookAngle().scale(.85)));
         boolean countered = canCounter && CharaMeta.counter(player, attacker, data);
+        if (canCounter && attacker instanceof ServerPlayer sp) CharaMeta.onKillerParried(player, sp, data);
         data.parryStreak++;
         data.maxParryStreak = Math.max(data.maxParryStreak, data.parryStreak);
         data.publish();

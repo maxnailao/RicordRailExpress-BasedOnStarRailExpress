@@ -80,6 +80,7 @@ public final class CharaHud {
     private static final Set<UUID> pacifiedAllies = new HashSet<>();
 
     private static boolean instinctBeforeSave;
+    private static boolean sentKillerInstinct;
     static final Map<UUID, CharaPackets.Entry> vision = new HashMap<>();
 
     private static int backlashTicks, backlashTotal;
@@ -140,10 +141,23 @@ public final class CharaHud {
     private static void clearMarks(Minecraft client) {
         clearCrossRole();
         instinctBeforeSave = false;
+        sentKillerInstinct = false;
         vision.clear();
         markedPlayers.clear();
         pacifiedAllies.clear();
         ClientHighlightCache.clearOnClient(client.player);
+    }
+
+    private static void syncKillerInstinct(Minecraft client) {
+        var player = client.player;
+        var game = SREClient.gameComponent;
+        boolean nowOn = player != null && game != null && game.getGameStatus() == SREGameWorldComponent.GameStatus.ACTIVE
+                && GameUtils.isPlayerAliveAndSurvival(player) && game.isKillerTeam(player)
+                && !inRound() && !isLocalPacified() && SREClient.isInstinctEnabled();
+        if (nowOn != sentKillerInstinct && ClientPlayNetworking.canSend(CharaPackets.InstinctState.ID)) {
+            ClientPlayNetworking.send(new CharaPackets.InstinctState(nowOn));
+            sentKillerInstinct = nowOn;
+        }
     }
 
     public static boolean isLocalPacified() {
@@ -361,6 +375,7 @@ public final class CharaHud {
                 return;
             }
             if (packet.data().getBoolean("charaRoundStart")) {
+                sentKillerInstinct = false;
                 CharaInventoryExtension.resetNotebook();
                 clearCrossRole();
                 setNativeCharaRefugeeCountdown(false);
@@ -481,6 +496,7 @@ public final class CharaHud {
         });
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             CharaWindowMeta.tick(client);
+            syncKillerInstinct(client);
             boolean running = client.player != null && GameUtils.isGameRunning(client.player);
             if (running != refugeeRoundRunning) setNativeCharaRefugeeCountdown(false);
             if (!running && refugeeRoundRunning) clearMarks(client);

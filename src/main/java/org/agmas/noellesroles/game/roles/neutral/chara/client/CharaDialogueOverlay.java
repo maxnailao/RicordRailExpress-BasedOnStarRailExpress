@@ -67,11 +67,13 @@ public final class CharaDialogueOverlay {
             "erase_toggle_fidget", "erase_toggle_cd", "erase_single_whiff",
             "draw_abort", "memory.abort_twice", "memory.abort_more", "star_hurry", "no_shadow", "corrupt");
     private static final Set<String> HIGHLIGHTS = Set.of("lv13_dread", "deflect", "parry_streak", "riposte_kill",
+            "killer_sense_near", "killer_instinct_chill", "killer_hit_survived", "killer_parried", "killer_danger_close", "killer_ally_warn",
             "exp_early_steady", "exp_surge", "exp_jump", "exp_absorb_surge",
             "absorb_cap", "milestone_lv7", "milestone_lv13", "milestone_almost", "refuse_attacker", "erase_graze",
             "erase_graze_single", "erase_double_kill",
             "last_judge_self", "last_judge_chara", "ward_saved", "load_frisk", "pacified_win");
     private static final Set<String> URGENT = Set.of("draw", "nobody", "wrist", "fall", "hurt_low", "passive",
+            "killer_sense_near", "killer_instinct_chill", "killer_hit_survived", "killer_parried", "killer_danger_close", "killer_ally_warn",
             "gcheck_target", "gcheck_bounty", "break_hit_weapon", "break_hit_empty", "break_target_weapon",
             "break_target_empty", "bell_triggered", "erase_single_kill", "erase_double_kill", "erase_kill", "erase_combo_kill", "erase_shield_break",
             "buy_chocolate", "chocolate_full", "shop_no_chocolate",
@@ -157,7 +159,14 @@ public final class CharaDialogueOverlay {
             else if (key.startsWith("memory.abort_")) key = "draw_abort";
             else return;
         }
-        if (!CharaClientConfig.enabled() && !key.startsWith("cross.")) return;
+        if (!CharaClientConfig.enabled() && !key.startsWith("cross.")) {
+            var player = Minecraft.getInstance().player;
+            if (player != null && !CharaHud.inRound() && switch (key) {
+                case "killer_hit_survived", "killer_parried", "killer_danger_close", "killer_sense_near", "killer_ally_warn" -> true;
+                default -> false;
+            }) player.displayClientMessage(CharaFont.rich(pick(key).message(), -1), true);
+            return;
+        }
         Object[] args = new Object[Math.clamp(tag.getInt("argc"), 0, 32)];
         for (int index = 0; index < args.length; index++) args[index] = tag.getString("arg" + index);
         if (key.startsWith("cross.") && (!CharaClientConfig.enabled() || CharaMetaMemory.inCalm())) {
@@ -292,7 +301,7 @@ public final class CharaDialogueOverlay {
             case "erase_graze" -> 30;
             case "erase_toggle_fidget" -> 75;
             case "erase_toggle_cd" -> 65;
-            case "riposte_hit" -> 45; case "perfect_streak" -> 60;
+            case "riposte_hit", "chara_killer_fled" -> 45; case "perfect_streak" -> 60;
             case "shockwave_kill" -> 55; case "genocide_frenzy" -> 40;
             case "food_denied" -> 3; case "kill" -> 55; case "crit" -> 75; case "whiff" -> 16;
             case "whiff_streak" -> 12; case "guard_whiff" -> 18; case "slash_whiff" -> 20;
@@ -547,6 +556,8 @@ public final class CharaDialogueOverlay {
         return switch (key) {
             case "cross.conspirator_lv1_target", "cross.manipulator_frisk", "cross.psychologist_frisk",
                     "cross.corpse_copy_frisk", "cross.voodoo_frisk_refuse_chara" -> CharaSounds.TXT_NARRATOR;
+            case "killer_sense_near", "killer_instinct_chill", "killer_ally_warn" -> CharaSounds.TXT_NARRATOR;
+            case "killer_hit_survived", "killer_parried", "killer_danger_close", "chara_killer_fled" -> CharaSounds.TXT_CHARA;
             case "lv13_dread", "refuse_attacker", "erase_graze", "erase_graze_single", "ward_saved", "load_frisk", "pacified_win" -> CharaSounds.TXT_NARRATOR;
             case "miss", "resolve", "hijack_resolve", "genocide_judge_gun", "last_judge_self" -> CharaSounds.TXT_JUDGE;
             case "deflect", "parry_streak", "riposte_kill", "riposte_miss", "absorb_done", "absorb_cap",
