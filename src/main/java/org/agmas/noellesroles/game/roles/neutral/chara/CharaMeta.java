@@ -1838,8 +1838,9 @@ public final class CharaMeta {
     }
 
     public static void roleChanged(Level world, UUID id) {
-        if (world instanceof ServerLevel level && ROUNDS.containsKey(level)
-                && level.getPlayerByUUID(id) instanceof ServerPlayer sp) leave(level, sp);
+        if (!(world instanceof ServerLevel level)) return;
+        CharaCrossRole.clearJustice(level, id);
+        if (ROUNDS.containsKey(level) && level.getPlayerByUUID(id) instanceof ServerPlayer sp) leave(level, sp);
     }
 
     private static void failCharaRewind(ServerLevel level, ServerPlayer player, @Nullable ResourceLocation reason) {

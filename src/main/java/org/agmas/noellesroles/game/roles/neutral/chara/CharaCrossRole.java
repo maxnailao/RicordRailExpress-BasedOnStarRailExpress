@@ -153,17 +153,16 @@ public final class CharaCrossRole {
     }
 
     private static boolean validJustice(ServerLevel level, ServerPlayer cowboy, ServerPlayer target) {
+        var game = SREGameWorldComponent.KEY.get(level);
         return justiceAlive(cowboy) && justiceAlive(target) && cowboy.level() == level && target.level() == level
-                && SREGameWorldComponent.KEY.get(level).getGameStatus() == SREGameWorldComponent.GameStatus.ACTIVE
-                && isChara(target) && isLv19Chara(target);
+                && game.getGameStatus() == SREGameWorldComponent.GameStatus.ACTIVE
+                && game.isRole(cowboy, ModRoles.NIUZAI_JUEDOUBA) && isChara(target) && isLv19Chara(target);
     }
 
-    public static boolean isCowboyJusticeDraw(Player attacker, Player victim) {
-        if (!(attacker instanceof ServerPlayer cowboy) || !(victim instanceof ServerPlayer target)) return false;
-        var current = ROUNDS.get(cowboy.serverLevel());
-        var draw = current == null ? null : current.justiceDraws.get(cowboy.getUUID());
-        return draw != null && draw.ticks > 0 && draw.target.equals(target.getUUID())
-                && validJustice(cowboy.serverLevel(), cowboy, target);
+    static void clearJustice(ServerLevel level, UUID id) {
+        var current = ROUNDS.get(level);
+        if (current != null) current.justiceDraws.entrySet().removeIf(entry ->
+                id.equals(entry.getKey()) || id.equals(entry.getValue().target));
     }
 
     private static boolean justiceRevolver(net.minecraft.world.item.ItemStack stack) {
@@ -341,7 +340,7 @@ public final class CharaCrossRole {
         var current = ROUNDS.get(level);
         if (current == null) return;
         UUID id = player.getUUID();
-        current.justiceDraws.entrySet().removeIf(entry -> id.equals(entry.getKey()) || id.equals(entry.getValue().target));
+        clearJustice(level, id);
         current.scopes.keySet().removeIf(pair -> pair.hunter.equals(id) || pair.chara.equals(id));
         current.backlash.entrySet().removeIf(entry -> {
             if (!id.equals(entry.getKey()) && !id.equals(entry.getValue().chara)) return false;
