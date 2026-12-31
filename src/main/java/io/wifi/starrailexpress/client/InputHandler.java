@@ -262,13 +262,13 @@ public class InputHandler {
         }
     }
 
-    /** 紫水晶镰刀只使用普通持刀动作，不进入传承刀的检视流程。 */
+    /** 仅传承品质的刀开放检视。 */
     private static boolean canInspectKnife(Player player, ItemStack stack) {
         if (player == null || !(stack.getItem() instanceof KnifeItem)) {
             return false;
         }
         String skinId = ItemSkinManager.getEquippedSkin(player, stack);
-        if (skinId == null || KnifeItem.AMETHYST_SCYTHE.equals(skinId)) {
+        if (skinId == null) {
             return false;
         }
         int color = ItemSkinManager.getColorFromName(ItemSkinManager.SkinTypes.KNIFE, skinId);

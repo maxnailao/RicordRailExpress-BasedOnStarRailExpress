@@ -124,7 +124,6 @@ public class KnifeItem extends SkinableItem {
     public static final String XINGGUANG = "knife_xingguang";
     public static final String CLAW = "knife_xinghongzhizhua";
     public static final String BLOODLETTER = "knife_bloodletter";
-    public static final String AMETHYST_SCYTHE = "knife_amethyst_scythe";
     public static final String LIZHUANG = "knife_lizhuangdao";
 
     public static HitResult getKnifeTarget(Player user) {

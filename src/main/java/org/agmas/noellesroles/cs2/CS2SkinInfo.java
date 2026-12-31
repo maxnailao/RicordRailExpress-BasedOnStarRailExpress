@@ -62,7 +62,6 @@ public final class CS2SkinInfo {
         register("knife/knife_xinghongzhizhua", "猩红之爪", "染血的猛禽之爪，撕裂猎物于无声之中的猩红凶器");
         register("knife/knife_lizhuangdao", "礼装·碧玺", "来自于高尚的学院的传奇之刀");
         register("knife/knife_bloodletter", "石缝榨血刀", "骨钩咬进石缝，四道血刃依次亮起。");
-        register("knife/knife_amethyst_scythe", "紫水晶镰刀", "紫晶沿镰锋生长，挥过之处，碎晶如星。");
 
         // ═══════════════════════════════════════════════════════════════════
         // REVOLVER（左轮）
@@ -103,6 +102,7 @@ public final class CS2SkinInfo {
         register("bat/bat_pobanwangzheren", "破败王者之刃", "破败王者遗留的传说之刃，蕴含王者之力");
         register("bat/bat_nitai", "拟态", "嗜血的拟态之刃，剑身上的邪眼正凝视着下一个猎物");
         register("bat/bat_sushuiren", "塑水刃", "以流水塑形的利刃，挥动时水光潋滟，唯有持刃者能听见它的潮声");
+        register("bat/bat_amethyst_scythe", "紫水晶镰刀", "紫晶沿镰锋生长，挥过之处，碎晶如星。");
         register("bat/bat_juxingbangbangtang", "巨大棒棒糖", "比人还高的巨型棒棒糖，甜到爆头");
         register("bat/bat_dianju", "电锯", "轰鸣作响的链锯，一路撕裂开路");
         register("bat/bat_zuoyeben", "作业本", "厚重结实的作业本，拍人堪比板砖");

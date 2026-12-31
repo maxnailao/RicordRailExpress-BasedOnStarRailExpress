@@ -737,7 +737,7 @@ public class ModRolesInitialEventRegister {
         RoleSkill.register(ModRoles.GUNMUGUNMU,
                 RoleSkill.skill(SRE.id("gunmugunmu"), "skill.noellesroles.gunmugunmu",
                         context -> RoleData.test(GunmuRoleData.class, context.player(), GunmuRoleData::cast))
-                        .cooldownTicks(0).showOnHud(true).build());
+                        .cooldownSeconds(45).showOnHud(true).build());
 
         RoleSkill.register(ModRoles.ASSASSIN,
                 RoleSkill.skill(SRE.id("assassin_silent_step"), "skill.noellesroles.assassin.silent_step",

@@ -13,6 +13,8 @@ import net.minecraft.world.level.Level;
 
 public class BatItem extends SkinableItem implements HeldLikeBat {
     public static final ResourceLocation ITEM_ID = SRE.id("bat");
+    public static final String AMETHYST_SCYTHE = "bat_amethyst_scythe";
+
     public BatItem(Properties settings) {
         super(settings);
     }

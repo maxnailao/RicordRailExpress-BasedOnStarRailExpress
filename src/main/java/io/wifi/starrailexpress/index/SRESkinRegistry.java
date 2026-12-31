@@ -278,7 +278,7 @@ public final class SRESkinRegistry {
         registerSkin(SkinTypes.HAT, "hat_ricord_jianshouzhe_taotao", QualityColor.EPIC);
         registerSkin(SkinTypes.HAT, "hat_ricord_pingguo", QualityColor.RARE);
         registerSkin(SkinTypes.KNIFE, "knife_bloodletter", QualityColor.LEGACY);
-        registerSkin(SkinTypes.KNIFE, "knife_amethyst_scythe", QualityColor.LEGACY);
+        registerSkin(SkinTypes.BAT, "bat_amethyst_scythe", QualityColor.LEGACY);
         registerSkin(SkinTypes.GRENADE, "grenade_candy_mason_jar", QualityColor.RARE);
         registerSkin(SkinTypes.HAT, "hat_ricord_xiaoha", QualityColor.RARE);
 

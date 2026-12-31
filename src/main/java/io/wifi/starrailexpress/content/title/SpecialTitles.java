@@ -91,6 +91,11 @@ public final class SpecialTitles {
             "xiao_kong", "晓空", "DB98FF", false,
             SRE.id("textures/title/xiao_kong.png"), '\uE799');
 
+    /** 天天：云朵左侧为蓝环，右侧用铁链将名字与金锭相连。 */
+    public static final SpecialTitle TIAN_TIAN = new SpecialTitle(
+            "tian_tian", "天天", "76D3FF", false,
+            SRE.id("textures/title/tian_tian.png"), '\uE79A');
+
     static {
         register(QI_ZUI);
         register(CHEESE);
@@ -102,6 +107,7 @@ public final class SpecialTitles {
         register(QING_JIU_SI);
         register(MO_XING);
         register(XIAO_KONG);
+        register(TIAN_TIAN);
     }
 
     private SpecialTitles() {

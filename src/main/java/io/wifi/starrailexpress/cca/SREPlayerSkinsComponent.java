@@ -8,6 +8,7 @@ import io.wifi.starrailexpress.content.item.SkinableItem;
 import io.wifi.starrailexpress.content.sticker.StickerHelper;
 import io.wifi.starrailexpress.content.sticker.StickerPlacement;
 import io.wifi.starrailexpress.util.ItemSkinManager;
+import io.wifi.starrailexpress.data.AmethystScytheMigration;
 import net.exmo.sre.sync.MysqlPlayerDataStore;
 import net.fabricmc.api.EnvType;
 import net.minecraft.core.HolderLookup;
@@ -477,6 +478,8 @@ public class SREPlayerSkinsComponent implements AutoSyncedComponent, ServerTicki
                 }
             }
 
+            AmethystScytheMigration.migrate(equippedSkins, unlockedSkins);
+            AmethystScytheMigration.migrateLayouts(stickerLayouts);
             if (skinData.containsKey("lootChance")) {
                 Object lootChance = skinData.get("lootChance");
                 if (lootChance instanceof Number nb) {
@@ -660,6 +663,8 @@ public class SREPlayerSkinsComponent implements AutoSyncedComponent, ServerTicki
                 this.unlockedSkins.put(itemKey, skinsForItem);
             }
         }
+        AmethystScytheMigration.migrate(equippedSkins, unlockedSkins);
+        AmethystScytheMigration.migrateLayouts(stickerLayouts);
         // 读取 CS2 初始化标记
         this.cs2Initialized = compoundTag.getBoolean("cs2Initialized");
         this.currencyReset = compoundTag.getBoolean("currencyReset");

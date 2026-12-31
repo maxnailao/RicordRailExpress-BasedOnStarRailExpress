@@ -69,6 +69,13 @@
       "ascent": 10,
       "height": 12,
       "chars": ["\uE799"]
+    },
+    {
+      "type": "bitmap",
+      "file": "starrailexpress:title/tian_tian.png",
+      "ascent": 9,
+      "height": 12,
+      "chars": ["\uE79A"]
     }
   ]
 }

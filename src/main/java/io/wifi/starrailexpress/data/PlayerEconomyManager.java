@@ -517,6 +517,7 @@ public final class PlayerEconomyManager {
             if (unlocked == null) {
                 unlocked = new ConcurrentHashMap<>();
             }
+            AmethystScytheMigration.migrate(equipped, unlocked);
             lootChance = Math.max(0, lootChance);
             coinNum = Math.max(0, coinNum);
             return this;
