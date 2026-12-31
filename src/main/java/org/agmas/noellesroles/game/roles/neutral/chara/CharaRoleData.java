@@ -262,7 +262,7 @@ public final class CharaRoleData extends SimpleRoleData {
     }
 
     public static int eraseWarnTicks(boolean single, boolean lv19) {
-        return single ? (lv19 ? 10 : 11) : (lv19 ? 11 : 13);
+        return single ? (lv19 ? 11 : 12) : (lv19 ? 12 : 14);
     }
 
     public static int eraseCooldownTicks(boolean single, boolean genocide) {
