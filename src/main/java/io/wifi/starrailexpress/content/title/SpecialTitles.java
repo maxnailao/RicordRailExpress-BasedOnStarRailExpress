@@ -71,6 +71,26 @@ public final class SpecialTitles {
             "jiale", "JiaLe", "D4AF37", false,
             SRE.id("textures/title/jiale.png"), '\uE795');
 
+    /** nina：黑猫与星月夜空徽章。 */
+    public static final SpecialTitle NINA = new SpecialTitle(
+            "nina", "nina", "FFE991", false,
+            SRE.id("textures/title/nina.png"), '\uE796');
+
+    /** 清酒肆：星空底色与金红徽章。 */
+    public static final SpecialTitle QING_JIU_SI = new SpecialTitle(
+            "qing_jiu_si", "清酒肆", "FFF3BF", false,
+            SRE.id("textures/title/qing_jiu_si.png"), '\uE797');
+
+    /** 陌行：蓝底星月与红帽头像。 */
+    public static final SpecialTitle MO_XING = new SpecialTitle(
+            "mo_xing", "陌行", "FFD732", false,
+            SRE.id("textures/title/mo_xing.png"), '\uE798');
+
+    /** 晓空：紫龙环绕的淡紫色字样。 */
+    public static final SpecialTitle XIAO_KONG = new SpecialTitle(
+            "xiao_kong", "晓空", "DB98FF", false,
+            SRE.id("textures/title/xiao_kong.png"), '\uE799');
+
     static {
         register(QI_ZUI);
         register(CHEESE);
@@ -78,6 +98,10 @@ public final class SpecialTitles {
         register(DANHUANGPAI);
         register(FULAWA);
         register(JIALE);
+        register(NINA);
+        register(QING_JIU_SI);
+        register(MO_XING);
+        register(XIAO_KONG);
     }
 
     private SpecialTitles() {

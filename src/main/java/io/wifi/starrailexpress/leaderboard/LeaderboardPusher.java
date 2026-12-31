@@ -59,6 +59,7 @@ public final class LeaderboardPusher {
     private LeaderboardPusher() {}
 
     public static void register() {
+        WebsitePassBridge.register();
         ServerLifecycleEvents.SERVER_STARTED.register(server -> {
             active = server;
             current = null;
