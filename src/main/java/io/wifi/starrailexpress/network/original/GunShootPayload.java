@@ -40,9 +40,10 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import org.agmas.noellesroles.Noellesroles;
 import org.agmas.noellesroles.content.entity.GhostPhantomEntity;
 import org.agmas.noellesroles.content.entity.IllusionDecoyEntity;
+import org.agmas.noellesroles.content.entity.MorphlingKnifeDummyEntity;
+import org.agmas.noellesroles.content.entity.PigeonEntity;
 import org.agmas.noellesroles.content.entity.PuppeteerBodyEntity;
 import org.agmas.noellesroles.game.roles.neutral.cuckoo.CuckooEggHandler;
 import org.agmas.noellesroles.content.item.SheriffRevolverItem;
@@ -181,31 +182,19 @@ public record GunShootPayload(int target) implements CustomPacketPayload {
                 return false;
             }
 
-            // 检查是否是幻术师假人
-            if (mainHandStack.is(TMMItemTags.GUNS) && targetEntity instanceof IllusionDecoyEntity illusionDecoy
-                    && illusionDecoy.distanceToSqr(player) < 65 * 65) {
-                illusionDecoy.playerHurt(player);
-
-                playGunshotSound(player, hasXueyuSkin);
-
-                for (ServerPlayer tracking : PlayerLookup.tracking(player))
-                    PacketTracker.sendToClient(tracking, new ShootMuzzleS2CPayload(player.getId()));
-                PacketTracker.sendToClient(player, new ShootMuzzleS2CPayload(player.getId()));
-
-                if (!player.isCreative() && mainHandStack.is(TMMItemTags.COOLDOWN_GUNS)) {
-                    var cooldowns = player.getCooldowns();
-                    if (!cooldowns.isOnCooldown(mainHandStack.getItem())) {
-                        cooldowns.addCooldown(mainHandStack.getItem(),
-                                shotCooldown(player, mainHandStack));
-                    }
-                }
+            // 特殊目标也要先经过开火校验和快枪判定，不能在收包时提前拦截。
+            if (mainHandStack.is(TMMItemTags.GUNS) && targetEntity instanceof PigeonEntity pigeon) {
+                pigeon.hurt(player.damageSources().playerAttack(player), 20.0F);
                 return false;
             }
-
-            // 检查是否是傀儡师假人
-            if (mainHandStack.is(TMMItemTags.GUNS) && targetEntity instanceof PuppeteerBodyEntity puppeteerBodyEntity
-                    && puppeteerBodyEntity.distanceToSqr(player) < 30 * 30) {
-                puppeteerBodyEntity.playerHurt(player, Noellesroles.id("gun_puppeteer_body"));
+            if (mainHandStack.is(TMMItemTags.GUNS)
+                    && (targetEntity instanceof IllusionDecoyEntity || targetEntity instanceof PuppeteerBodyEntity
+                            || targetEntity instanceof MorphlingKnifeDummyEntity)
+                    && targetEntity.distanceToSqr(player) <= 65 * 65) {
+                if (targetEntity instanceof IllusionDecoyEntity decoy) decoy.playerHurt(player);
+                else if (targetEntity instanceof PuppeteerBodyEntity body)
+                    body.playerHurt(player, GameConstants.DeathReasons.PUPPETEER_GUN);
+                else targetEntity.hurt(player.damageSources().playerAttack(player), 20.0F);
 
                 playGunshotSound(player, hasXueyuSkin);
 
@@ -213,12 +202,10 @@ public record GunShootPayload(int target) implements CustomPacketPayload {
                     PacketTracker.sendToClient(tracking, new ShootMuzzleS2CPayload(player.getId()));
                 PacketTracker.sendToClient(player, new ShootMuzzleS2CPayload(player.getId()));
 
-                if (!player.isCreative() && mainHandStack.is(TMMItemTags.COOLDOWN_GUNS)) {
-                    var cooldowns = player.getCooldowns();
-                    if (!cooldowns.isOnCooldown(mainHandStack.getItem())) {
-                        cooldowns.addCooldown(mainHandStack.getItem(),
-                                shotCooldown(player, mainHandStack));
-                    }
+                if (!player.isCreative() && (!(targetEntity instanceof MorphlingKnifeDummyEntity)
+                        || mainHandStack.is(TMMItemTags.COOLDOWN_GUNS))) {
+                    player.getCooldowns().addCooldown(mainHandStack.getItem(),
+                            GameConstants.ITEM_COOLDOWNS.getOrDefault(mainHandStack.getItem(), 200));
                 }
                 return false;
             }
