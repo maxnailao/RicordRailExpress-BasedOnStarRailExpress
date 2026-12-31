@@ -147,13 +147,21 @@ public final class CharaDialogueOverlay {
         return alertPriority(key) > 0 || key.startsWith("genocide_rewind_") || HIGHLIGHTS.contains(key) || key.startsWith("cross.") || key.startsWith("chaos.") || key.startsWith("memory.") || key.startsWith("hijack_") || key.startsWith("refugee_omen_") || key.startsWith("refugee_self.") || key.equals("lobby_chara_refugee_win") || URGENT.contains(key) || key.startsWith("saved_") || key.startsWith("check.") || key.startsWith("gcheck.")
                 || key.startsWith("eat_") && !key.equals("eat_topped");
     }
-    private static void begin(Line line) {
+    private static boolean begin(Line line) {
+        // 所有对白入口都保护尚未播完的预警，避免联动、检视和交互对白绕过优先级。
+        if (line != null && current != null && alertPriority(current.key) > 0
+                && alertPriority(line.key) == 0 && Util.getMillis() - current.startedMs < duration()) {
+            if (queue.size() >= 8) queue.removeLast();
+            queue.addLast(line);
+            return false;
+        }
         current = line == null ? null : new Bubble(line);
-        if (line == null) return;
+        if (line == null) return true;
         anchor = urgent(line.key) ? 0 : (anchor + 1) % 3;
         var player = Minecraft.getInstance().player;
         if (CharaHud.inRound() || player != null && !SREGameWorldComponent.KEY.get(player.level()).isRunning())
             CharaGestureSensor.onCharaSpoke(line.key, TAUNTS.contains(line.key));
+        return true;
     }
     static boolean hasLine(String key) {
         return CharaClientArchive.variantCount(key) > 0
@@ -365,7 +373,7 @@ public final class CharaDialogueOverlay {
                 || now < metaReady.getOrDefault(key, 0L)
                 || current != null && current.allowInteractive && !current.isReply) return;
         metaReady.put(key, now + cooldownMs);
-        begin(pick(key));
+        if (!begin(pick(key))) return;
         current.allowInteractive = false;
         current.passiveCorner = true;
         current.isReply = true;
@@ -416,7 +424,7 @@ public final class CharaDialogueOverlay {
     public static void onReturnedToFull() {
         queue.clear();
         if (!CharaMetaMemory.inCalm()) {
-            begin(pick(CharaMetaMemory.muteAttempts() >= 2 ? "meta.mute.return_repeat" : "meta.mute.return"));
+            if (!begin(pick(CharaMetaMemory.muteAttempts() >= 2 ? "meta.mute.return_repeat" : "meta.mute.return"))) return;
             makeInteractive();
             current.isReply = true;
         }
@@ -431,16 +439,16 @@ public final class CharaDialogueOverlay {
         return List.of(new Option(prefix + ".ask0", prefix + ".reply0", -1, ""),
                 new Option(prefix + ".ask1", prefix + ".reply1", 2, ""));
     }
-    private static void open(String key, String prefix, int dodges, Object... args) {
-        if (!CharaClientConfig.enabled() || CharaMetaMemory.inCalm()) return;
-        begin(pick(key, args));
+    private static boolean open(String key, String prefix, int dodges, Object... args) {
+        if (!CharaClientConfig.enabled() || CharaMetaMemory.inCalm() || !begin(pick(key, args))) return false;
         makeInteractive();
         current.options = choices(prefix);
         current.isReply = false;
         current.dodgeRemaining = CharaClientConfig.full() ? Math.clamp(dodges, 0, 2) : 0;
+        return true;
     }
     public static void openMuteIntercept() {
-        open(CharaClientArchive.isSoulless() ? "meta.mute.open_soulless" : "meta.mute.open", "meta.mute", CharaClientArchive.isSoulless() ? 1 : 0);
+        if (!open(CharaClientArchive.isSoulless() ? "meta.mute.open_soulless" : "meta.mute.open", "meta.mute", CharaClientArchive.isSoulless() ? 1 : 0)) return;
         if (current != null && CharaClientConfig.full()) current.options = List.of(
                 new Option("meta.mute.ask0", "meta.mute.reply0", -4, "force_comp"),
                 new Option("meta.mute.ask1", "meta.mute.reply1", 0, "force_soft"),
@@ -448,7 +456,7 @@ public final class CharaDialogueOverlay {
     }
     public static void openRefugeeIntro(boolean used) {
         if (!CharaClientConfig.full()) return;
-        open(used ? "meta.refugee_intro.open_used" : "meta.refugee_intro.open", "meta.refugee_intro", 1);
+        if (!open(used ? "meta.refugee_intro.open_used" : "meta.refugee_intro.open", "meta.refugee_intro", 1)) return;
         if (current != null) current.refugeeIntro = true;
     }
     public static void closeRefugeeIntro() {
@@ -812,7 +820,8 @@ public final class CharaDialogueOverlay {
             CharaMetaMemory.onPositiveEngage();
             CharaClientArchive.sound(CharaSounds.UI_SELECT);
             String key = switch (CharaMetaMemory.tone()) { case DEFY -> "meta.poke_heart_defy"; case BOND -> "meta.poke_heart_bond"; default -> "meta.poke_heart"; };
-            begin(pick(key)); makeInteractive(); current.isReply = true; return true;
+            if (begin(pick(key))) { makeInteractive(); current.isReply = true; }
+            return true;
         }
         Bubble b = current;
         if (b == null || !b.allowInteractive || !b.positioned || mx < b.curX || mx >= b.curX + b.renderW || my < b.curY || my >= b.curY + b.renderH) return false;
