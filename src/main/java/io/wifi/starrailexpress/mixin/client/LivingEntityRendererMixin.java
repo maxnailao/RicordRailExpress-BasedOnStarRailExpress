@@ -10,6 +10,7 @@ import io.wifi.starrailexpress.cca.SREPlayerPsychoComponent;
 import io.wifi.starrailexpress.client.disguise.PlayerModelOverride;
 import io.wifi.starrailexpress.client.render.entity.BackFeatureRenderer;
 import io.wifi.starrailexpress.client.render.entity.BackFeatureRenderer.Outfit;
+import io.wifi.starrailexpress.client.render.entity.CosmeticVisibility;
 import net.exmo.sre.planecrash.client.PlaneCrashClientEffects;
 import net.minecraft.client.model.EntityModel;
 import net.minecraft.client.model.PlayerModel;
@@ -43,7 +44,8 @@ public abstract class LivingEntityRendererMixin<T extends LivingEntity, M extend
     private static boolean sre$hideOutfit(Player player) {
         return SREPlayerPsychoComponent.KEY.get(player).getPsychoTicks() > 0
                 || io.wifi.starrailexpress.util.PlayerPsychoSync.isBloodhoundFrenzy(player)
-                || player.hasEffect(org.agmas.noellesroles.init.ModEffects.BLOODHOUND_FRENZY);
+                || player.hasEffect(org.agmas.noellesroles.init.ModEffects.BLOODHOUND_FRENZY)
+                || CosmeticVisibility.isIdentityMaskedForm(player);
     }
 
     // 只替换第三人称的身体绘制，保留原皮肤头部和帽子，不改共享模型的可见性或持物骨骼。

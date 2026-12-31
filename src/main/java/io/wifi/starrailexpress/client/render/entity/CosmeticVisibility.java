@@ -6,6 +6,11 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.OutlineBufferSource;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
+import org.agmas.noellesroles.component.ModComponents;
+import org.agmas.noellesroles.init.ModEffects;
+import org.agmas.noellesroles.role.ModRoles;
+import org.agmas.noellesroles.utils.RoleUtils;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -53,6 +58,26 @@ public final class CosmeticVisibility {
     }
 
     /**
+     * 判断玩家是否处于需要隐藏身份特征的外观状态（如渡鸦狩猎变成小黑人、或携带伪装药水效果）。
+     * 处于此类状态时必须隐藏全部头饰、背饰、披风等装饰，防止凭饰品直接认出本体身份。
+     */
+    public static boolean isIdentityMaskedForm(@Nullable Entity entity) {
+        if (!(entity instanceof Player player)) {
+            return false;
+        }
+        try {
+            if (RoleUtils.isPlayerTheJob(player, ModRoles.RAVEN)) {
+                var raven = ModComponents.RAVEN.maybeGet(player).orElse(null);
+                if (raven != null && raven.isHunting()) {
+                    return true;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return player.hasEffect(ModEffects.DISGUISE);
+    }
+
+    /**
      * 判断当前帧是否应为该实体渲染饰品。
      *
      * @param entity             渲染目标实体
@@ -65,6 +90,10 @@ public final class CosmeticVisibility {
         boolean local = isLocalPlayer(entity);
         if (hasPreviewOverride && local) {
             return true;
+        }
+        // 渡鸦狩猎（小黑人）及伪装效果期间强制隐藏全部饰品，防止通过饰品暴露身份
+        if (isIdentityMaskedForm(entity)) {
+            return false;
         }
         // 开启直觉时隐藏除自己以外所有玩家的饰品（优化渲染提帧 + 绝不产生饰品轮廓）
         if (!local && isInstinctActiveCached()) {
