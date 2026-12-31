@@ -382,6 +382,8 @@ public final class CharaMeta {
     private static final ResourceLocation ERASE_SLASH = Noellesroles.id("chara_erase_slash");
     private record PendingSlash(ServerPlayer caster, CharaPackets.Slash slash) {}
     private record PreyMark(UUID ownerId, long until) {}
+    public static final int SLOT_BREAK_SHOP_TICKS = 11 * 20;
+
     private static final class BrokenSlot {
         final int slot, alt;
         final long until;
@@ -1026,12 +1028,12 @@ public final class CharaMeta {
         int slot = Math.clamp(target.getInventory().selected, 0, 8);
         var stack = target.getInventory().getItem(slot);
         boolean key = CharaItems.weapon(stack) || defensive(stack) || CharaItems.killerTool(stack);
-        int duration = round.running && round.judges.containsKey(id) ? 60 : 90;
+        int duration = (round.running && round.judges.containsKey(id) ? 8 : 10) * 20;
         int alt = pickSafeSlot(target, slot);
         round.brokenSlots.put(id, new BrokenSlot(slot, alt, now + duration, key));
         round.knifeRevision++;
         data.publish();
-        if (key) round.cuts.put(id, now + 100);
+        if (key) round.cuts.put(id, now + SLOT_BREAK_SHOP_TICKS);
         else target.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 40, 0));
         switchSlot(target, alt);
         round.syncBroken(target, true);
