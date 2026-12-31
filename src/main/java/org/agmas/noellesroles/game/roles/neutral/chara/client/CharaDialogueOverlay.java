@@ -64,14 +64,16 @@ public final class CharaDialogueOverlay {
         }
     }
     private static final Set<String> TAUNTS = Set.of("whiff", "whiff_streak", "guard_whiff", "slash_whiff", "riposte_miss",
+            "erase_toggle_fidget", "erase_toggle_cd", "erase_single_whiff",
             "draw_abort", "memory.abort_twice", "memory.abort_more", "star_hurry", "no_shadow", "corrupt");
     private static final Set<String> HIGHLIGHTS = Set.of("lv13_dread", "deflect", "parry_streak", "riposte_kill",
             "exp_early_steady", "exp_surge", "exp_jump", "exp_absorb_surge",
             "absorb_cap", "milestone_lv7", "milestone_lv13", "milestone_almost", "refuse_attacker", "erase_graze",
+            "erase_graze_single", "erase_double_kill",
             "last_judge_self", "last_judge_chara", "ward_saved", "load_frisk", "pacified_win");
     private static final Set<String> URGENT = Set.of("draw", "nobody", "wrist", "fall", "hurt_low", "passive",
             "gcheck_target", "gcheck_bounty", "break_hit_weapon", "break_hit_empty", "break_target_weapon",
-            "break_target_empty", "bell_triggered", "erase_kill", "erase_combo_kill", "erase_shield_break",
+            "break_target_empty", "bell_triggered", "erase_single_kill", "erase_double_kill", "erase_kill", "erase_combo_kill", "erase_shield_break",
             "buy_chocolate", "chocolate_full", "shop_no_chocolate",
             "genocide_timeout", "genocide_hurry", "genocide_last_judge_dead", "refuse_after", "handcuffed", "other_chaos",
             "checked_alert", "struggle_break", "bond_broken", "woken_self", "woken_ally", "woken_frisk", "protected",
@@ -132,17 +134,34 @@ public final class CharaDialogueOverlay {
         if (recent.size() > 20) recent.removeLast();
         return new Line(key, CharaClientArchive.text(chosen, args).getString());
     }
+    private static int alertPriority(String key) {
+        return switch (key) {
+            case "killer_danger_close" -> 3;
+            case "killer_hit_survived", "killer_parried" -> 2;
+            case "killer_sense_near", "killer_instinct_chill", "killer_ally_warn" -> 1;
+            default -> 0;
+        };
+    }
+
     private static boolean urgent(String key) {
-        return key.startsWith("genocide_rewind_") || HIGHLIGHTS.contains(key) || key.startsWith("cross.") || key.startsWith("chaos.") || key.startsWith("memory.") || key.startsWith("hijack_") || key.startsWith("refugee_omen_") || key.startsWith("refugee_self.") || key.equals("lobby_chara_refugee_win") || URGENT.contains(key) || key.startsWith("saved_") || key.startsWith("check.") || key.startsWith("gcheck.")
+        return alertPriority(key) > 0 || key.startsWith("genocide_rewind_") || HIGHLIGHTS.contains(key) || key.startsWith("cross.") || key.startsWith("chaos.") || key.startsWith("memory.") || key.startsWith("hijack_") || key.startsWith("refugee_omen_") || key.startsWith("refugee_self.") || key.equals("lobby_chara_refugee_win") || URGENT.contains(key) || key.startsWith("saved_") || key.startsWith("check.") || key.startsWith("gcheck.")
                 || key.startsWith("eat_") && !key.equals("eat_topped");
     }
-    private static void begin(Line line) {
+    private static boolean begin(Line line) {
+        // 所有对白入口都保护尚未播完的预警，避免联动、检视和交互对白绕过优先级。
+        if (line != null && current != null && alertPriority(current.key) > 0
+                && alertPriority(line.key) == 0 && Util.getMillis() - current.startedMs < duration()) {
+            if (queue.size() >= 8) queue.removeLast();
+            queue.addLast(line);
+            return false;
+        }
         current = line == null ? null : new Bubble(line);
-        if (line == null) return;
+        if (line == null) return true;
         anchor = urgent(line.key) ? 0 : (anchor + 1) % 3;
         var player = Minecraft.getInstance().player;
         if (CharaHud.inRound() || player != null && !SREGameWorldComponent.KEY.get(player.level()).isRunning())
             CharaGestureSensor.onCharaSpoke(line.key, TAUNTS.contains(line.key));
+        return true;
     }
     static boolean hasLine(String key) {
         return CharaClientArchive.variantCount(key) > 0
@@ -154,6 +173,24 @@ public final class CharaDialogueOverlay {
             if (key.equals("memory.gaze")) key = "checked_alert";
             else if (key.startsWith("memory.abort_")) key = "draw_abort";
             else return;
+        }
+        int priority = alertPriority(key);
+        if (priority > 0) {
+            // 位置预警过时就失去意义，直接抢占普通对白。
+            if (!CharaClientConfig.enabled()) {
+                var player = Minecraft.getInstance().player;
+                if (player != null && !CharaHud.inRound() && !key.equals("killer_instinct_chill"))
+                    player.displayClientMessage(CharaFont.rich(pick(key).message(), -1), true);
+            } else if (!CharaMetaMemory.inCalm()) {
+                if (current == null || priority >= alertPriority(current.key)) {
+                    begin(pick(key));
+                } else if (priority == 2 || key.equals("killer_ally_warn")) {
+                    // 扛刀、弹反和全局一次的队友传闻是已发生的事件，极危结束后仍有意义。
+                    if (queue.size() >= 8) queue.removeLast();
+                    queue.addFirst(pick(key));
+                }
+            }
+            return;
         }
         if (!CharaClientConfig.enabled() && !key.startsWith("cross.")) return;
         Object[] args = new Object[Math.clamp(tag.getInt("argc"), 0, 32)];
@@ -269,11 +306,17 @@ public final class CharaDialogueOverlay {
         begin(pick(key));
     }
 
+    static void eraseFidget(boolean cooling) {
+        say(cooling ? "erase_toggle_cd" : "erase_toggle_fidget");
+    }
+
     private static void say(String key, Object... args) {
         if (!CharaClientConfig.enabled() || CharaMetaMemory.inCalm()) return;
         String group = switch (key) {
             case "eat_cooldown", "eat_limit", "chocolate_full" -> "food_denied";
             case "idle" -> "afk";
+            case "erase_single_whiff" -> "slash_whiff";
+            case "erase_graze_single" -> "erase_graze";
             default -> key.startsWith("kill_") ? "kill" : key;
         };
         int seconds = switch (group) {
@@ -282,7 +325,9 @@ public final class CharaDialogueOverlay {
             case "riposte_miss", "exp_rise" -> 35;
             case "absorb_done" -> 40;
             case "erase_graze" -> 30;
-            case "riposte_hit" -> 45; case "perfect_streak" -> 60;
+            case "erase_toggle_fidget" -> 75;
+            case "erase_toggle_cd" -> 65;
+            case "riposte_hit", "chara_killer_fled" -> 45; case "perfect_streak" -> 60;
             case "shockwave_kill" -> 55; case "genocide_frenzy" -> 40;
             case "food_denied" -> 3; case "kill" -> 55; case "crit" -> 75; case "whiff" -> 16;
             case "whiff_streak" -> 12; case "guard_whiff" -> 18; case "slash_whiff" -> 20;
@@ -309,7 +354,7 @@ public final class CharaDialogueOverlay {
         var line = pick(key, args);
         // 同一击可同时堕落、跨级和接近审判，按触发顺序展示。
         boolean followUp = current != null && HIGHLIGHTS.contains(key)
-                && (current.key.equals("fall") || HIGHLIGHTS.contains(current.key));
+                && (current.key.equals("fall") || alertPriority(current.key) > 0 || HIGHLIGHTS.contains(current.key));
         if (current != null && (current.key.equals("bell_triggered") && key.equals("nobody")
                 || current.key.equals("fall") && key.equals("memory.after_save")
                 || current.key.equals("lobby_peace") && key.equals("memory.peace"))) queue.addFirst(line);
@@ -328,7 +373,7 @@ public final class CharaDialogueOverlay {
                 || now < metaReady.getOrDefault(key, 0L)
                 || current != null && current.allowInteractive && !current.isReply) return;
         metaReady.put(key, now + cooldownMs);
-        begin(pick(key));
+        if (!begin(pick(key))) return;
         current.allowInteractive = false;
         current.passiveCorner = true;
         current.isReply = true;
@@ -379,7 +424,7 @@ public final class CharaDialogueOverlay {
     public static void onReturnedToFull() {
         queue.clear();
         if (!CharaMetaMemory.inCalm()) {
-            begin(pick(CharaMetaMemory.muteAttempts() >= 2 ? "meta.mute.return_repeat" : "meta.mute.return"));
+            if (!begin(pick(CharaMetaMemory.muteAttempts() >= 2 ? "meta.mute.return_repeat" : "meta.mute.return"))) return;
             makeInteractive();
             current.isReply = true;
         }
@@ -394,16 +439,16 @@ public final class CharaDialogueOverlay {
         return List.of(new Option(prefix + ".ask0", prefix + ".reply0", -1, ""),
                 new Option(prefix + ".ask1", prefix + ".reply1", 2, ""));
     }
-    private static void open(String key, String prefix, int dodges, Object... args) {
-        if (!CharaClientConfig.enabled() || CharaMetaMemory.inCalm()) return;
-        begin(pick(key, args));
+    private static boolean open(String key, String prefix, int dodges, Object... args) {
+        if (!CharaClientConfig.enabled() || CharaMetaMemory.inCalm() || !begin(pick(key, args))) return false;
         makeInteractive();
         current.options = choices(prefix);
         current.isReply = false;
         current.dodgeRemaining = CharaClientConfig.full() ? Math.clamp(dodges, 0, 2) : 0;
+        return true;
     }
     public static void openMuteIntercept() {
-        open(CharaClientArchive.isSoulless() ? "meta.mute.open_soulless" : "meta.mute.open", "meta.mute", CharaClientArchive.isSoulless() ? 1 : 0);
+        if (!open(CharaClientArchive.isSoulless() ? "meta.mute.open_soulless" : "meta.mute.open", "meta.mute", CharaClientArchive.isSoulless() ? 1 : 0)) return;
         if (current != null && CharaClientConfig.full()) current.options = List.of(
                 new Option("meta.mute.ask0", "meta.mute.reply0", -4, "force_comp"),
                 new Option("meta.mute.ask1", "meta.mute.reply1", 0, "force_soft"),
@@ -411,7 +456,7 @@ public final class CharaDialogueOverlay {
     }
     public static void openRefugeeIntro(boolean used) {
         if (!CharaClientConfig.full()) return;
-        open(used ? "meta.refugee_intro.open_used" : "meta.refugee_intro.open", "meta.refugee_intro", 1);
+        if (!open(used ? "meta.refugee_intro.open_used" : "meta.refugee_intro.open", "meta.refugee_intro", 1)) return;
         if (current != null) current.refugeeIntro = true;
     }
     public static void closeRefugeeIntro() {
@@ -537,7 +582,9 @@ public final class CharaDialogueOverlay {
         return switch (key) {
             case "cross.conspirator_lv1_target", "cross.manipulator_frisk", "cross.psychologist_frisk",
                     "cross.corpse_copy_frisk", "cross.voodoo_frisk_refuse_chara" -> CharaSounds.TXT_NARRATOR;
-            case "lv13_dread", "refuse_attacker", "erase_graze", "ward_saved", "load_frisk", "pacified_win" -> CharaSounds.TXT_NARRATOR;
+            case "killer_sense_near", "killer_instinct_chill", "killer_ally_warn" -> CharaSounds.TXT_NARRATOR;
+            case "killer_hit_survived", "killer_parried", "killer_danger_close", "chara_killer_fled" -> CharaSounds.TXT_CHARA;
+            case "lv13_dread", "refuse_attacker", "erase_graze", "erase_graze_single", "ward_saved", "load_frisk", "pacified_win" -> CharaSounds.TXT_NARRATOR;
             case "miss", "resolve", "hijack_resolve", "genocide_judge_gun", "last_judge_self" -> CharaSounds.TXT_JUDGE;
             case "deflect", "parry_streak", "riposte_kill", "riposte_miss", "absorb_done", "absorb_cap",
                     "milestone_lv7", "milestone_lv13", "milestone_almost", "last_judge_chara" -> CharaSounds.TXT_CHARA;
@@ -773,7 +820,8 @@ public final class CharaDialogueOverlay {
             CharaMetaMemory.onPositiveEngage();
             CharaClientArchive.sound(CharaSounds.UI_SELECT);
             String key = switch (CharaMetaMemory.tone()) { case DEFY -> "meta.poke_heart_defy"; case BOND -> "meta.poke_heart_bond"; default -> "meta.poke_heart"; };
-            begin(pick(key)); makeInteractive(); current.isReply = true; return true;
+            if (begin(pick(key))) { makeInteractive(); current.isReply = true; }
+            return true;
         }
         Bubble b = current;
         if (b == null || !b.allowInteractive || !b.positioned || mx < b.curX || mx >= b.curX + b.renderW || my < b.curY || my >= b.curY + b.renderH) return false;

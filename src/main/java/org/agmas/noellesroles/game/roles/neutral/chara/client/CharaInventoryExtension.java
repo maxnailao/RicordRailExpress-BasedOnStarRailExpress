@@ -35,7 +35,13 @@ public final class CharaInventoryExtension implements RoleInventoryScreenExtensi
         if (!screen.getMenu().getCarried().isEmpty()) return;
         var mc = Minecraft.getInstance();
         for (var child : screen.children()) {
-            if (!(child instanceof Panel panel) || panel.hoveredEntry == null) continue;
+            if (!(child instanceof Panel panel)) continue;
+            if (panel.hoveredBlade != 0) {
+                graphics.renderTooltip(mc.font, CharaHud.eraseStats(panel.hoveredBlade == 1).copy()
+                        .withColor(0xFFE39B), mouseX, mouseY);
+                return;
+            }
+            if (panel.hoveredEntry == null) continue;
             if (panel.hoveredSoldOut) {
                 var tip = CharaFont.style(Component.translatable("hud.noellesroles.chara.shop_no_chocolate")).withColor(0xFFFF384D);
                 graphics.renderTooltip(mc.font, tip, mouseX, mouseY);
@@ -105,6 +111,7 @@ public final class CharaInventoryExtension implements RoleInventoryScreenExtensi
         private ShopEntry hoveredEntry;
         private boolean hoveredSoldOut;
         private int hoveredIndex = -1;
+        private int hoveredBlade;
         private float scale;
         private int page;
 
@@ -184,9 +191,42 @@ public final class CharaInventoryExtension implements RoleInventoryScreenExtensi
                 if (row >= 7 + index * 19 + 17) return;
                 if (CharaHud.isHuman() ? index > 0 && state.getInt("stage") < 2
                         : state.getInt("lv") < CharaPackets.GenocideChoice.values()[index].requiredLevel()) return;
+                if (!CharaHud.isHuman() && index == CharaPackets.GenocideChoice.ERASE.ordinal()) {
+                    int blade = bladeAt(column, row);
+                    if (blade != 0) {
+                        CharaHud.selectErase(blade == 1);
+                        return;
+                    }
+                    if (column >= 76) return;
+                    if (CharaHud.genocideMode() == CharaPackets.GenocideChoice.ERASE) {
+                        CharaHud.selectErase(!CharaHud.eraseSingle());
+                        return;
+                    }
+                }
                 ClientPlayNetworking.send(new CharaPackets.Action(CharaPackets.Choice.values()[index]));
                 CharaClientArchive.sound(CharaSounds.UI_SELECT);
             }
+        }
+
+        private static int bladeAt(int x, int y) {
+            if (y < 47 || y >= 60) return 0;
+            if (x >= 77 && x < 92) return 1;
+            return x >= 93 && x < 108 ? 2 : 0;
+        }
+
+        private void bladeCell(GuiGraphics g, boolean single) {
+            int x = single ? 77 : 93;
+            boolean active = single == CharaHud.eraseSingle();
+            boolean hover = hoveredBlade == (single ? 1 : 2);
+            int border = hover ? 0xFFFFF1BD : active ? 0xFFFFBB50 : 0xFF742030;
+            g.fill(x, 47, x + 15, 60, active ? 0xFF73061E : 0xFF000000);
+            g.renderOutline(x, 47, 15, 13, border);
+            if (active) {
+                g.fill(x + 2, 48, x + 13, 49, 0xFFE0223E);
+                g.fill(x + 4, 59, x + 11, 60, 0xFFFFF2BD);
+            }
+            CharaHud.bladeIcon(g, x + 3, 49, single, active ? 0xFFFFBA46 : hover ? 0xFFDC796F : 0xFF794450,
+                    active || hover ? 0xFFFFF8DB : 0xFFAA797F);
         }
 
         private void line(GuiGraphics graphics, String value, int left, int top, int color, int width) {
@@ -270,6 +310,7 @@ public final class CharaInventoryExtension implements RoleInventoryScreenExtensi
         }
 
         @Override protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partial) {
+            hoveredBlade = 0;
             hoveredEntry = null;
             hoveredSoldOut = false;
             var state = CharaHud.state();
@@ -326,8 +367,17 @@ public final class CharaInventoryExtension implements RoleInventoryScreenExtensi
                     int color = locked ? 0xFF777777 : hover ? 0xFFFFCCAA : selected ? 0xFFFF5364 : 0xFFD4223A;
                     graphics.fill(7, top, 110, top + 17, color);
                     graphics.fill(8, top + 1, 109, top + 16, !locked && (selected || hover) ? 0xFF42000B : 0xFF090005);
-                    line(graphics, label("gmode." + choice), 11, top + 4, color, 64);
                     int cd = (state.getInt(CharaHud.cooldownKey(choice)) + 19) / 20;
+                    if (!locked && choice == CharaPackets.GenocideChoice.ERASE) {
+                        line(graphics, label("gmode_short.ERASE"), 11, top + 4, color, cd > 0 ? 39 : 62);
+                        if (cd > 0) CharaFont.fit(graphics, cd + "s", 51, top + 4, 22, 0xFFFFB2AB, true);
+                        hoveredBlade = bladeAt((int) ((mouseX - getX()) / scale), (int) ((mouseY - getY()) / scale));
+                        graphics.fill(92, 47, 93, 60, 0xFF540918);
+                        bladeCell(graphics, true);
+                        bladeCell(graphics, false);
+                        continue;
+                    }
+                    line(graphics, label("gmode." + choice), 11, top + 4, color, 64);
                     String status = locked ? "LV " + choice.requiredLevel() : cd > 0 ? cd + "s" : "";
                     if (!status.isEmpty()) CharaFont.fit(graphics, status, 76, top + 4, 30, color, true);
                 }

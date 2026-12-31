@@ -128,7 +128,7 @@ public final class CharaEffects {
             }
             return;
         }
-        if (scene == Scene.CUT) { brokenShopTicks = 120; return; }
+        if (scene == Scene.CUT) { brokenShopTicks = CharaMeta.SLOT_BREAK_SHOP_TICKS; return; }
         if (scene == Scene.FALL) { CharaHud.shatter(); }
         CharaCombatOverlay.start(scene);
     }
@@ -180,8 +180,14 @@ public final class CharaEffects {
         graphics.pose().pushPose();
         graphics.pose().translate(left, top, 450);
         crack(graphics);
-        graphics.drawString(Minecraft.getInstance().font, CharaFont.text(Integer.toString((brokenShopTicks + 19) / 20)), 10, 8, 0xFFFFCCCA);
+        drawSlotCountdown(graphics, brokenShopTicks, 0xFFFFCCCA);
         graphics.pose().popPose();
+    }
+
+    private static void drawSlotCountdown(GuiGraphics graphics, int ticks, int color) {
+        var font = Minecraft.getInstance().font;
+        var text = CharaFont.text(Integer.toString((ticks + 19) / 20));
+        graphics.drawString(font, text, 16 - font.width(text), 8, color);
     }
 
     public static void renderBrokenSlot(GuiGraphics g, int slot, int left, int top) {
@@ -194,7 +200,7 @@ public final class CharaEffects {
         g.fill(0, 0, 16, 16, 0xC246000A);
         g.renderOutline(-1, -1, 18, 18, (int) (185 + 70 * Math.cos(age * .014)) << 24 | 0xFF1935);
         crack(g);
-        g.drawString(Minecraft.getInstance().font, CharaFont.text(Integer.toString((brokenTicks + 19) / 20)), 10, 8, -1);
+        drawSlotCountdown(g, brokenTicks, -1);
         if (age < 650 && CharaClientConfig.full()) {
             float t = age / 650F;
             for (int i = 0; i < 10; i++) {

@@ -63,6 +63,8 @@ public final class CharaRoleData extends SimpleRoleData {
     private final Set<UUID> seenBodies = new HashSet<>();
     boolean judgeLoss, pacified, crit, pendingCritBreak;
     float releaseTicks;
+    long releaseAt = -1;
+    final CharaCombatTrace knifeTrace = new CharaCombatTrace();
     boolean hitPerfect, lastHitRiposte, riposteActive;
     int perfectStreak, ripostePendingCd;
     int parryStreak, maxParryStreak, maxPerfectStreak;
@@ -83,6 +85,7 @@ public final class CharaRoleData extends SimpleRoleData {
     boolean soulless, peaceSaved, judgementActive, erased;
     long guardUntil, guardReady, stabUntil;
     CharaPackets.GenocideChoice genocideActMode = CharaPackets.GenocideChoice.CHECK;
+    boolean eraseSingle;
     long huntCheckReadyAt, breakReadyAt, eraseReadyAt, genocideActGlobalAt, bellCutReadyAt;
     final Map<String, String> huntRecords = new LinkedHashMap<>();
     long safeUntil, knifeAt, actAt;
@@ -113,6 +116,7 @@ public final class CharaRoleData extends SimpleRoleData {
 
     void changeLevel(int lv) {
         level = lv;
+        if (lv < 13) eraseSingle = false;
         if (lv < 7) clearRiposte();
         if (lv < 19) frenzyUntil = 0;
         if (lv >= 2 && player instanceof ServerPlayer sp) CharaMeta.markFallen(sp);
@@ -255,6 +259,23 @@ public final class CharaRoleData extends SimpleRoleData {
             inventory.setChanged();
             owner.containerMenu.broadcastChanges();
         }
+    }
+
+    public static int eraseWarnTicks(boolean single, boolean lv19) {
+        return single ? (lv19 ? 11 : 12) : (lv19 ? 12 : 14);
+    }
+
+    public static int eraseCooldownTicks(boolean single, boolean genocide) {
+        return single ? (genocide ? 320 : 560) : (genocide ? 440 : 800);
+    }
+
+    void chooseEraseForm(boolean single) {
+        if (level >= CharaPackets.GenocideChoice.ERASE.requiredLevel()) {
+            genocideActMode = CharaPackets.GenocideChoice.ERASE;
+            eraseSingle = single;
+        }
+        // 直接点选刃徽时一次回传模式和刃形，等级不足时也要纠正客户端预测。
+        publish();
     }
 
     void chooseGenocide(CharaPackets.GenocideChoice choice) {
@@ -422,8 +443,9 @@ public final class CharaRoleData extends SimpleRoleData {
 
     void resetKnife() {
         resetAwakening();
+        knifeTrace.clearHistory();
         clearRiposte();
-        chargeStartTick = hitTick = -1;
+        chargeStartTick = hitTick = releaseAt = -1;
         guardUntil = stabUntil = frenzyUntil = 0;
         parryStreak = perfectStreak = 0;
         hitPerfect = pendingCritBreak = lastHitRiposte = false;
@@ -614,6 +636,7 @@ public final class CharaRoleData extends SimpleRoleData {
         if (p.tickCount % 5 == 0 || level > 1 && !inventory.getItem(8).isEmpty()) organizeHotbar(p);
         // 强制切槽会直接 stopUsingItem，不经过松手回调。
         boolean usingKnife = p.getUseItem().is(CharaItems.KNIFE);
+        if (usingKnife && level > 1 && chargeStartTick >= 0) knifeTrace.remember(p, now);
         if (chargeStartTick >= 0 && !usingKnife) cancelCharge(p, now);
         if (confirmUntil > 0 && now > confirmUntil && level == 1 && !usingKnife) {
             resetAwakening();
@@ -635,7 +658,6 @@ public final class CharaRoleData extends SimpleRoleData {
         }
         if (stabUntil != 0 && now >= stabUntil) {
             stabUntil = 0;
-            knifeAt = now + 75;
             perfectStreak = 0;
             whiffStreak++;
             String taunt = whiffStreak >= 2 ? "whiff_streak" : "whiff";
@@ -811,6 +833,7 @@ public final class CharaRoleData extends SimpleRoleData {
         tag.putBoolean("soulless", soulless);
         tag.putBoolean("refugeeHijack", refugeeHijack);
         tag.putString("gMode", genocideActMode.name());
+        tag.putBoolean("gEraseSingle", eraseSingle);
         tag.putLong("huntCheckReadyAt", huntCheckReadyAt);
         tag.putLong("breakReadyAt", breakReadyAt);
         tag.putLong("eraseReadyAt", eraseReadyAt);
@@ -847,6 +870,7 @@ public final class CharaRoleData extends SimpleRoleData {
             case "ERASE" -> CharaPackets.GenocideChoice.ERASE;
             default -> CharaPackets.GenocideChoice.CHECK;
         };
+        eraseSingle = level >= 13 && tag.getBoolean("gEraseSingle");
         huntCheckReadyAt = tag.getLong("huntCheckReadyAt");
         breakReadyAt = tag.getLong("breakReadyAt");
         eraseReadyAt = tag.getLong("eraseReadyAt");

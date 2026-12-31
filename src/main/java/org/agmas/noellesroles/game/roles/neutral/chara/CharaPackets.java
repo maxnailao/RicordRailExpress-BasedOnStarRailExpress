@@ -223,7 +223,8 @@ public final class CharaPackets {
         @Override public Type<Effect> type() { return ID; }
     }
 
-    public record Slash(Vec3 start, Vec3 end, Vec3 secondStart, Vec3 secondEnd, long impact, boolean burst, int warnTicks) implements CustomPacketPayload {
+    public record Slash(Vec3 start, Vec3 end, Vec3 secondStart, Vec3 secondEnd, long impact,
+                        boolean burst, int warnTicks, boolean erase, boolean lv19, int count) implements CustomPacketPayload {
         public static final Type<Slash> ID = new Type<>(Noellesroles.id("chara_slash"));
         static final StreamCodec<FriendlyByteBuf, Slash> CODEC = StreamCodec.of((buf, packet) -> {
             buf.writeVec3(packet.start);
@@ -231,18 +232,40 @@ public final class CharaPackets {
             buf.writeVec3(packet.secondStart);
             buf.writeVec3(packet.secondEnd);
             buf.writeLong(packet.impact);
-            buf.writeBoolean(packet.burst);
+            // 第二道斩线可能被贴脸的墙完全截断，仍须保留施法时的形态。
+            buf.writeByte((packet.burst ? 1 : 0) | (packet.erase ? 2 : 0)
+                    | (packet.lv19 ? 4 : 0) | (packet.count == 2 ? 8 : 0));
             buf.writeVarInt(packet.warnTicks);
-        }, buf -> new Slash(buf.readVec3(), buf.readVec3(), buf.readVec3(), buf.readVec3(),
-                buf.readLong(), buf.readBoolean(), buf.readVarInt()));
+        }, buf -> {
+            Vec3 start = buf.readVec3(), end = buf.readVec3(), second = buf.readVec3(), secondEnd = buf.readVec3();
+            long impact = buf.readLong();
+            int flags = buf.readUnsignedByte();
+            return new Slash(start, end, second, secondEnd, impact, (flags & 1) != 0, buf.readVarInt(),
+                    (flags & 2) != 0, (flags & 4) != 0, (flags & 8) == 0 ? 1 : 2);
+        });
         public Slash(Vec3 start, Vec3 end, Vec3 secondStart, Vec3 secondEnd, long impact, boolean burst) {
-            this(start, end, secondStart, secondEnd, impact, burst, burst ? 0 : 15);
+            this(start, end, secondStart, secondEnd, impact, burst, 0, false, false,
+                    secondStart.equals(secondEnd) ? 1 : 2);
         }
         @Override public Type<Slash> type() { return ID; }
 
-        public int count() { return !secondStart.equals(secondEnd) ? 2 : 1; }
         public Vec3 from(int index) { return index == 0 ? start : secondStart; }
         public Vec3 to(int index) { return index == 0 ? end : secondEnd; }
+    }
+
+    public record EraseForm(boolean single) implements CustomPacketPayload {
+        public static final Type<EraseForm> ID = new Type<>(Noellesroles.id("chara_erase_form"));
+        static final StreamCodec<FriendlyByteBuf, EraseForm> CODEC = StreamCodec.composite(
+                ByteBufCodecs.BOOL, EraseForm::single, EraseForm::new);
+        @Override public Type<EraseForm> type() { return ID; }
+    }
+
+    public record Stab(int target, int ticks, float yaw, float pitch) implements CustomPacketPayload {
+        public static final Type<Stab> ID = new Type<>(Noellesroles.id("chara_stab"));
+        static final StreamCodec<FriendlyByteBuf, Stab> CODEC = StreamCodec.of(
+                (buf, msg) -> buf.writeVarInt(msg.target).writeByte(msg.ticks).writeFloat(msg.yaw).writeFloat(msg.pitch),
+                buf -> new Stab(buf.readVarInt(), buf.readUnsignedByte(), buf.readFloat(), buf.readFloat()));
+        @Override public Type<Stab> type() { return ID; }
     }
 
     public record Hold(int entity) implements CustomPacketPayload {
@@ -275,6 +298,13 @@ public final class CharaPackets {
         @Override public Type<SoulRequest> type() { return ID; }
     }
 
+    public record InstinctState(boolean enabled) implements CustomPacketPayload {
+        public static final Type<InstinctState> ID = new Type<>(Noellesroles.id("chara_instinct_state"));
+        static final StreamCodec<FriendlyByteBuf, InstinctState> CODEC = StreamCodec.composite(
+                ByteBufCodecs.BOOL, InstinctState::enabled, InstinctState::new);
+        @Override public Type<InstinctState> type() { return ID; }
+    }
+
     public record HeartbeatPreference(boolean enabled) implements CustomPacketPayload {
         public static final Type<HeartbeatPreference> ID = new Type<>(Noellesroles.id("chara_heartbeat_preference"));
         static final StreamCodec<FriendlyByteBuf, HeartbeatPreference> CODEC = StreamCodec.composite(
@@ -283,6 +313,9 @@ public final class CharaPackets {
     }
 
     public static void register() {
+        PayloadTypeRegistry.playC2S().register(InstinctState.ID, InstinctState.CODEC);
+        ServerPlayNetworking.registerGlobalReceiver(InstinctState.ID, (msg, ctx) ->
+                CharaKillerAlerts.setInstinct(ctx.player(), msg.enabled()));
         PayloadTypeRegistry.playC2S().register(HeartbeatPreference.ID, HeartbeatPreference.CODEC);
         ServerPlayNetworking.registerGlobalReceiver(HeartbeatPreference.ID, (msg, ctx) ->
                 CharaMeta.setHeartbeatEnabled(ctx.player(), msg.enabled()));
@@ -303,9 +336,19 @@ public final class CharaPackets {
             if (data.level == 1) data.choose(msg.choice);
             else if (data.level >= 2) data.chooseGenocide(GenocideChoice.values()[msg.choice.ordinal()]);
         });
+        PayloadTypeRegistry.playC2S().register(EraseForm.ID, EraseForm.CODEC);
+        ServerPlayNetworking.registerGlobalReceiver(EraseForm.ID, (msg, ctx) -> {
+            var player = ctx.player();
+            var data = CharaRole.data(player);
+            if (data == null) return;
+            if (CharaRole.active(player)) data.chooseEraseForm(msg.single());
+            else data.publish();
+        });
         PayloadTypeRegistry.playS2C().register(Slash.ID, Slash.CODEC);
         PayloadTypeRegistry.playS2C().register(State.ID, State.CODEC);
         PayloadTypeRegistry.playS2C().register(Effect.ID, Effect.CODEC);
+        PayloadTypeRegistry.playC2S().register(Stab.ID, Stab.CODEC);
+        ServerPlayNetworking.registerGlobalReceiver(Stab.ID, CharaRole::receiveStab);
         PayloadTypeRegistry.playC2S().register(Hold.ID, Hold.CODEC);
         ServerPlayNetworking.registerGlobalReceiver(Hold.ID, (msg, ctx) -> {
             var player = ctx.player();

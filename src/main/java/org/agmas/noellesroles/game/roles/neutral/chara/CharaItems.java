@@ -22,7 +22,6 @@ import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.ProjectileUtil;
-import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.ObjIntConsumer;
 import net.minecraft.world.item.UseAnim;
@@ -58,21 +57,18 @@ public final class CharaItems {
         return widened ? pos >= 8F && pos <= 17F : Math.abs(pos - 12F) <= 2.5F;
     }
 
-    private static Function<Player, Float> localReach = p -> 4F;
     private static Predicate<Player> localRiposte = p -> false;
 
     private static ObjIntConsumer<Player> localRelease = (p, ticks) -> {};
 
-    public static void setLocalKnifeProbes(Function<Player, Float> reach, Predicate<Player> riposte,
-                                           ObjIntConsumer<Player> release) {
+    public static void setLocalKnifeProbes(Predicate<Player> riposte, ObjIntConsumer<Player> release) {
         localRelease = release;
-        localReach = reach;
         localRiposte = riposte;
     }
 
     public static float knifeReach(Player user) {
-        return user.level().isClientSide && user.getMainHandItem().is(KNIFE) && awakened(user.getMainHandItem())
-                ? localReach.apply(user) : 4F;
+        return user.getMainHandItem().is(KNIFE) && awakened(user.getMainHandItem())
+                ? (float) CharaCombatTrace.NORMAL : 4F;
     }
 
     public static final Item MERCY = ModItems.register(new Mercy(), "chara_mercy");
@@ -401,6 +397,8 @@ public final class CharaItems {
             long now = world.getGameTime();
             data.chargeStartTick = now;
             if (awakened(stack)) {
+                data.releaseAt = -1;
+                data.knifeTrace.clearHistory();
                 CharaPackets.knifeAction(player, "charge", KNIFE_RETURN_END_TICKS + 2);
                 if (now - data.lastSlash >= 9) {
                     data.lastSlash = now;
@@ -479,16 +477,15 @@ public final class CharaItems {
                 CharaPackets.knifeAction(player, "clear", 0);
                 if (data == null || data.chargeStartTick < 0) return true;
                 data.chargeStartTick = -1;
-                if (usedTicks >= 8 && usedTicks <= KNIFE_RETURN_END_TICKS && canStartKnifeCharge(world, player, InteractionHand.MAIN_HAND, stack)) {
+                if (usedTicks >= 7 && usedTicks <= KNIFE_RETURN_END_TICKS && canStartKnifeCharge(world, player, InteractionHand.MAIN_HAND, stack)) {
                     // 时间宝石只减慢物品使用进度，世界时间仍正常流逝。
                     data.releaseTicks = usedTicks;
-                    data.crit = isPerfectWindow(usedTicks, data.isFrenzyActive(world.getGameTime()));
-                    CharaPackets.knifeAction(player, data.crit ? "perfect" : "stab", data.crit ? 10 : 7);
-                    data.stabUntil = world.getGameTime() + 5;
-                    player.getCooldowns().addCooldown(KNIFE, 80);
+                    data.releaseAt = world.getGameTime();
+                    if (usedTicks >= 8) player.getCooldowns().addCooldown(KNIFE, 80);
                 }
             }
-            return false;
+            // 真刀有独立的选人和松手包，不再触发通用刀的第二次选人。
+            return true;
         }
     }
 }

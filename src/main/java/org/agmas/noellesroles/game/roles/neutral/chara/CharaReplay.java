@@ -256,13 +256,15 @@ public final class CharaReplay {
                 : "replay.event.chara.slot_break_empty", owner, target);
     }
 
-    static void eraseKill(ServerPlayer caster, List<ServerPlayer> killed) {
-        if (killed.size() == 1) ReplayEventLog.recordPlayers("replay.event.chara.erase_kill_one", caster, killed.getFirst());
+    static void eraseKill(ServerPlayer caster, List<ServerPlayer> killed, boolean single) {
+        if (killed.size() == 1) ReplayEventLog.recordPlayers(single ? "replay.event.chara.erase_single_kill"
+                : "replay.event.chara.erase_kill_one", caster, killed.getFirst());
         else ReplayEventLog.record("replay.event.chara.erase_kill_multi", safePlayer(caster), killed.size());
     }
 
-    static void eraseShield(ServerPlayer caster, List<ServerPlayer> broken) {
-        ReplayEventLog.record("replay.event.chara.erase_shield", safePlayer(caster), safePlayerList(broken));
+    static void eraseShield(ServerPlayer caster, List<ServerPlayer> broken, boolean single) {
+        ReplayEventLog.record(single ? "replay.event.chara.erase_single_shield" : "replay.event.chara.erase_shield",
+                safePlayer(caster), safePlayerList(broken));
     }
 
     static void bellTrip(ServerPlayer reporter) {
@@ -373,7 +375,7 @@ public final class CharaReplay {
         return switch (key.substring(KEY_PREFIX.length())) {
             case "erase_choice", "erase_done", "refugee_hijack_erase" -> "CHARA_ERASE";
             case "fall", "lv7", "lv13", "parry_counter", "bell_cut",
-                    "slot_break_weapon", "erase_kill_one", "erase_kill_multi", "bell_trip",
+                    "slot_break_weapon", "erase_single_kill", "erase_kill_one", "erase_kill_multi", "bell_trip",
                     "genocide_start", "genocide_start_no_judge", "refugee_hijack_start",
                     "judge_fell", "judge_fell_bonus" -> "CHARA_GENOCIDE";
             case "hope3", "protect_save", "protect_save_killer", "save_success" -> "CHARA_PEACE";

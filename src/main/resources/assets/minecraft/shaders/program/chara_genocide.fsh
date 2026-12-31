@@ -11,6 +11,7 @@ float lightness(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
 vec3 tap(vec2 p) { return texture(DiffuseSampler, clamp(p, 0.0, 1.0)).rgb; }
 
 vec2 shear(vec2 uv, vec4 line) {
+    if (length(line.zw - line.xy) < 0.0001) return vec2(0.0);
     vec2 v = (line.zw - line.xy) * OutSize;
     vec2 p = (uv - line.xy) * OutSize;
     float len = max(length(v), 0.001);
