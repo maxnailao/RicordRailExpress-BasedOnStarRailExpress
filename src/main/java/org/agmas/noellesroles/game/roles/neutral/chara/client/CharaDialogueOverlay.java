@@ -67,13 +67,11 @@ public final class CharaDialogueOverlay {
             "erase_toggle_fidget", "erase_toggle_cd", "erase_single_whiff",
             "draw_abort", "memory.abort_twice", "memory.abort_more", "star_hurry", "no_shadow", "corrupt");
     private static final Set<String> HIGHLIGHTS = Set.of("lv13_dread", "deflect", "parry_streak", "riposte_kill",
-            "killer_sense_near", "killer_instinct_chill", "killer_hit_survived", "killer_parried", "killer_danger_close", "killer_ally_warn",
             "exp_early_steady", "exp_surge", "exp_jump", "exp_absorb_surge",
             "absorb_cap", "milestone_lv7", "milestone_lv13", "milestone_almost", "refuse_attacker", "erase_graze",
             "erase_graze_single", "erase_double_kill",
             "last_judge_self", "last_judge_chara", "ward_saved", "load_frisk", "pacified_win");
     private static final Set<String> URGENT = Set.of("draw", "nobody", "wrist", "fall", "hurt_low", "passive",
-            "killer_sense_near", "killer_instinct_chill", "killer_hit_survived", "killer_parried", "killer_danger_close", "killer_ally_warn",
             "gcheck_target", "gcheck_bounty", "break_hit_weapon", "break_hit_empty", "break_target_weapon",
             "break_target_empty", "bell_triggered", "erase_single_kill", "erase_double_kill", "erase_kill", "erase_combo_kill", "erase_shield_break",
             "buy_chocolate", "chocolate_full", "shop_no_chocolate",
@@ -136,8 +134,17 @@ public final class CharaDialogueOverlay {
         if (recent.size() > 20) recent.removeLast();
         return new Line(key, CharaClientArchive.text(chosen, args).getString());
     }
+    private static int alertPriority(String key) {
+        return switch (key) {
+            case "killer_danger_close" -> 3;
+            case "killer_hit_survived", "killer_parried" -> 2;
+            case "killer_sense_near", "killer_instinct_chill", "killer_ally_warn" -> 1;
+            default -> 0;
+        };
+    }
+
     private static boolean urgent(String key) {
-        return key.startsWith("genocide_rewind_") || HIGHLIGHTS.contains(key) || key.startsWith("cross.") || key.startsWith("chaos.") || key.startsWith("memory.") || key.startsWith("hijack_") || key.startsWith("refugee_omen_") || key.startsWith("refugee_self.") || key.equals("lobby_chara_refugee_win") || URGENT.contains(key) || key.startsWith("saved_") || key.startsWith("check.") || key.startsWith("gcheck.")
+        return alertPriority(key) > 0 || key.startsWith("genocide_rewind_") || HIGHLIGHTS.contains(key) || key.startsWith("cross.") || key.startsWith("chaos.") || key.startsWith("memory.") || key.startsWith("hijack_") || key.startsWith("refugee_omen_") || key.startsWith("refugee_self.") || key.equals("lobby_chara_refugee_win") || URGENT.contains(key) || key.startsWith("saved_") || key.startsWith("check.") || key.startsWith("gcheck.")
                 || key.startsWith("eat_") && !key.equals("eat_topped");
     }
     private static void begin(Line line) {
@@ -159,14 +166,25 @@ public final class CharaDialogueOverlay {
             else if (key.startsWith("memory.abort_")) key = "draw_abort";
             else return;
         }
-        if (!CharaClientConfig.enabled() && !key.startsWith("cross.")) {
-            var player = Minecraft.getInstance().player;
-            if (player != null && !CharaHud.inRound() && switch (key) {
-                case "killer_hit_survived", "killer_parried", "killer_danger_close", "killer_sense_near", "killer_ally_warn" -> true;
-                default -> false;
-            }) player.displayClientMessage(CharaFont.rich(pick(key).message(), -1), true);
+        int priority = alertPriority(key);
+        if (priority > 0) {
+            // 位置预警过时就失去意义，直接抢占普通对白。
+            if (!CharaClientConfig.enabled()) {
+                var player = Minecraft.getInstance().player;
+                if (player != null && !CharaHud.inRound() && !key.equals("killer_instinct_chill"))
+                    player.displayClientMessage(CharaFont.rich(pick(key).message(), -1), true);
+            } else if (!CharaMetaMemory.inCalm()) {
+                if (current == null || priority >= alertPriority(current.key)) {
+                    begin(pick(key));
+                } else if (priority == 2 || key.equals("killer_ally_warn")) {
+                    // 扛刀、弹反和全局一次的队友传闻是已发生的事件，极危结束后仍有意义。
+                    if (queue.size() >= 8) queue.removeLast();
+                    queue.addFirst(pick(key));
+                }
+            }
             return;
         }
+        if (!CharaClientConfig.enabled() && !key.startsWith("cross.")) return;
         Object[] args = new Object[Math.clamp(tag.getInt("argc"), 0, 32)];
         for (int index = 0; index < args.length; index++) args[index] = tag.getString("arg" + index);
         if (key.startsWith("cross.") && (!CharaClientConfig.enabled() || CharaMetaMemory.inCalm())) {
@@ -328,7 +346,7 @@ public final class CharaDialogueOverlay {
         var line = pick(key, args);
         // 同一击可同时堕落、跨级和接近审判，按触发顺序展示。
         boolean followUp = current != null && HIGHLIGHTS.contains(key)
-                && (current.key.equals("fall") || HIGHLIGHTS.contains(current.key));
+                && (current.key.equals("fall") || alertPriority(current.key) > 0 || HIGHLIGHTS.contains(current.key));
         if (current != null && (current.key.equals("bell_triggered") && key.equals("nobody")
                 || current.key.equals("fall") && key.equals("memory.after_save")
                 || current.key.equals("lobby_peace") && key.equals("memory.peace"))) queue.addFirst(line);

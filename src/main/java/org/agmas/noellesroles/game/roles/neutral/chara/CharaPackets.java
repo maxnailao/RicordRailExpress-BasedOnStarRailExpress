@@ -315,7 +315,7 @@ public final class CharaPackets {
     public static void register() {
         PayloadTypeRegistry.playC2S().register(InstinctState.ID, InstinctState.CODEC);
         ServerPlayNetworking.registerGlobalReceiver(InstinctState.ID, (msg, ctx) ->
-                CharaMeta.setKillerInstinct(ctx.player(), msg.enabled()));
+                CharaKillerAlerts.setInstinct(ctx.player(), msg.enabled()));
         PayloadTypeRegistry.playC2S().register(HeartbeatPreference.ID, HeartbeatPreference.CODEC);
         ServerPlayNetworking.registerGlobalReceiver(HeartbeatPreference.ID, (msg, ctx) ->
                 CharaMeta.setHeartbeatEnabled(ctx.player(), msg.enabled()));

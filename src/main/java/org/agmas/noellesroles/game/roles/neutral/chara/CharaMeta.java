@@ -159,6 +159,7 @@ public final class CharaMeta {
     }
 
     final CharaPeaceManager peace = new CharaPeaceManager();
+    final CharaKillerAlerts alerts = new CharaKillerAlerts();
     final CharaVisionManager vision = new CharaVisionManager(this);
     int knifeRevision;
     final Map<UUID, Long> vulnerableUntil = new HashMap<>();
@@ -422,178 +423,6 @@ public final class CharaMeta {
             viewer.playNotifySound(SoundEvents.WARDEN_HEARTBEAT, SoundSource.PLAYERS, volume, pitch);
     }
 
-    private record KillerAlert(UUID charaId, double initialDist, long expireAt) {}
-    private final Set<UUID> killerInstinctOn = new HashSet<>();
-    private final Map<UUID, Integer> killerNearTicks = new HashMap<>();
-    private final Map<UUID, Long> killerNearCd = new HashMap<>();
-    private final Map<UUID, Long> killerInstinctCd = new HashMap<>();
-    private final Map<UUID, Integer> killerInstinctCount = new HashMap<>();
-    private final Map<UUID, Long> killerHitCd = new HashMap<>();
-    private final Map<UUID, Long> killerParryCd = new HashMap<>();
-    private final Map<UUID, Long> killerDangerCd = new HashMap<>();
-    private boolean killerCharaExposed;
-    private final Map<UUID, KillerAlert> killerFleeWatch = new HashMap<>();
-    private final Map<UUID, Long> charaFledCommentCd = new HashMap<>();
-
-    static boolean isEligibleKiller(ServerLevel level, ServerPlayer player) {
-        if (player == null || player.hasDisconnected() || player.serverLevel() != level
-                || !GameUtils.isPlayerAliveAndSurvival(player)) return false;
-        var game = SREGameWorldComponent.KEY.get(level);
-        return game.getGameStatus() == SREGameWorldComponent.GameStatus.ACTIVE
-                && game.isKillerTeam(player) && !(game.getRole(player) instanceof CharaRole)
-                && !isPacified(level, player) && !locked(level) && !round(level).running;
-    }
-
-    static void setKillerInstinct(ServerPlayer player, boolean enabled) {
-        var level = player.serverLevel();
-        if (enabled && isEligibleKiller(level, player)) round(level).killerInstinctOn.add(player.getUUID());
-        else {
-            var round = ROUNDS.get(level);
-            if (round != null) round.killerInstinctOn.remove(player.getUUID());
-        }
-    }
-
-    private void forgetKiller(UUID id) {
-        killerInstinctOn.remove(id);
-        killerNearTicks.remove(id);
-        killerFleeWatch.remove(id);
-    }
-
-    static void onKillerHitSurvived(ServerPlayer player, ServerPlayer attacker, CharaRoleData data) {
-        var level = player.serverLevel();
-        if (data.level < 2 || data.level >= 19 || !isEligibleKiller(level, attacker)) return;
-        attacker.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 30, 0, false, false, true));
-        var round = round(level);
-        long now = level.getGameTime();
-        UUID id = attacker.getUUID();
-        if (now >= round.killerHitCd.getOrDefault(id, 0L)) {
-            round.killerHitCd.put(id, now + 360);
-            attacker.playNotifySound(CharaSounds.HEART_CRACK, SoundSource.PLAYERS, .55F, .85F);
-            CharaPackets.say(attacker, "killer_hit_survived");
-        }
-        round.notifyKillerAlliesFirstExposure(level, attacker);
-    }
-
-    static void onKillerParried(ServerPlayer player, ServerPlayer attacker, CharaRoleData data) {
-        var level = player.serverLevel();
-        if (data.level < 2 || data.level >= 19 || !isEligibleKiller(level, attacker)) return;
-        var round = round(level);
-        long now = level.getGameTime();
-        UUID id = attacker.getUUID();
-        if (now >= round.killerParryCd.getOrDefault(id, 0L)) {
-            round.killerParryCd.put(id, now + 360);
-            CharaPackets.say(attacker, "killer_parried");
-        }
-        round.notifyKillerAlliesFirstExposure(level, attacker);
-    }
-
-    private void notifyKillerAlliesFirstExposure(ServerLevel level, ServerPlayer attacker) {
-        if (killerCharaExposed) return;
-        killerCharaExposed = true;
-        each(level, ally -> {
-            if (ally == attacker || !isEligibleKiller(level, ally)) return;
-            heartbeat(ally, .24F, .62F);
-            CharaPackets.say(ally, "killer_ally_warn");
-        });
-    }
-
-    private static boolean facing(ServerPlayer viewer, ServerPlayer target, double threshold) {
-        return viewer.getLookAngle().normalize().dot(target.getEyePosition().subtract(viewer.getEyePosition()).normalize()) >= threshold;
-    }
-
-    private static boolean threatening(ServerPlayer chara, CharaRoleData data, long now) {
-        return data.guardUntil > now
-                || chara.isUsingItem() && chara.getUseItem().is(CharaItems.KNIFE) && CharaItems.awakened(chara.getUseItem())
-                || chara.getMainHandItem().is(CharaItems.CUT) && data.genocideActMode == CharaPackets.GenocideChoice.ERASE;
-    }
-
-    private void tickKillerAlerts(ServerLevel level, long now) {
-        var charas = new LinkedHashMap<ServerPlayer, CharaRoleData>();
-        if (hasChara) each(level, player -> {
-            var d = data(player);
-            if (d != null && d.level >= 7 && d.level < 19 && !player.hasDisconnected()
-                    && GameUtils.isPlayerAliveAndSurvival(player)) charas.put(player, d);
-        });
-        if (charas.isEmpty()) {
-            killerNearTicks.clear();
-            killerFleeWatch.clear();
-            return;
-        }
-        each(level, killer -> {
-            if (!isEligibleKiller(level, killer)) {
-                forgetKiller(killer.getUUID());
-                return;
-            }
-            // 先结算旧观察窗，避免同一刻的新预警覆盖刚达成的撤离。
-            checkKillerFlee(killer, charas, now);
-            scanKiller(killer, charas, now);
-        });
-    }
-
-    private void scanKiller(ServerPlayer killer, Map<ServerPlayer, CharaRoleData> charas, long now) {
-        UUID id = killer.getUUID();
-        boolean dangerReady = now >= killerDangerCd.getOrDefault(id, 0L);
-        boolean scanning = killerInstinctOn.contains(id) && killerInstinctCount.getOrDefault(id, 0) < 2
-                && now >= killerInstinctCd.getOrDefault(id, 0L);
-        ServerPlayer danger = null, swept = null, nearest = null;
-        double bestDistSq = Double.POSITIVE_INFINITY;
-        for (var entry : charas.entrySet()) {
-            var chara = entry.getKey();
-            var d = entry.getValue();
-            double distSq = killer.distanceToSqr(chara);
-            if (distSq > 256) continue;
-            double height = Math.abs(killer.getY() - chara.getY());
-            if (dangerReady && danger == null && d.level >= 13 && distSq <= 100 && threatening(chara, d, now)
-                    && facing(chara, killer, .72) && chara.hasLineOfSight(killer)) danger = chara;
-            if (scanning && swept == null && height <= 4.5 && facing(killer, chara, .88)) swept = chara;
-            if (height <= 4 && distSq <= (d.level >= 13 ? 256 : 144) && distSq < bestDistSq) {
-                nearest = chara;
-                bestDistSq = distSq;
-            }
-        }
-        if (nearest == null) killerNearTicks.remove(id);
-        else killerNearTicks.merge(id, 10, Integer::sum);
-
-        // 同一轮采样只发送最高优先级的预警，低优先级不消耗次数或冷却。
-        if (danger != null) {
-            killerDangerCd.put(id, now + 900);
-            killerNearCd.merge(id, now + 400, Math::max);
-            alertKiller(killer, danger, now, "killer_danger_close", .34F, .66F);
-        } else if (swept != null) {
-            killerInstinctCount.merge(id, 1, Integer::sum);
-            killerInstinctCd.put(id, now + 1300);
-            alertKiller(killer, swept, now, "killer_instinct_chill", .22F, .65F);
-        } else if (nearest != null && killerNearTicks.get(id) >= 30 && now >= killerNearCd.getOrDefault(id, 0L)) {
-            killerNearTicks.remove(id);
-            killerNearCd.put(id, now + 1200);
-            alertKiller(killer, nearest, now, "killer_sense_near", .26F, .74F);
-        }
-    }
-
-    private void alertKiller(ServerPlayer killer, ServerPlayer chara, long now, String key, float volume, float pitch) {
-        heartbeat(killer, volume, pitch);
-        CharaPackets.say(killer, key);
-        killerFleeWatch.put(killer.getUUID(), new KillerAlert(chara.getUUID(), Math.sqrt(killer.distanceToSqr(chara)), now + 80));
-    }
-
-    private void checkKillerFlee(ServerPlayer killer, Map<ServerPlayer, CharaRoleData> charas, long now) {
-        UUID id = killer.getUUID();
-        var alert = killerFleeWatch.get(id);
-        if (alert == null) return;
-        if (now > alert.expireAt() || !(killer.serverLevel().getPlayerByUUID(alert.charaId()) instanceof ServerPlayer chara)
-                || !charas.containsKey(chara)) {
-            killerFleeWatch.remove(id);
-            return;
-        }
-        if (Math.sqrt(killer.distanceToSqr(chara)) < alert.initialDist() + 5) return;
-        killerFleeWatch.remove(id);
-        if (now >= charaFledCommentCd.getOrDefault(alert.charaId(), 0L) && facing(chara, killer, .50)
-                && chara.hasLineOfSight(killer) && chara.getRandom().nextFloat() < .75F) {
-            CharaPackets.say(chara, "chara_killer_fled");
-            charaFledCommentCd.put(alert.charaId(), now + 1200);
-        }
-    }
-
     private void sendAtmosphere(ServerPlayer player) {
         var tag = new CompoundTag();
         tag.putInt("charaTier", publicTier);
@@ -670,6 +499,10 @@ public final class CharaMeta {
     }
 
     static void register() {
+        org.agmas.harpymodloader.events.ModdedRoleAssigned.EVENT.register((player, role) -> {
+            var round = ROUNDS.get(player.level());
+            if (round != null) round.alerts.forget(player.getUUID(), SREGameWorldComponent.isKillerTeamRoleStatic(role));
+        });
         OnRevolverUsed.EVENT.register((p, target) -> noisy(p));
         OnKillPlayerTriggered.EVENT.register((victim, body, killer, reason, forced) -> {
             if (killer instanceof ServerPlayer p) noisy(p);
@@ -756,7 +589,10 @@ public final class CharaMeta {
             if (round.owner != null) round.tick(level);
             long now = level.getGameTime();
             if (!round.running && now % 10 == 0) {
-                if (!locked(level)) round.tickKillerAlerts(level, now);
+                if (!round.hasChara || locked(level) || combatPaused(level)
+                        || org.agmas.noellesroles.content.effects.TimeStopEffect.freezeTime > 0) {
+                    round.alerts.clearTracking();
+                } else round.alerts.tick(level, now);
                 if (round.hasChara) {
                     round.hasChara = false;
                     round.vision(level);
@@ -781,7 +617,7 @@ public final class CharaMeta {
         // 最终死亡事件发生在掉落之后，临时枪必须提前回收。
         OnPlayerDeathWithKiller.EVENT.register((victim, killer, reason) -> {
             var r = ROUNDS.get(victim.level());
-            if (r != null) r.forgetKiller(victim.getUUID());
+            if (r != null) r.alerts.forget(victim.getUUID(), false);
             if (r != null && r.duration > 0 && victim instanceof ServerPlayer p) {
                 strip(p);
                 if (RefugeeComponent.KEY.get(p.level()).isCharaRewindOwner(p.getUUID())) p.getInventory().clearContent();
@@ -1573,10 +1409,7 @@ public final class CharaMeta {
     private void setRunning(ServerLevel level, boolean value) {
         running = value;
         RouletteDevilSessions.syncAll(level.getServer());
-        if (value) {
-            killerNearTicks.clear();
-            killerFleeWatch.clear();
-        }
+        if (value) alerts.clearTracking();
         buffs(owner, value);
         updateLastJudge();
 
@@ -2029,8 +1862,7 @@ public final class CharaMeta {
         if (round == null) return;
         var id = player.getUUID();
         if (CharaRole.fallen(player)) round.fallenPlayers.add(id);
-        round.forgetKiller(id);
-        round.killerFleeWatch.values().removeIf(alert -> alert.charaId().equals(id));
+        round.alerts.forget(id, false);
         round.vision.observers.remove(id);
         if (round.duration > 0) strip(player);
         if (round.judges.remove(id) != null) round.updateLastJudge();
