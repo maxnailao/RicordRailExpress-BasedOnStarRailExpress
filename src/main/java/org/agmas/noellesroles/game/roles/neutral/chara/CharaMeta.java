@@ -1169,25 +1169,33 @@ public final class CharaMeta {
             if (intersectsWide(caster, target, slash)) candidates.add(target);
             else if (grazes(target, slash)) CharaPackets.say(target, single ? "erase_graze_single" : "erase_graze");
         });
-        candidates.sort(Comparator.comparing((ServerPlayer p) -> !(isPreyMarked(level, p) || isAnySlotBroken(level, p)))
+        candidates.sort(Comparator.comparing((ServerPlayer p) -> !eraseExposed(caster, p))
                 .thenComparing(p -> !(running && judges.containsKey(p.getUUID())))
                 .thenComparingDouble(p -> p.position().distanceToSqr(origin))
                 .thenComparing(ServerPlayer::getUUID));
         int killsRemaining = slash.count();
         for (var target : candidates) {
             try {
+                if (target.hasDisconnected() || target.level() != level || !GameUtils.isPlayerAliveAndSurvival(target)) continue;
                 hits.add(target);
                 var impact = target.position().add(0, target.getBbHeight() * .6, 0);
-                if (parry(target, caster)) continue;
                 var judge = judges.get(target.getUUID());
                 boolean protectedJudge = running && judge != null && level.getGameTime() < judge.safeUntil;
+                if (killsRemaining <= 0) {
+                    if (!protectedJudge) {
+                        CharaPackets.fx(caster, CharaPackets.FxType.KNIFE_SHOCKWAVE, impact);
+                        pushSlashTarget(target, direction);
+                    }
+                    continue;
+                }
+                if (parry(target, caster)) continue;
                 if (dodge(target, caster, true)) {
                     if (protectedJudge) CharaPackets.fx(caster, CharaPackets.FxType.BLOCK, impact);
                     continue;
                 }
                 var casterData = data(caster);
                 if (casterData != null) casterData.notebook.strike(caster, target);
-                boolean exposed = isPreyMarked(level, target) || isAnySlotBroken(level, target);
+                boolean exposed = eraseExposed(caster, target);
                 flashVessel(target, caster);
                 boolean shielded = breakShield(target, caster, ERASE_SLASH);
                 if (shielded) {
@@ -1195,17 +1203,16 @@ public final class CharaMeta {
                     CharaPackets.fx(caster, CharaPackets.FxType.KNIFE_SHIELD, impact);
                     soundWorld(target, CharaSounds.HEART_CRACK);
                 }
-                if (killsRemaining <= 0 || (shielded && !exposed)) {
-                    if (killsRemaining <= 0) CharaPackets.fx(caster, CharaPackets.FxType.KNIFE_SHOCKWAVE, impact);
-                    target.push(direction.x * .65, .18, direction.z * .65);
-                    target.hurtMarked = true;
-                    target.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 60, 0));
-                    target.addEffect(new MobEffectInstance(MobEffects.GLOWING, 60, 0));
+                if (shielded && !exposed) {
+                    pushSlashTarget(target, direction);
                     continue;
                 }
                 GameUtils.killPlayer(target, true, caster, ERASE_SLASH);
                 // 击杀赏金回调需要先读取猎物印记。
-                if (shielded && preyMarks.remove(target.getUUID()) != null) knifeRevision++;
+                if (shielded && isPreyMarkedBy(level, caster.getUUID(), target.getUUID())) {
+                    preyMarks.remove(target.getUUID());
+                    knifeRevision++;
+                }
                 if (!GameUtils.isPlayerAliveAndSurvival(target)) {
                     killsRemaining--;
                     killed.add(target);
@@ -1230,6 +1237,18 @@ public final class CharaMeta {
             var d = data(caster);
             if (d != null) d.later(8, () -> CharaPackets.say(caster, single ? "erase_single_whiff" : "slash_whiff"));
         }
+    }
+
+    private static boolean eraseExposed(ServerPlayer caster, ServerPlayer target) {
+        return isPreyMarkedBy(caster.level(), caster.getUUID(), target.getUUID())
+                || isAnySlotBroken(caster.level(), target);
+    }
+
+    private static void pushSlashTarget(ServerPlayer target, Vec3 direction) {
+        target.push(direction.x * .65, .18, direction.z * .65);
+        target.hurtMarked = true;
+        target.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 60, 0));
+        target.addEffect(new MobEffectInstance(MobEffects.GLOWING, 60, 0));
     }
 
     static int bellCutsUsed(ServerLevel level) {
