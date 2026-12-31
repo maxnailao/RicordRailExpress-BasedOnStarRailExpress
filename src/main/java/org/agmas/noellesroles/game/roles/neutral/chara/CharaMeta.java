@@ -1054,7 +1054,7 @@ public final class CharaMeta {
         if (CharaCrossRole.controlled(player)) return;
         var round = round(player.serverLevel());
         boolean single = data.eraseSingle;
-        Vec3 eye = single ? player.getEyePosition() : player.getEyePosition().add(0, -.22, 0);
+        Vec3 eye = player.getEyePosition().add(0, -.22, 0);
         Vec3 look = player.getLookAngle();
         Vec3 start = clip(player, eye, eye.add(look.scale(.75)));
         boolean genocide = isGenocideOwner(player);
@@ -1075,8 +1075,7 @@ public final class CharaMeta {
         round.pendingSlashes.put(player.getUUID(), new PendingSlash(player, slash));
         data.eraseReadyAt = now + CharaRoleData.eraseCooldownTicks(single, genocide);
         data.genocideActGlobalAt = now + 30;
-        player.serverLevel().playSound(null, player.getX(), player.getY(), player.getZ(), CharaSounds.SLASH_WARN,
-                SoundSource.PLAYERS, 1.15F, single ? 1.14F : .96F);
+        soundWorld(player, CharaSounds.SLASH_WARN);
         round.broadcastSlash(player.serverLevel(), slash);
         data.publish();
     }
@@ -1154,10 +1153,8 @@ public final class CharaMeta {
                 warning.impact(), true, warning.warnTicks(), true, warning.lv19(), warning.count());
         broadcastSlash(level, slash);
         var origin = single ? slash.start() : slash.start().lerp(slash.secondStart(), .5);
-        level.playSound(null, origin.x, origin.y, origin.z, CharaSounds.ERASE_SLASH, SoundSource.PLAYERS,
-                .95F, single ? 1.10F : 1F);
-        level.playSound(null, origin.x, origin.y, origin.z, CharaSounds.HEAVY_DAMAGE, SoundSource.PLAYERS,
-                .85F, single ? 1.08F : 1F);
+        level.playSound(null, origin.x, origin.y, origin.z, CharaSounds.ERASE_SLASH, SoundSource.PLAYERS, .95F, 1F);
+        level.playSound(null, origin.x, origin.y, origin.z, CharaSounds.HEAVY_DAMAGE, SoundSource.PLAYERS, .85F, 1F);
         var tip = single ? slash.end() : slash.end().lerp(slash.secondEnd(), .5);
         var horizontal = tip.subtract(origin).multiply(1, 0, 1);
         var direction = horizontal.lengthSqr() > 1.0E-12 ? horizontal.normalize() : Vec3.ZERO;
