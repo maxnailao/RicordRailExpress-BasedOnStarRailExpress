@@ -115,6 +115,16 @@ public record GunShootPayload(int target) implements CustomPacketPayload {
                         1f + player.getRandom().nextFloat() * .1f - .05f);
             }
 
+            if (org.agmas.noellesroles.game.roles.neutral.chara.CharaCrossRole.resolveCowboyJusticeShot(
+                    player, mainHandStack, targetEntity)) {
+                playGunshotSound(player, hasXueyuSkin);
+                for (ServerPlayer tracking : PlayerLookup.tracking(player))
+                    PacketTracker.sendToClient(tracking, new ShootMuzzleS2CPayload(player.getId()));
+                PacketTracker.sendToClient(player, new ShootMuzzleS2CPayload(player.getId()));
+                OnRevolverUsed.fire(player, targetEntity instanceof ServerPlayer target ? target : null, false);
+                return false;
+            }
+
             // 密客无人机：任意枪械命中即一击击落（本体无法打落自己的无人机）
             if (mainHandStack.is(TMMItemTags.GUNS)
                     && targetEntity instanceof org.agmas.noellesroles.game.roles.neutral.chara.GunTarget gunTarget

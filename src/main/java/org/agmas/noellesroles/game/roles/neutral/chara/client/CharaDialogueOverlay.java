@@ -204,9 +204,11 @@ public final class CharaDialogueOverlay {
                         "cross.conspirator_backlash_chara", "cross.amon_seed_warn", "cross.amon_lv19_full",
                         "cross.manipulator_lv19_block", "cross.manipulator_lv19_chara", "cross.thief_knife_cut",
                         "cross.thief_chocolate", "cross.thief_chocolate_thief", "cross.corpse_copy_frisk",
-                        "cross.corpse_copy_chara" -> true;
+                        "cross.corpse_copy_chara", "cross.cowboy_lv19_other", "cross.cowboy_lv19_repeat",
+                        "cross.cowboy_justice_hit_other", "cross.cowboy_justice_miss_other",
+                        "cross.cowboy_frisk_refuse_other", "cross.cowboy_survive_other" -> true;
                 default -> false;
-            }) player.displayClientMessage(Component.translatable("message.noellesroles.chara." + key, args), true);
+            }) player.displayClientMessage(Component.literal(CharaFont.plain(pick(key, args).message)), true);
             return;
         }
         if (key.equals("preview")) {

@@ -1347,7 +1347,7 @@ public final class CharaMeta {
         TarotAssemblyManager.endMeeting(level);
         GroselleJourneyManager.clearAll(server);
         WarlockDomainManager.forceEndAll(server);
-        CowboyDuelManager.endArena();
+        CowboyDuelManager.forceEndAll();
         if (KidnappedCCA.get(owner).isKidnapped) CharaCrossRole.breakBindingOnAscension(owner);
         var refugee = RefugeeComponent.KEY.get(level);
         if (!refugee.isCharaHijackActive) {

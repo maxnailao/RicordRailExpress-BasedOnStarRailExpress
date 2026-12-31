@@ -381,6 +381,7 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
     }
 
     private static boolean parry(Player victim, Player attacker, boolean blast) {
+        if (CharaCrossRole.isCowboyJusticeDraw(attacker, victim)) return false;
         if (!(victim instanceof ServerPlayer player)) return false;
         boolean canCounter = attacker != null && attacker != player;
         if (!canCounter && !blast) return false;
