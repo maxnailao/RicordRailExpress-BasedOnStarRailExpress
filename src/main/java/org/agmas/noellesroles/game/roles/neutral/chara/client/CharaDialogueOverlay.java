@@ -64,14 +64,16 @@ public final class CharaDialogueOverlay {
         }
     }
     private static final Set<String> TAUNTS = Set.of("whiff", "whiff_streak", "guard_whiff", "slash_whiff", "riposte_miss",
+            "erase_toggle_fidget", "erase_toggle_cd", "erase_single_whiff",
             "draw_abort", "memory.abort_twice", "memory.abort_more", "star_hurry", "no_shadow", "corrupt");
     private static final Set<String> HIGHLIGHTS = Set.of("lv13_dread", "deflect", "parry_streak", "riposte_kill",
             "exp_early_steady", "exp_surge", "exp_jump", "exp_absorb_surge",
             "absorb_cap", "milestone_lv7", "milestone_lv13", "milestone_almost", "refuse_attacker", "erase_graze",
+            "erase_graze_single", "erase_double_kill",
             "last_judge_self", "last_judge_chara", "ward_saved", "load_frisk", "pacified_win");
     private static final Set<String> URGENT = Set.of("draw", "nobody", "wrist", "fall", "hurt_low", "passive",
             "gcheck_target", "gcheck_bounty", "break_hit_weapon", "break_hit_empty", "break_target_weapon",
-            "break_target_empty", "bell_triggered", "erase_kill", "erase_combo_kill", "erase_shield_break",
+            "break_target_empty", "bell_triggered", "erase_single_kill", "erase_double_kill", "erase_kill", "erase_combo_kill", "erase_shield_break",
             "buy_chocolate", "chocolate_full", "shop_no_chocolate",
             "genocide_timeout", "genocide_hurry", "genocide_last_judge_dead", "refuse_after", "handcuffed", "other_chaos",
             "checked_alert", "struggle_break", "bond_broken", "woken_self", "woken_ally", "woken_frisk", "protected",
@@ -269,11 +271,17 @@ public final class CharaDialogueOverlay {
         begin(pick(key));
     }
 
+    static void eraseFidget(boolean cooling) {
+        say(cooling ? "erase_toggle_cd" : "erase_toggle_fidget");
+    }
+
     private static void say(String key, Object... args) {
         if (!CharaClientConfig.enabled() || CharaMetaMemory.inCalm()) return;
         String group = switch (key) {
             case "eat_cooldown", "eat_limit", "chocolate_full" -> "food_denied";
             case "idle" -> "afk";
+            case "erase_single_whiff" -> "slash_whiff";
+            case "erase_graze_single" -> "erase_graze";
             default -> key.startsWith("kill_") ? "kill" : key;
         };
         int seconds = switch (group) {
@@ -282,6 +290,8 @@ public final class CharaDialogueOverlay {
             case "riposte_miss", "exp_rise" -> 35;
             case "absorb_done" -> 40;
             case "erase_graze" -> 30;
+            case "erase_toggle_fidget" -> 75;
+            case "erase_toggle_cd" -> 65;
             case "riposte_hit" -> 45; case "perfect_streak" -> 60;
             case "shockwave_kill" -> 55; case "genocide_frenzy" -> 40;
             case "food_denied" -> 3; case "kill" -> 55; case "crit" -> 75; case "whiff" -> 16;
@@ -537,7 +547,7 @@ public final class CharaDialogueOverlay {
         return switch (key) {
             case "cross.conspirator_lv1_target", "cross.manipulator_frisk", "cross.psychologist_frisk",
                     "cross.corpse_copy_frisk", "cross.voodoo_frisk_refuse_chara" -> CharaSounds.TXT_NARRATOR;
-            case "lv13_dread", "refuse_attacker", "erase_graze", "ward_saved", "load_frisk", "pacified_win" -> CharaSounds.TXT_NARRATOR;
+            case "lv13_dread", "refuse_attacker", "erase_graze", "erase_graze_single", "ward_saved", "load_frisk", "pacified_win" -> CharaSounds.TXT_NARRATOR;
             case "miss", "resolve", "hijack_resolve", "genocide_judge_gun", "last_judge_self" -> CharaSounds.TXT_JUDGE;
             case "deflect", "parry_streak", "riposte_kill", "riposte_miss", "absorb_done", "absorb_cap",
                     "milestone_lv7", "milestone_lv13", "milestone_almost", "last_judge_chara" -> CharaSounds.TXT_CHARA;

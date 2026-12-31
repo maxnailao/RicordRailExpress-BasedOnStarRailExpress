@@ -22,13 +22,13 @@ import org.joml.Matrix4f;
 
 final class CharaWorldSlashRenderer {
     private record Blade(Slash line, long started) {
-        float warnMs() { return Math.max(50F, (line.warnTicks() > 0 ? line.warnTicks() : 15) * 50F); }
+        float warnMs() { return Math.max(50F, line.warnTicks() * 50F); }
     }
     private static final List<Blade> blades = new ArrayList<>();
     private static long shakeUntil;
     private static final Vector4f seam = new Vector4f();
     private static float split, warning;
-    private static boolean framed;
+    private static boolean framed, singleFrame;
 
     static float split() { return CharaClientConfig.full() ? split : 0; }
     static Vector4f seam() { return seam; }
@@ -36,6 +36,21 @@ final class CharaWorldSlashRenderer {
     static void hud(GuiGraphics g) {
         if (!framed || !CharaClientConfig.full()) return;
         int w = g.guiWidth(), h = g.guiHeight();
+        if (singleFrame) {
+            int x = w / 2, y = h / 2;
+            int radius = 8 + Math.round(Math.min(w, h) * .16F * (1 - warning));
+            for (int sign = -1; sign <= 1; sign += 2) {
+                for (int i = 0; i < 11; i++) {
+                    int d = sign * (radius + i);
+                    int half = i == 3 ? 2 : i == 2 || i == 4 ? 1 : 0;
+                    int color = i < 3 || i == 10 ? 0xFFFFFFFF : 0xFFFFCF43;
+                    if (i == 8) continue;
+                    g.fill(x + d, y - half, x + d + 1, y + half + 1, color);
+                    g.fill(x - half, y + d, x + half + 1, y + d + 1, color);
+                }
+            }
+            return;
+        }
         int r = Math.round(Math.min(w, h) * (.32F - .09F * warning));
         brackets(g, w / 2, h / 2, r, Math.max(5, r / 4),
                 warning >= .8F ? 0xFFFFE54B : 0xC0FFFFFF);
@@ -112,19 +127,27 @@ final class CharaWorldSlashRenderer {
             var line = blade.line;
             if (line.burst() != burst) continue;
             float age = now - blade.started;
+            boolean single = line.erase() && line.count() == 1;
             Vec3 forward = new Vec3(context.camera().getLookVector());
             for (int index = 0; index < line.count(); index++) {
                 var start = line.from(index).subtract(camera);
                 var end = line.to(index).subtract(camera);
                 var delta = end.subtract(start);
                 if (delta.lengthSqr() < 1.0E-6) continue;
-                var mid = start.lerp(end, .5);
-                var side = delta.cross(mid);
-                if (side.lengthSqr() < 1.0E-4) side = delta.cross(new Vec3(context.camera().getLookVector()));
+                boolean primary = line.erase() && index == 0;
+                boolean near = start.lengthSqr() < 4;
+                Vec3 aCore = start, bCore = end;
+                // 沿准星看的直线会投影成一个点。仅展开近端视角的刃光，金尺仍标出真实命中边界。
+                if (single && near && start.dot(forward) > .05 && end.dot(forward) > .05
+                        && start.normalize().dot(end.normalize()) > .995) {
+                    var diagonal = up.subtract(left).normalize();
+                    aCore = start.subtract(diagonal.scale(start.length() * .20));
+                    bCore = end.add(diagonal.scale(Math.min(.55, end.length() * .20)));
+                }
+                var side = bCore.cross(aCore);
+                if (side.lengthSqr() < 1.0E-4) side = delta.cross(forward);
                 if (side.lengthSqr() < 1.0E-4) side = left;
                 side = side.normalize();
-                boolean crossing = line.count() > 1 && index == 0;
-                boolean near = start.lengthSqr() < 4;
                 Vec3 edge = delta.cross(new Vec3(0, 1, 0));
                 edge = edge.lengthSqr() < 1.0E-4 ? side : edge.normalize();
                 if (burst) {
@@ -137,10 +160,11 @@ final class CharaWorldSlashRenderer {
                     float phase = Math.min(1, age / 360F);
                     float size = (1 - phase) * (1 - phase);
                     float width = (CharaClientConfig.enabled() ? .235F : .08F) * size;
+                    if (single) width *= .68F;
                     if (age < 75) width *= 1.12F;
-                    cut(output, matrix, forward, start, end, side.scale(width * 1.35), 0xFA08030A);
-                    cut(output, matrix, forward, start, end, side.scale(width * 1.15), 0xFFF5092D);
-                    if (age < 185) cut(output, matrix, forward, start, end, side.scale(width), 0xFFFFFFFF);
+                    cut(output, matrix, forward, aCore, bCore, side.scale(width * 1.35), 0xFA08030A);
+                    cut(output, matrix, forward, aCore, bCore, side.scale(width * 1.15), 0xFFF5092D);
+                    if (age < 185) cut(output, matrix, forward, aCore, bCore, side.scale(width * (single ? .72 : 1)), 0xFFFFFFFF);
                     if (CharaClientConfig.enabled() && age > 65) {
                         for (int i = 1; i < 22; i++) {
                             Vec3 pos = start.lerp(end, i / 22.0).add(side.scale((i % 2 == 0 ? 1 : -1)
@@ -150,42 +174,65 @@ final class CharaWorldSlashRenderer {
                                     up.scale(d), i % 4 == 0 ? 0xFFFFEFE6 : 0xFFE80831);
                         }
                     }
-                    star(output, matrix, end, up, left, .42 * size, -1);
-                    if (crossing && near && age < 110 && CharaClientConfig.full()) {
-                        // 只扭曲施法者眼前的图像。两条缝均使用经过墙面裁剪的真实端点。
+                    star(output, matrix, bCore, up, left, .42 * size * (single ? 1.15 : 1), -1);
+                    if (primary && near && age < 110 && CharaClientConfig.full()) {
                         var view = new Matrix4f(context.projectionMatrix()).mul(matrix);
-                        if (project(view, start, end, seam)) {
+                        if (project(view, aCore, bCore, seam)) {
                             split = 1 - age / 110F;
-                            var other = new Vector4f();
-                            if (project(view, line.secondStart().subtract(camera), line.secondEnd().subtract(camera), other))
-                                secondSeam.set(other);
-                            else secondSeam.set(seam);
+                            if (single || !project(view, line.secondStart().subtract(camera),
+                                    line.secondEnd().subtract(camera), secondSeam)) secondSeam.set(-2F);
                         }
                     }
                     continue;
                 }
                 float t = Math.min(1, age / blade.warnMs());
-                boolean imminent = age >= blade.warnMs() - 150;
-                if (near && crossing && line.warnTicks() == 13) {
+                boolean imminent = age >= blade.warnMs() - Math.min(130F, blade.warnMs() * .30F);
+                if (near && primary && line.lv19()) {
                     warning = t;
                     framed = true;
+                    singleFrame = single;
                 }
                 for (int sign = -1; sign <= 1; sign += 2) {
                     var offset = edge.scale(sign * CharaCombatTrace.SLASH_WIDTH);
+                    var normal = delta.cross(start.add(offset));
+                    normal = normal.lengthSqr() < 1.0E-6 ? side : normal.normalize();
                     for (int i = 0; i < 24; i++) {
                         var a = start.lerp(end, i / 24.0).add(offset);
                         var b = start.lerp(end, (i + (imminent ? .92 : .56)) / 24.0).add(offset);
-                        ribbon(output, matrix, a, b, side.scale(imminent ? .014 : .009),
+                        ribbon(output, matrix, a, b, normal.scale(imminent ? .014 : .009),
                                 imminent ? 0xFFFFEF39 : 0xC8FFCB29);
                     }
-                    var p = start.lerp(end, .5 + sign * .47 * (1 - t * t));
+                    double travel = single ? (1 - t) * (1 - t) : 1 - t * t;
+                    var p = aCore.lerp(bCore, .5 + sign * .47 * travel);
+                    if (single) p = p.add(side.scale(sign * travel * Math.min(.42, p.length() * .12)));
                     double d = Math.min(.11, .028 * p.length());
+                    if (single && imminent) d *= 1.25;
                     diamond(output, matrix, p, up.scale(d), left.scale(d), 0xFFFFE02C);
                     diamond(output, matrix, p, up.scale(d * .58), left.scale(d * .58), 0xFF18040B);
                 }
-                cut(output, matrix, forward, start, end, side.scale(imminent ? .048 : .029), 0xE4090208);
-                cut(output, matrix, forward, start, end, side.scale(imminent ? .025 : .013), 0xFFFF1235);
-                if (imminent) cut(output, matrix, forward, start, end, side.scale(.008), 0xFFFFF5B0);
+                double tight = single ? .76 : 1;
+                cut(output, matrix, forward, aCore, bCore, side.scale(tight * (imminent ? .048 : .029)), 0xE4090208);
+                cut(output, matrix, forward, aCore, bCore, side.scale(tight * (imminent ? .025 : .013)), 0xFFFF1235);
+                if (imminent) cut(output, matrix, forward, aCore, bCore, side.scale(.008), single ? -1 : 0xFFFFF5B0);
+                if (primary && !single) {
+                    // 裁剪后的两段长度可能不同，只在仍有交点时标记。
+                    var other = line.secondEnd().subtract(line.secondStart());
+                    var cross = delta.cross(other);
+                    double denom = cross.lengthSqr();
+                    if (denom < 1.0E-8) continue;
+                    var gap = line.secondStart().subtract(line.start());
+                    double u = gap.cross(other).dot(cross) / denom;
+                    double v = gap.cross(delta).dot(cross) / denom;
+                    if (u < 0 || u > 1 || v < 0 || v > 1) continue;
+                    var mid = start.add(delta.scale(u));
+                    double d = Math.min(.38, mid.length() * .048) * (1 - .56 * t);
+                    diamond(output, matrix, mid, up.scale(d), left.scale(d), imminent ? -1 : 0xFFFFCC32);
+                    diamond(output, matrix, mid, up.scale(d * .80), left.scale(d * .80), 0xFF560215);
+                    var axis = up.add(left).scale(d * .34);
+                    var across = up.subtract(left).scale(d * .34);
+                    diamond(output, matrix, mid, axis, across.scale(.23), 0xFFFFDB56);
+                    diamond(output, matrix, mid, across, axis.scale(.23), 0xFFFFDB56);
+                }
             }
         }
     }

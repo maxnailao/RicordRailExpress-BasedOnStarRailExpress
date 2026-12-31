@@ -259,6 +259,7 @@ public final class CharaMeta {
         d.changeLevel(19);
         d.souls = d.threshold;
         d.genocideActMode = CharaPackets.GenocideChoice.CHECK;
+        d.eraseSingle = false;
         d.equip();
         player.getInventory().selected = 0;
         player.connection.send(new ClientboundSetCarriedItemPacket(0));
@@ -1052,22 +1053,30 @@ public final class CharaMeta {
     static void castEraseSlash(ServerPlayer player, CharaRoleData data, long now) {
         if (CharaCrossRole.controlled(player)) return;
         var round = round(player.serverLevel());
-        Vec3 eye = player.getEyePosition().add(0, -.22, 0);
+        boolean single = data.eraseSingle;
+        Vec3 eye = single ? player.getEyePosition() : player.getEyePosition().add(0, -.22, 0);
         Vec3 look = player.getLookAngle();
         Vec3 start = clip(player, eye, eye.add(look.scale(.75)));
         boolean genocide = isGenocideOwner(player);
         boolean lv19 = genocide || data.level >= 19;
         Vec3 end = start.add(look.scale(lv19 ? 18 : 15));
-        var offset = Vec3.directionFromRotation(0, player.getYRot() + 90).scale(.72).add(0, .28, 0);
-        var first = clip(player, start, start.add(offset));
-        var second = clip(player, start, start.subtract(offset));
-        int warnTicks = lv19 ? 13 : 15;
-        var slash = new CharaPackets.Slash(first, clip(player, first, end.subtract(offset)), second,
-                clip(player, second, end.add(offset)), now + warnTicks, false, warnTicks);
+        int warnTicks = CharaRoleData.eraseWarnTicks(single, lv19);
+        CharaPackets.Slash slash;
+        if (single) {
+            slash = new CharaPackets.Slash(start, clip(player, start, end), start, start,
+                    now + warnTicks, false, warnTicks, true, lv19, 1);
+        } else {
+            var offset = Vec3.directionFromRotation(0, player.getYRot() + 90).scale(.72).add(0, .28, 0);
+            var first = clip(player, start, start.add(offset));
+            var second = clip(player, start, start.subtract(offset));
+            slash = new CharaPackets.Slash(first, clip(player, first, end.subtract(offset)), second,
+                    clip(player, second, end.add(offset)), now + warnTicks, false, warnTicks, true, lv19, 2);
+        }
         round.pendingSlashes.put(player.getUUID(), new PendingSlash(player, slash));
-        data.eraseReadyAt = now + (genocide ? 440 : 800);
+        data.eraseReadyAt = now + CharaRoleData.eraseCooldownTicks(single, genocide);
         data.genocideActGlobalAt = now + 30;
-        soundWorld(player, CharaSounds.SLASH_WARN);
+        player.serverLevel().playSound(null, player.getX(), player.getY(), player.getZ(), CharaSounds.SLASH_WARN,
+                SoundSource.PLAYERS, 1.15F, single ? 1.14F : .96F);
         round.broadcastSlash(player.serverLevel(), slash);
         data.publish();
     }
@@ -1138,13 +1147,20 @@ public final class CharaMeta {
         var caster = entry.caster;
         if (caster == null || caster.hasDisconnected() || caster.serverLevel() != level || !active(caster)) return;
         var warning = entry.slash;
+        boolean single = warning.count() == 1;
         var slash = new CharaPackets.Slash(warning.start(), clip(caster, warning.start(), warning.end()),
-                warning.secondStart(), clip(caster, warning.secondStart(), warning.secondEnd()), warning.impact(), true);
+                single ? warning.start() : warning.secondStart(),
+                single ? warning.start() : clip(caster, warning.secondStart(), warning.secondEnd()),
+                warning.impact(), true, warning.warnTicks(), true, warning.lv19(), warning.count());
         broadcastSlash(level, slash);
-        var origin = slash.start().lerp(slash.secondStart(), .5);
-        level.playSound(null, origin.x, origin.y, origin.z, CharaSounds.ERASE_SLASH, SoundSource.PLAYERS, .95F, 1F);
-        level.playSound(null, origin.x, origin.y, origin.z, CharaSounds.HEAVY_DAMAGE, SoundSource.PLAYERS, .85F, 1F);
-        var direction = slash.end().lerp(slash.secondEnd(), .5).subtract(origin).multiply(1, 0, 1).normalize();
+        var origin = single ? slash.start() : slash.start().lerp(slash.secondStart(), .5);
+        level.playSound(null, origin.x, origin.y, origin.z, CharaSounds.ERASE_SLASH, SoundSource.PLAYERS,
+                .95F, single ? 1.10F : 1F);
+        level.playSound(null, origin.x, origin.y, origin.z, CharaSounds.HEAVY_DAMAGE, SoundSource.PLAYERS,
+                .85F, single ? 1.08F : 1F);
+        var tip = single ? slash.end() : slash.end().lerp(slash.secondEnd(), .5);
+        var horizontal = tip.subtract(origin).multiply(1, 0, 1);
+        var direction = horizontal.lengthSqr() > 1.0E-12 ? horizontal.normalize() : Vec3.ZERO;
         var hits = new ArrayList<ServerPlayer>();
         var killed = new ArrayList<ServerPlayer>();
         var broken = new ArrayList<ServerPlayer>();
@@ -1153,13 +1169,13 @@ public final class CharaMeta {
         each(level, target -> {
             if (target == caster || locked(level) || !GameUtils.isPlayerAliveAndSurvival(target)) return;
             if (intersectsWide(target, slash)) candidates.add(target);
-            else if (grazes(target, slash)) CharaPackets.say(target, "erase_graze");
+            else if (grazes(target, slash)) CharaPackets.say(target, single ? "erase_graze_single" : "erase_graze");
         });
         candidates.sort(Comparator.comparing((ServerPlayer p) -> !(isPreyMarked(level, p) || isAnySlotBroken(level, p)))
                 .thenComparing(p -> !(running && judges.containsKey(p.getUUID())))
                 .thenComparingDouble(p -> p.position().distanceToSqr(origin))
                 .thenComparing(ServerPlayer::getUUID));
-        int killsRemaining = 2;
+        int killsRemaining = slash.count();
         for (var target : candidates) {
             try {
                 hits.add(target);
@@ -1204,16 +1220,17 @@ public final class CharaMeta {
                 Noellesroles.LOGGER.warn("Chara ERASE {}", target.getUUID(), e);
             }
         }
+        if (!broken.isEmpty()) CharaReplay.eraseShield(caster, broken, single);
         if (!killed.isEmpty()) {
-            CharaPackets.say(caster, combos.isEmpty() ? "erase_kill" : "erase_combo_kill",
-                    (combos.isEmpty() ? killed : combos).getFirst().getScoreboardName());
-            CharaReplay.eraseKill(caster, killed);
+            if (killed.size() == 2) CharaPackets.say(caster, "erase_double_kill");
+            else if (!combos.isEmpty()) CharaPackets.say(caster, "erase_combo_kill", combos.getFirst().getScoreboardName());
+            else CharaPackets.say(caster, single ? "erase_single_kill" : "erase_kill", killed.getFirst().getScoreboardName());
+            CharaReplay.eraseKill(caster, killed, single);
         } else if (!broken.isEmpty()) {
             CharaPackets.say(caster, "erase_shield_break", broken.getFirst().getScoreboardName());
-            CharaReplay.eraseShield(caster, broken);
         } else if (hits.isEmpty()) {
             var d = data(caster);
-            if (d != null) d.later(8, () -> CharaPackets.say(caster, "slash_whiff"));
+            if (d != null) d.later(8, () -> CharaPackets.say(caster, single ? "erase_single_whiff" : "slash_whiff"));
         }
     }
 

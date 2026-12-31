@@ -21,6 +21,8 @@ public final class CharaGestureSensor {
     private static final ArrayDeque<Look> looks = new ArrayDeque<>();
     private static final ArrayDeque<Long> crouches = new ArrayDeque<>();
     private static final ArrayDeque<Long> swings = new ArrayDeque<>();
+    private static final ArrayDeque<Long> eraseToggles = new ArrayDeque<>();
+    private static boolean eraseCooling;
     private static final Map<String, Long> ready = new HashMap<>();
     private static long lastSpoke, globalReady;
     private static String lastSpokenKey = "";
@@ -36,7 +38,8 @@ public final class CharaGestureSensor {
         lastSpoke = Util.getMillis();
         lastSpokenKey = key;
         lastSpokenTaunt = switch (key) {
-            case "whiff", "whiff_streak", "guard_whiff", "slash_whiff", "draw_abort", "star_hurry", "no_shadow", "corrupt", "drop_roast", "mercy_spam" -> true;
+            case "whiff", "whiff_streak", "guard_whiff", "slash_whiff", "erase_single_whiff",
+                    "erase_toggle_fidget", "erase_toggle_cd", "draw_abort", "star_hurry", "no_shadow", "corrupt", "drop_roast", "mercy_spam" -> true;
             default -> false;
         };
     }
@@ -52,7 +55,23 @@ public final class CharaGestureSensor {
     public static int dropAttempts() { return dropAttempts; }
     public static int mercyAttempts() { return mercyAttempts; }
 
+    static void recordEraseToggle(long now, boolean cooling) {
+        if (cooling != eraseCooling) eraseToggles.clear();
+        eraseCooling = cooling;
+        if (!CharaClientConfig.enabled() || CharaMetaMemory.inCalm()) {
+            eraseToggles.clear();
+            return;
+        }
+        prune(eraseToggles, now, cooling ? 3000 : 3500);
+        eraseToggles.addLast(now);
+        if (eraseToggles.size() >= (cooling ? 3 : 4)) {
+            eraseToggles.clear();
+            CharaDialogueOverlay.eraseFidget(cooling);
+        }
+    }
+
     public static void resetRound() {
+        eraseToggles.clear();
         wasCharaThisRound = ownCorpseCommented = false;
         lastCharaLevel = ownCorpseTicks = 0;
         looks.clear();

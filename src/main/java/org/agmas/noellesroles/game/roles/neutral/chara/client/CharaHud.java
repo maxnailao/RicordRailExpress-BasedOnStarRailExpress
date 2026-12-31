@@ -74,6 +74,7 @@ public final class CharaHud {
 
     private static CompoundTag state = new CompoundTag();
     private static int held, target = -1;
+    private static long eraseToggleAtMs = -1000;
     private record Marked(long untilMillis, int color) {}
     private static final Map<UUID, Marked> markedPlayers = new HashMap<>();
     private static final Set<UUID> pacifiedAllies = new HashSet<>();
@@ -183,6 +184,58 @@ public final class CharaHud {
             case "ERASE" -> CharaPackets.GenocideChoice.ERASE;
             default -> CharaPackets.GenocideChoice.CHECK;
         };
+    }
+
+    static boolean eraseSingle() { return state.getBoolean("gEraseSingle"); }
+
+    public static boolean holdingErase() {
+        var client = Minecraft.getInstance();
+        return client.screen == null && state.getInt("lv") >= 13 && !isHuman()
+                && genocideMode() == CharaPackets.GenocideChoice.ERASE && inRound()
+                && client.player.getMainHandItem().is(CharaItems.CUT);
+    }
+
+    public static boolean tryToggleEraseBlade() {
+        if (!holdingErase()) return false;
+        selectErase(!eraseSingle());
+        return true;
+    }
+
+    static void selectErase(boolean single) {
+        if (state.getInt("lv") < 13 || !inRound()) return;
+        boolean entering = genocideMode() != CharaPackets.GenocideChoice.ERASE;
+        boolean changed = single != eraseSingle();
+        long now = Util.getMillis();
+        if (!entering && (!changed || now - eraseToggleAtMs < 120)) return;
+        if (entering) {
+            var choice = CharaPackets.Choice.values()[CharaPackets.GenocideChoice.ERASE.ordinal()];
+            ClientPlayNetworking.send(new CharaPackets.Action(choice));
+            state.putString("gMode", CharaPackets.GenocideChoice.ERASE.name());
+        }
+        state.putBoolean("gEraseSingle", single);
+        ClientPlayNetworking.send(new CharaPackets.EraseForm(single));
+        eraseToggleAtMs = now;
+        Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(CharaSounds.UI_SELECT,
+                single ? 1.22F : .86F, single ? .42F : .45F));
+        if (changed) CharaGestureSensor.recordEraseToggle(now, state.getInt("gEraseCd") > 60);
+    }
+
+    private static String eraseName(boolean single) {
+        return label(single ? "erase.single" : "erase.double");
+    }
+
+    private static boolean eraseFinale() {
+        return state.getBoolean("judgementActive") || state.getInt("lv") >= 19;
+    }
+
+    private static String eraseWarning(boolean single) {
+        int ticks = CharaRoleData.eraseWarnTicks(single, eraseFinale());
+        return "0." + ticks * 5 + "s";
+    }
+
+    static Component eraseStats(boolean single) {
+        int cd = CharaRoleData.eraseCooldownTicks(single, state.getBoolean("judgementActive")) / 20;
+        return text("erase.stats", eraseName(single), eraseFinale() ? 18 : 15, eraseWarning(single), cd, single ? 1 : 2);
     }
 
     static String cooldownKey(CharaPackets.GenocideChoice mode) {
@@ -360,6 +413,7 @@ public final class CharaHud {
                 if (packet.data().isEmpty() || packet.data().getInt("lv") == 1)
                     CharaInventoryExtension.resetNotebook();
                 state = packet.data();
+                if (state.getInt("lv") < 13) eraseToggleAtMs = -1000;
                 // 状态包已携带完整职业数据，物品使用和商店判断也要读到同一帧的状态。
                 if (state.contains("lv") && ctx.player() != null) {
                     var data = RoleData.getNullable(CharaRoleData.class, ctx.player());
@@ -647,7 +701,7 @@ public final class CharaHud {
         String skill = isHuman() ? (state.getInt("stage") == 3 ? "SAVE" : "ACT") : cut ? switch (genocideMode()) {
             case CHECK -> "CHK";
             case BREAK -> "BRK";
-            case ERASE -> "ERS";
+            case ERASE -> eraseSingle() ? "ERS·I" : "ERS·X";
         } : "BLK";
         int cooldown = seconds(state.getInt(isHuman() ? (state.getInt("stage") == 3 ? "mercy" : "act")
                 : cut ? cooldownKey(genocideMode()) : "block"));
@@ -659,7 +713,10 @@ public final class CharaHud {
             float remaining = Math.clamp((float) guardTicks / CharaRole.GUARD_TICKS, 0F, 1F);
             graphics.fill(180, 10, 180 + Math.round(62 * remaining), 11, 0xFFFFF3CA);
         } else {
-            CharaFont.fit(graphics, starStatusLabel() + " " + skill, 180, 2, 62, 0xFFFFDA6A, true);
+            boolean erase = cut && genocideMode() == CharaPackets.GenocideChoice.ERASE;
+            int tint = erase ? eraseTint(now, GOLD) : GOLD;
+            CharaFont.fit(graphics, starStatusLabel() + " " + skill, 180, 2, 62, tint, true);
+            if (erase && now - eraseToggleAtMs < 240) graphics.fill(180, 11, 242, 12, tint);
         }
         for (int index = 0; index < BUTTONS.length; index++) {
             boolean active = index == group, broken = index == 3 && !isHuman();
@@ -762,6 +819,24 @@ public final class CharaHud {
         CharaFont.fit(g, detail, x + 4, y + 14, w - 8, -1, false);
     }
 
+    private static int eraseTint(long now, int base) {
+        long age = now - eraseToggleAtMs;
+        if (age >= 240) return base;
+        return age < 120 ? net.minecraft.util.FastColor.ARGB32.lerp(age / 120F, 0xFFFFED9A, 0xFFFF4255)
+                : net.minecraft.util.FastColor.ARGB32.lerp((age - 120) / 120F, 0xFFFF4255, base);
+    }
+
+    static void bladeIcon(GuiGraphics g, int x, int y, boolean single, int edge, int core) {
+        for (int i = 0; i < 9; i++) {
+            int u = x + 8 - i, v = y + i;
+            int pad = i == 0 || i == 8 ? 0 : 1;
+            g.fill(u - pad, v, u + pad + 1, v + 1, edge);
+            if (!single) g.fill(x + i - pad, v, x + i + pad + 1, v + 1, edge);
+            if (single || i == 4) g.fill(u, v, u + 1, v + 1, core);
+            else if (i == 3 || i == 5) g.fill(x + 4, v, x + 5, v + 1, core);
+        }
+    }
+
     private static void guidance(GuiGraphics g, Minecraft client, int level, long now, float scale) {
         int w = g.guiWidth(), h = g.guiHeight();
         String shift = client.options.keyShift.getTranslatedKeyMessage().getString();
@@ -772,6 +847,7 @@ public final class CharaHud {
         String mode = label("mode_name." + modeKey);
         int stage = state.getInt("stage"), bells = state.getInt("bellsLeft");
         var heldItem = client.player.getMainHandItem();
+        boolean erase = heldItem.is(CharaItems.CUT) && level >= 13 && genocideMode() == CharaPackets.GenocideChoice.ERASE;
         int color = isHuman() ? GOLD : CRIMSON;
         String hint;
         if (heldItem.is(CharaItems.KNIFE) && state.getInt("riposte") > 0) {
@@ -780,7 +856,7 @@ public final class CharaHud {
         } else if (heldItem.is(CharaItems.KNIFE) && state.getInt("frenzy") > 0) {
             hint = label("knife_frenzy") + "  " + label("guide.knife", use, shift, use, timer("block"));
             color = 0xFFFF2436 + (int) (32 + 32 * Math.sin(now * .018)) * 0x101;
-        } else if (level > 1 && level < 19 && state.getBoolean("nearCorpse")) {
+        } else if (!erase && level > 1 && level < 19 && state.getBoolean("nearCorpse")) {
             hint = label("guide.absorb", shift, use);
             color = GOLD;
         } else if (isHuman() && state.getInt("confirmTicks") > 0) {
@@ -801,7 +877,8 @@ public final class CharaHud {
             hint = level < 7 ? label("guide.gact_locked_switch", name, use) : switch (genocideMode()) {
                 case CHECK -> label("guide.gact_check", name, use, shift, use, inventory);
                 case BREAK -> label("guide.gact_break", name, use, bells);
-                case ERASE -> label("guide.gact_erase", name, use);
+                case ERASE -> label("guide.gact_erase", eraseName(eraseSingle()), eraseWarning(eraseSingle()),
+                        use, client.options.keyAttack.getTranslatedKeyMessage().getString(), shift, use);
             };
         } else {
             hint = label(isHuman() ? "guide.notes" : "guide.shop", inventory);
@@ -811,8 +888,17 @@ public final class CharaHud {
                 ? 6 + Math.round(42 * SREClient.playerHUDScale) : 16;
         if (stripY >= h / 2 + clearance) {
             int width = Math.min(244, w - 8), left = (w - width) / 2;
+            if (erase) color = eraseTint(now, color);
             frame(g, left, stripY, width, 14, color);
-            CharaFont.fit(g, hint, left + 4, stripY + 3, width - 8, color, false);
+            if (erase) {
+                boolean cooling = state.getInt("gEraseCd") > 0;
+                int edge = cooling ? 0xFF721526 : 0xFFFF1438;
+                long age = now - eraseToggleAtMs;
+                if (age < 180) edge = net.minecraft.util.FastColor.ARGB32.lerp(age / 180F, GOLD, edge);
+                bladeIcon(g, left + 4, stripY + 2, eraseSingle(), edge, cooling ? 0xFFAD485B : -1);
+            }
+            int inset = erase ? 17 : 4;
+            CharaFont.fit(g, hint, left + inset, stripY + 3, width - inset - 4, color, false);
         }
 
         int width = Math.min(154, (w - 244) / 2 - 12);
@@ -838,7 +924,9 @@ public final class CharaHud {
             card(g, x, y + 56, width, ready ? GOLD : -1, label(stage == 3 ? "card.save" : "card.spare", status),
                     label("card.hope", state.getInt("hope")));
         } else {
-            String cut = label("card.gact", label("gmode_short." + genocideMode()), timer(cooldownKey(genocideMode())));
+            String modeName = label("gmode_short." + genocideMode());
+            if (genocideMode() == CharaPackets.GenocideChoice.ERASE) modeName += eraseSingle() ? "·I" : "·X";
+            String cut = label("card.gact", modeName, timer(cooldownKey(genocideMode())));
             if (level >= 7) cut += " · " + label(state.getBoolean("bellArmed") ? "card.gact_bells_armed" : "card.gact_bells", bells);
             boolean guarding = state.getInt("guard") > 0;
             card(g, x, y + 28, width, guarding ? GOLD : CRIMSON,
@@ -1057,10 +1145,14 @@ public final class CharaHud {
             details = 3;
         } else if (stack.is(CharaItems.CUT)) {
             prefix = "item.noellesroles.chara_cut";
-            tip(list, prefix + ".mode." + genocideMode(), 0xFF6B78);
+            boolean erase = genocideMode() == CharaPackets.GenocideChoice.ERASE;
+            if (erase) {
+                list.add(eraseStats(eraseSingle()).copy().withColor(0xFF6B78));
+                tip(list, prefix + ".mode.ERASE", 0xFFE58A, Minecraft.getInstance().options.keyAttack.getTranslatedKeyMessage());
+            } else tip(list, prefix + ".mode." + genocideMode(), 0xFF6B78);
             tip(list, prefix + ".brief.switch", 0xD8D2C5);
             tip(list, "hud.noellesroles.chara.mode", 0xFF3850, label("gmode." + genocideMode()));
-            details = 3;
+            details = 5;
         } else if (stack.is(CharaItems.MERCY)) {
             boolean ready = CharaItems.ready(stack);
             prefix = ready ? "item.noellesroles.chara_mercy.save" : "item.noellesroles.chara_mercy";
