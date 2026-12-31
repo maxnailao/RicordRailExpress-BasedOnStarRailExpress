@@ -589,8 +589,7 @@ public final class CharaMeta {
             if (round.owner != null) round.tick(level);
             long now = level.getGameTime();
             if (!round.running && now % 10 == 0) {
-                if (!round.hasChara || locked(level) || combatPaused(level)
-                        || org.agmas.noellesroles.content.effects.TimeStopEffect.freezeTime > 0) {
+                if (!round.hasChara || killerAlertsPaused(level)) {
                     round.alerts.clearTracking();
                 } else round.alerts.tick(level, now);
                 if (round.hasChara) {
@@ -1286,6 +1285,11 @@ public final class CharaMeta {
         level.playSound(null, pos.x, pos.y, pos.z, CharaSounds.HEAVY_DAMAGE, SoundSource.PLAYERS, 1F, 1F);
         broadcastSlash(level, new CharaPackets.Slash(pos.add(-1.1, -1.1, 0), pos.add(1.1, 1.1, 0),
                 pos.add(-1.1, 1.1, 0), pos.add(1.1, -1.1, 0), level.getGameTime(), true));
+    }
+
+    static boolean killerAlertsPaused(ServerLevel level) {
+        return locked(level) || paused(level)
+                || org.agmas.noellesroles.content.effects.TimeStopEffect.freezeTime > 0;
     }
 
     private static boolean paused(ServerLevel level) {

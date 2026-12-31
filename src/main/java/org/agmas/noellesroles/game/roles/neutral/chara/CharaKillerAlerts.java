@@ -92,7 +92,7 @@ final class CharaKillerAlerts {
         var level = player.serverLevel();
         if (data.level < 2 || data.level >= 19 || !eligible(level, attacker)) return;
         var round = CharaMeta.round(level);
-        if (round.running || CharaMeta.locked(level)) return;
+        if (round.running || CharaMeta.killerAlertsPaused(level)) return;
         var alerts = round.alerts;
         var state = alerts.state(attacker);
         long now = level.getGameTime();
