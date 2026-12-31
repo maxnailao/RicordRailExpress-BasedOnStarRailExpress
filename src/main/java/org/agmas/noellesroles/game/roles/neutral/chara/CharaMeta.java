@@ -36,7 +36,6 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
-import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
@@ -51,7 +50,6 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.InventoryMenu;
 import org.jetbrains.annotations.Nullable;
-import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.agmas.noellesroles.game.apocalypse.SeventhSealManager;
 import org.agmas.noellesroles.game.moment.*;
@@ -62,6 +60,7 @@ import org.agmas.noellesroles.game.roles.neutral.pelican.PelicanManager;
 import org.agmas.noellesroles.utils.RoleUtils;
 
 import static org.agmas.noellesroles.game.moment.MomentType.CHARA_JUDGEMENT;
+import static org.agmas.noellesroles.game.roles.neutral.chara.CharaCombatTrace.clip;
 import static org.agmas.noellesroles.game.roles.neutral.chara.CharaRole.*;
 
 /** 每个对局独立保存不可被 LOAD 回滚的次数和效果。 */
@@ -1092,40 +1091,23 @@ public final class CharaMeta {
         data.publish();
     }
 
-    private static Vec3 clip(ServerPlayer caster, Vec3 from, Vec3 to) {
-        var delta = to.subtract(from);
-        if (delta.lengthSqr() < 1.0E-8) return from;
-        return caster.level().clip(new ClipContext(from, to, ClipContext.Block.COLLIDER,
-                ClipContext.Fluid.NONE, caster)).getLocation();
-    }
-
     private void broadcastSlash(ServerLevel level, CharaPackets.Slash slash) {
         each(level, viewer -> {
             if (viewer.position().distanceToSqr(slash.start()) <= 64 * 64) ServerPlayNetworking.send(viewer, slash);
         });
     }
 
-    private static net.minecraft.world.phys.AABB slashBounds(ServerPlayer target) {
-        return target.getBoundingBox().inflate(CharaCombatTrace.SLASH_WIDTH, .25, CharaCombatTrace.SLASH_WIDTH);
-    }
-
-    private static boolean intersectsWide(ServerPlayer target, CharaPackets.Slash slash) {
+    private static boolean intersectsWide(ServerPlayer caster, ServerPlayer target, CharaPackets.Slash slash) {
         var body = target.getBoundingBox();
-        var bounds = slashBounds(target);
         for (int i = 0; i < slash.count(); i++) {
-            var from = slash.from(i);
-            var to = slash.to(i);
-            if (from.distanceToSqr(to) < 1.0E-8) continue;
-            // 斩线已按方块截断，直接穿过身体时无需再向被掩体遮住的腰部补射。
-            if (CharaCombatTrace.contact(body, from, to) != null) return true;
-            var edge = CharaCombatTrace.contact(bounds, from, to);
-            if (edge != null && CharaCombatTrace.clear(target, from, CharaCombatTrace.nearest(body, edge))) return true;
+            if (CharaCombatTrace.slashHits(caster, body, slash.from(i), slash.to(i))) return true;
         }
         return false;
     }
 
     private static boolean grazes(ServerPlayer target, CharaPackets.Slash slash) {
-        var bounds = slashBounds(target);
+        var bounds = target.getBoundingBox().inflate(CharaCombatTrace.SLASH_WIDTH,
+                CharaCombatTrace.SLASH_HEIGHT, CharaCombatTrace.SLASH_WIDTH);
         var center = bounds.getCenter();
         for (int i = 0; i < slash.count(); i++) {
             var from = slash.from(i);
@@ -1177,7 +1159,7 @@ public final class CharaMeta {
         List<ServerPlayer> candidates = new ArrayList<>();
         each(level, target -> {
             if (target == caster || locked(level) || !GameUtils.isPlayerAliveAndSurvival(target)) return;
-            if (intersectsWide(target, slash)) candidates.add(target);
+            if (intersectsWide(caster, target, slash)) candidates.add(target);
             else if (grazes(target, slash)) CharaPackets.say(target, single ? "erase_graze_single" : "erase_graze");
         });
         candidates.sort(Comparator.comparing((ServerPlayer p) -> !(isPreyMarked(level, p) || isAnySlotBroken(level, p)))
