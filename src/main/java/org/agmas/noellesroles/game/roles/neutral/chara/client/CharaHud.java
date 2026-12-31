@@ -221,11 +221,7 @@ public final class CharaHud {
         boolean changed = single != eraseSingle();
         long now = Util.getMillis();
         if (!entering && (!changed || now - eraseToggleAtMs < 120)) return;
-        if (entering) {
-            var choice = CharaPackets.Choice.values()[CharaPackets.GenocideChoice.ERASE.ordinal()];
-            ClientPlayNetworking.send(new CharaPackets.Action(choice));
-            state.putString("gMode", CharaPackets.GenocideChoice.ERASE.name());
-        }
+        if (entering) state.putString("gMode", CharaPackets.GenocideChoice.ERASE.name());
         state.putBoolean("gEraseSingle", single);
         ClientPlayNetworking.send(new CharaPackets.EraseForm(single));
         eraseToggleAtMs = now;

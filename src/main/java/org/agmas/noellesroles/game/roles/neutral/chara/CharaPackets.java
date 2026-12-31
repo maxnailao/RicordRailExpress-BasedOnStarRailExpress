@@ -341,12 +341,8 @@ public final class CharaPackets {
             var player = ctx.player();
             var data = CharaRole.data(player);
             if (data == null) return;
-            if (CharaRole.active(player) && data.level >= 13 && data.genocideActMode == GenocideChoice.ERASE) {
-                data.setEraseSingle(msg.single());
-            } else {
-                // 禁用技能或切换模式恰好撞上请求时，立即纠正客户端预测。
-                data.publish();
-            }
+            if (CharaRole.active(player)) data.chooseEraseForm(msg.single());
+            else data.publish();
         });
         PayloadTypeRegistry.playS2C().register(Slash.ID, Slash.CODEC);
         PayloadTypeRegistry.playS2C().register(State.ID, State.CODEC);

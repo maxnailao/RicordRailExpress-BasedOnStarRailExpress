@@ -269,9 +269,12 @@ public final class CharaRoleData extends SimpleRoleData {
         return single ? (genocide ? 320 : 560) : (genocide ? 440 : 800);
     }
 
-    void setEraseSingle(boolean single) {
-        if (level < 13) return;
-        eraseSingle = single;
+    void chooseEraseForm(boolean single) {
+        if (level >= CharaPackets.GenocideChoice.ERASE.requiredLevel()) {
+            genocideActMode = CharaPackets.GenocideChoice.ERASE;
+            eraseSingle = single;
+        }
+        // 直接点选刃徽时一次回传模式和刃形，等级不足时也要纠正客户端预测。
         publish();
     }
 
