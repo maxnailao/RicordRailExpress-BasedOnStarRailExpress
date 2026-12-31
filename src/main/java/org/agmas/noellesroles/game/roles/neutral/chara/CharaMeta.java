@@ -10,6 +10,7 @@ import pro.fazeclan.river.stupid_express.modifier.refugee.cca.RefugeeComponent;
 
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.cca.*;
+import io.wifi.starrailexpress.content.item.KnifeItem;
 import io.wifi.starrailexpress.event.*;
 import io.wifi.starrailexpress.game.GameConstants;
 import io.wifi.starrailexpress.game.GameUtils;
@@ -381,7 +382,20 @@ public final class CharaMeta {
     private static final ResourceLocation ERASE_SLASH = Noellesroles.id("chara_erase_slash");
     private record PendingSlash(ServerPlayer caster, CharaPackets.Slash slash) {}
     private record PreyMark(UUID ownerId, long until) {}
-    private record BrokenSlot(int slot, int alt, long until, boolean keyItem) {}
+    private static final class BrokenSlot {
+        final int slot, alt;
+        final long until;
+        final boolean keyItem;
+        ItemStack releasedKnife = ItemStack.EMPTY;
+        long releasedAt;
+
+        BrokenSlot(int slot, int alt, long until, boolean keyItem) {
+            this.slot = slot;
+            this.alt = alt;
+            this.until = until;
+            this.keyItem = keyItem;
+        }
+    }
     private final Map<UUID, PreyMark> preyMarks = new HashMap<>();
     private final Map<UUID, BrokenSlot> brokenSlots = new HashMap<>();
     private Vec3 armedBellPos;
@@ -705,11 +719,36 @@ public final class CharaMeta {
         localBrokenReject = reject;
     }
 
-    public static boolean isSlotBroken(Player p, int slot) {
-        if (p.level().isClientSide) return localBrokenSlotProbe.test(slot);
+    private static @Nullable BrokenSlot activeBreak(Player p) {
         var round = ROUNDS.get(p.level());
         var broken = round == null ? null : round.brokenSlots.get(p.getUUID());
-        return broken != null && broken.slot == slot && broken.until > p.level().getGameTime();
+        return broken != null && broken.until > p.level().getGameTime() ? broken : null;
+    }
+
+    public static boolean isSlotBroken(Player p, int slot) {
+        if (p.level().isClientSide) return localBrokenSlotProbe.test(slot);
+        var broken = activeBreak(p);
+        return broken != null && broken.slot == slot;
+    }
+
+    // 原版松手包先于刺击包到达。强制停用不会触发松手，碎格前的松手记录也不会带到新状态。
+    public static void recordKnifeRelease(ServerPlayer player) {
+        var broken = activeBreak(player);
+        if (broken == null) return;
+        var stack = player.getUseItem();
+        broken.releasedKnife = stack.getItem() instanceof KnifeItem && stack == player.getItemInHand(player.getUsedItemHand())
+                && player.getInventory().selected != broken.slot ? stack : ItemStack.EMPTY;
+        broken.releasedAt = player.level().getGameTime();
+    }
+
+    public static boolean allowKnifeStab(ServerPlayer player) {
+        var broken = activeBreak(player);
+        if (broken == null) return true;
+        var stack = broken.releasedKnife;
+        broken.releasedKnife = ItemStack.EMPTY;
+        return !stack.isEmpty() && player.getInventory().selected != broken.slot
+                && (stack == player.getMainHandItem() || stack == player.getOffhandItem())
+                && player.level().getGameTime() - broken.releasedAt < 5;
     }
 
     public static void rejectScroll(Player p, int slot) {
@@ -755,6 +794,11 @@ public final class CharaMeta {
 
     private static void switchSlot(ServerPlayer target, int slot) {
         target.stopUsingItem();
+        var data = data(target);
+        if (data != null) {
+            data.releaseAt = -1;
+            if (data.chargeStartTick >= 0) data.cancelCharge(target, target.level().getGameTime());
+        }
         target.getInventory().selected = slot;
         target.connection.send(new ClientboundSetCarriedItemPacket(slot));
     }
@@ -766,7 +810,7 @@ public final class CharaMeta {
         return broken == 0 ? 1 : 0;
     }
 
-    private void syncBroken(ServerPlayer p, boolean shake) {
+    private void syncBroken(ServerPlayer p, boolean interrupt) {
         if (p.hasDisconnected()) return;
         long now = p.level().getGameTime();
         var broken = brokenSlots.get(p.getUUID());
@@ -774,7 +818,8 @@ public final class CharaMeta {
         tag.putInt("brokenSlot", broken == null ? -1 : broken.slot);
         tag.putInt("brokenTicks", broken == null ? 0 : (int) Math.max(0, broken.until - now));
         tag.putInt("brokenShopTicks", (int) Math.max(0, cuts.getOrDefault(p.getUUID(), 0L) - now));
-        tag.putBoolean("brokenShake", shake && broken != null && broken.keyItem);
+        tag.putBoolean("brokenInterrupt", interrupt);
+        tag.putBoolean("brokenShake", interrupt && broken != null && broken.keyItem);
         ServerPlayNetworking.send(p, new CharaPackets.State(tag));
     }
 

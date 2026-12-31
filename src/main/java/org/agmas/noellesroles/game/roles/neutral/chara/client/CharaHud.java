@@ -321,6 +321,10 @@ public final class CharaHud {
                 return;
             }
             if (packet.data().contains("brokenSlot")) {
+                if (packet.data().getBoolean("brokenInterrupt") && ctx.player().isUsingItem()) {
+                    ctx.player().stopUsingItem();
+                    ctx.client().options.keyUse.setDown(false);
+                }
                 CharaEffects.updateBroken(packet.data());
                 return;
             }

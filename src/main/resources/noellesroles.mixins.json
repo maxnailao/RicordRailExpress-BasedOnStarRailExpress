@@ -93,6 +93,9 @@
     "roles.poisoner.PoisonerNoPoisonMixin",
     "roles.puppeteer.PuppeteerBodyGunPayloadMixin",
     "roles.chara.CharaShieldSoundMixin",
+    "roles.chara.CharaKnifeReleaseMixin",
+    "roles.chara.CharaKnifeStabMixin",
+    "roles.chara.CharaPsychoSlotMixin",
     "roles.puppeteer.PuppeteerBodyKnifePayloadMixin",
     "roles.courier.PigeonGunPayloadMixin",
     "roles.morphling.MorphlingDummyGunPayloadMixin",
@@ -134,6 +137,7 @@
   },
   "client": [
     "client.roles.chara.CharaMinecraftMetaMixin",
+    "client.roles.chara.CharaBrokenSlotScreenMixin",
     "client.roles.chara.CharaDebugHudMixin",
     "client.roles.chara.CharaScreenshotMixin",
     "client.roles.chara.CharaKnifeModelMixin",
