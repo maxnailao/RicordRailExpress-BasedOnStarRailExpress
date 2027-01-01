@@ -5,6 +5,7 @@ import cn.sh1rocu.tacz.api.event.InputEvent;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.tacz.guns.api.client.gameplay.IClientPlayerGunOperator;
 import com.tacz.guns.api.event.common.GunReloadEvent;
+import com.tacz.guns.api.event.common.GunShootEvent;
 import com.tacz.guns.api.item.IGun;
 import com.tacz.guns.client.gameplay.LocalPlayerDataHolder;
 import com.tacz.guns.client.input.AimKey;
@@ -15,6 +16,8 @@ import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.resource.ResourceManagerHelper;
 import net.fabricmc.fabric.api.resource.ResourcePackActivationType;
 import net.fabricmc.loader.api.FabricLoader;
@@ -128,6 +131,30 @@ final class TaczXm20ClientBridge {
                 clearClientReloadLock(player);
             }
         });
+
+        // XM-20 客户端开火瞬间（严格早于 ClientMessagePlayerShoot 发包）：
+        // 若正处于第一人称倍镜瞄准态，将实时晃动的倍镜分划瞄准角上报服务端，使弹着点与晃动准心严格对齐
+        GunShootEvent.CALLBACK.register(event -> {
+            if (event.isCanceled() || event.getLogicalSide() != LogicalSide.CLIENT) {
+                return;
+            }
+            if (!TaczXm20Bridge.isTaczXm20(event.getGunItemStack())) {
+                return;
+            }
+            Minecraft mc = Minecraft.getInstance();
+            if (mc.player == null || event.getShooter() != mc.player || !mc.options.getCameraType().isFirstPerson()) {
+                return;
+            }
+            if (!TaczXm20Bridge.isAimingTaczXm20(mc.player)) {
+                return;
+            }
+            TaczScopeAimTracker.SwayedWorldAim swayed = TaczScopeAimTracker.getFreshWorldAim();
+            if (swayed != null) {
+                ClientPlayNetworking.send(new TaczSwayAimC2SPacket(swayed.pitchDeg(), swayed.yawDeg()));
+            }
+        });
+
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> TaczScopeAimTracker.clear());
     }
 
     /**

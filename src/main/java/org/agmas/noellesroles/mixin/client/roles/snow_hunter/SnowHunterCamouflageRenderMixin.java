@@ -42,9 +42,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class SnowHunterCamouflageRenderMixin<T extends LivingEntity, M extends EntityModel<T>>
         extends EntityRenderer<T> {
 
-    /** 伪装半透明不透明度（0x6E / 255 ≈ 43%） */
+    /** 通用半透明不透明度（0x6E / 255 ≈ 43%） */
     @Unique
     private static final int NOELLESROLES$CAMO_ALPHA = 0x6E;
+
+    /** 雪原猎手狙击姿态伪装不透明度（80% 透明度 = 20% 不透明度，0x33 / 255 = 20%） */
+    @Unique
+    private static final int NOELLESROLES$SNOW_HUNTER_CAMO_ALPHA = 0x33;
 
     protected SnowHunterCamouflageRenderMixin(EntityRendererProvider.Context ctx) {
         super(ctx);
@@ -85,7 +89,10 @@ public abstract class SnowHunterCamouflageRenderMixin<T extends LivingEntity, M 
         if (livingEntity instanceof Player player && noellesroles$translucent(player)) {
             int existingAlpha = (color >>> 24) & 0xFF;
             var fade = player.getEffect(ModEffects.SNAP_FADE);
-            int targetAlpha = fade == null ? Math.min(existingAlpha, NOELLESROLES$CAMO_ALPHA)
+            int camoAlpha = SnowHunterCamouflageManager.isCamouflaged(player)
+                    ? NOELLESROLES$SNOW_HUNTER_CAMO_ALPHA
+                    : NOELLESROLES$CAMO_ALPHA;
+            int targetAlpha = fade == null ? Math.min(existingAlpha, camoAlpha)
                     : (int) (existingAlpha * Math.clamp((fade.getDuration() - partialTick) / 400f, 0f, 1f));
             finalColor = (targetAlpha << 24) | (color & 0x00FFFFFF);
         }

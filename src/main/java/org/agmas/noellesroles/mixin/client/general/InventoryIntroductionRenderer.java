@@ -60,11 +60,45 @@ public class InventoryIntroductionRenderer {
 
                int x = 10;
                int y = 10;
-               Component roleNameComponent;
-               Component roleInfoComponent;
+               Component roleNameComponent = RoleUtils.getRoleName(role).withStyle(ChatFormatting.BOLD);
+               Component roleInfoComponent = RoleUtils.getRoleSimpleDescription(role);
 
-               roleNameComponent = RoleUtils.getRoleName(role).withStyle(ChatFormatting.BOLD);
-               roleInfoComponent = RoleUtils.getRoleSimpleDescription(role);
+               Objects.requireNonNull(font);
+               int roleNameHeight = (int) (9.0F * scale);
+               int lineStep = (int) (9.0F * scale) + 2;
+               List<FormattedCharSequence> infoLines = font.split(roleInfoComponent, MAX_WIDTH);
+               final var moreInfo = Component.translatable("info.screen.role.see_more")
+                     .withStyle(ChatFormatting.GRAY);
+
+               int maxBottom = context.guiHeight() / 3;
+               if ((Object) this instanceof LimitedInventoryScreen screen && screen.hasVisibleShopWidgets()) {
+                  int shopLeft = screen.getShopVisualLeftX();
+                  int estRight = x + (int) (MAX_WIDTH * scale) + 6;
+                  if (estRight > shopLeft) {
+                     maxBottom = Math.min(maxBottom, screen.getShopVisualTopY() - 6);
+                  }
+               }
+               int minBottom = y + roleNameHeight + 2 + lineStep * 2 + 4;
+               maxBottom = Math.max(maxBottom, minBottom);
+               int stopY = maxBottom - lineStep - 4;
+
+               java.util.ArrayList<FormattedCharSequence> visibleLines = new java.util.ArrayList<>();
+               int maxInfoWidth = font.width(moreInfo);
+               int measureY = y + roleNameHeight + 2;
+               for (FormattedCharSequence line : infoLines) {
+                  if (measureY >= stopY) {
+                     break;
+                  }
+                  visibleLines.add(line);
+                  maxInfoWidth = Math.max(maxInfoWidth, font.width(line));
+                  measureY += lineStep;
+               }
+
+               int infoLineCount = visibleLines.size() + 1;
+               int totalHeight = roleNameHeight + 2 + infoLineCount * lineStep;
+               int scaledNameWidth = (int) ((float) font.width(roleNameComponent) * scale);
+               int maxWidth = Math.max(scaledNameWidth, (int) (maxInfoWidth * scale));
+               this.drawScaledBackground(context, x, y, maxWidth, totalHeight);
 
                PoseStack poseStack = context.pose();
                poseStack.pushPose();
@@ -73,41 +107,14 @@ public class InventoryIntroductionRenderer {
                float scaledY = (float) y / scale;
                this.renderScaledTextWithShadow(context, font, roleNameComponent, scaledX, scaledY, scale, 16777215,
                      4210752);
-               Objects.requireNonNull(font);
-               int roleNameHeight = (int) (9.0F * scale);
                int currentY = y + roleNameHeight + 2;
-               List<FormattedCharSequence> infoLines = font.split(roleInfoComponent, MAX_WIDTH);
-               int i = 0;
-               int maxInfoWidth = 0;
-
-               final var moreInfo = Component.translatable("info.screen.role.see_more")
-                     .withStyle(ChatFormatting.GRAY);
-               for (FormattedCharSequence line : infoLines) {
-                  i++;
+               for (FormattedCharSequence line : visibleLines) {
                   float lineY = (float) currentY / scale;
-                  if (currentY >= (float) context.guiHeight() / 3) {
-                     maxInfoWidth = Math.max(maxInfoWidth, font.width(moreInfo));
-                     // context.drawString(font, moreInfo, (int) scaledX, (int) lineY, 11184810);
-                     break;
-                  }
-                  maxInfoWidth = Math.max(maxInfoWidth, font.width(line));
                   context.drawString(font, line, (int) scaledX, (int) lineY, 11184810);
-                  currentY += (int) (9.0F * scale) + 2;
+                  currentY += lineStep;
                }
-               {
-                  float lineY = (float) currentY / scale;
-                  maxInfoWidth = Math.max(maxInfoWidth, font.width(moreInfo));
-                  context.drawString(font, moreInfo, (int) scaledX, (int) lineY, 11184810);
-                  i++;
-               }
+               context.drawString(font, moreInfo, (int) scaledX, (int) ((float) currentY / scale), 11184810);
                poseStack.popPose();
-               int infoLineCount = i;
-               Objects.requireNonNull(font);
-               int var10000 = (int) (9.0F * scale);
-               int totalHeight = var10000 + infoLineCount * (int) (9.0F * scale) + infoLineCount * 2 + 2;
-               int scaledNameWidth = (int) ((float) font.width(roleNameComponent) * scale);
-               int maxWidth = Math.max(scaledNameWidth, (int) (maxInfoWidth * scale));
-               this.drawScaledBackground(context, x, y, maxWidth, totalHeight);
 
             }
             // Modifier

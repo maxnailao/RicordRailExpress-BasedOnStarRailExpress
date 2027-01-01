@@ -629,7 +629,8 @@ public class SREClient implements ClientModInitializer {
             prevInstinctLightLevel = instinctLightLevel;
             // 检测按键按下事件，只在按键状态从释放变为按下时切换
             boolean isKeyDown = instinctKeybind.isDown();
-            if (CharaHud.isLocalPacified()) {
+            if (CharaHud.isLocalPacified()
+                    || org.agmas.noellesroles.game.roles.innocence.blackke.BlackkePlayerComponent.isHacked(player)) {
                 disableInstinct();
             } else if (isKeyDown && !prevInstinctKeyDown) {
                 isInstinctToggleEnabled = !isInstinctToggleEnabled; // 切换状态
@@ -2068,10 +2069,13 @@ public class SREClient implements ClientModInitializer {
     }
 
     private static boolean isSnowHunterScopedInStance(Player player) {
-        if (!ScopeOverlayRenderer.isInScopeView() || player == null || gameComponent == null || !gameComponent.isRunning()) {
+        if (player == null || gameComponent == null || !gameComponent.isRunning()) {
             return false;
         }
-        if (!io.wifi.starrailexpress.content.item.SniperRifleItem.isSniperRifle(player.getMainHandItem())) {
+        boolean scopedLegacy = ScopeOverlayRenderer.isInScopeView()
+                && io.wifi.starrailexpress.content.item.SniperRifleItem.isSniperRifle(player.getMainHandItem());
+        boolean scopedTacz = io.wifi.starrailexpress.compat.tacz.TaczXm20Compat.isAimingTaczXm20(player);
+        if (!scopedLegacy && !scopedTacz) {
             return false;
         }
         if (!gameComponent.isRole(player, org.agmas.noellesroles.role.ModRoles.SNOW_HUNTER)) {

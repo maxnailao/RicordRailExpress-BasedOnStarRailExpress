@@ -9,6 +9,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import io.wifi.starrailexpress.client.gui.ScopeOverlayRenderer;
+import io.wifi.starrailexpress.compat.tacz.TaczScopeAimTracker;
 import io.wifi.starrailexpress.compat.tacz.TaczXm20Compat;
 import io.wifi.starrailexpress.content.item.SniperRifleItem;
 import io.wifi.starrailexpress.index.SREBlocks;
@@ -178,12 +179,13 @@ public class SniperLaserDotRenderer {
         float partialTick = client.getTimer().getGameTimeDeltaPartialTick(true);
         List<LaserTrace> traces = new ArrayList<>(remoteShooters.size() + 1);
         if (localAiming) {
-            LaserTrace trace = traceLaser(level, client.player, partialTick, true);
+            LaserTrace trace = traceLaser(level, client.player, partialTick, true,
+                    context.camera(), context.projectionMatrix());
             if (trace != null) traces.add(trace);
         }
         for (Player shooter : remoteShooters) {
             if (shooter.level() != level || !isPlayerAiming(shooter)) continue;
-            LaserTrace trace = traceLaser(level, shooter, partialTick, false);
+            LaserTrace trace = traceLaser(level, shooter, partialTick, false, null, null);
             if (trace != null) traces.add(trace);
         }
 
@@ -495,20 +497,77 @@ public class SniperLaserDotRenderer {
         return t * t * (3.0f - 2.0f * t);
     }
 
-    private static LaserTrace traceLaser(Level level, Player shooter, float partialTick, boolean isLocal) {
+    private static LaserTrace traceLaser(Level level, Player shooter, float partialTick, boolean isLocal,
+            net.minecraft.client.Camera worldCamera, Matrix4f worldProjection) {
         Vec3 eye = shooter.getEyePosition(partialTick);
         Vec3 dir = shooter.getViewVector(partialTick).normalize();
-        Vec3 end = eye.add(dir.scale(MAX_LASER_RANGE));
 
         // 估算持枪枪口与瞄准镜物镜位置（用于他人视角的红外线束与狙击镜反光）
-        Vec3 up = new Vec3(0.0, 1.0, 0.0);
-        Vec3 right = dir.cross(up);
-        right = right.lengthSqr() > 1.0E-6 ? right.normalize() : new Vec3(1.0, 0.0, 0.0);
+        Vec3 upRef = Math.abs(dir.y) > 0.98 ? new Vec3(1.0, 0.0, 0.0) : new Vec3(0.0, 1.0, 0.0);
+        Vec3 right = dir.cross(upRef).normalize();
+        Vec3 camUp = right.cross(dir).normalize();
         boolean snowHunterSniperStance = org.agmas.noellesroles.client.SnowHunterCamouflageManager.isInSniperStance(shooter);
+
+        Minecraft client = Minecraft.getInstance();
+        boolean firstPersonLocal = isLocal && client != null && client.options.getCameraType().isFirstPerson();
+        float swayX = 0.0F;
+        float swayY = 0.0F;
+
+        // 本机第一人称 TaCZ XM-20 开镜：直接将实时晃动的 3D 倍镜分划中心反投影为精确世界射线，
+        // 保证红点在行走/跳跃/转向/呼吸晃动时始终逐帧死锁在倍镜十字中心，且同步给开火弹着点！
+        boolean usedTaczReticleRay = false;
+        if (firstPersonLocal && TaczXm20Compat.isAimingTaczXm20(shooter)
+                && worldCamera != null && worldProjection != null) {
+            TaczScopeAimTracker.SwayedWorldAim swayed = TaczScopeAimTracker.resolveLocalSwayedAim(worldCamera, worldProjection);
+            if (swayed != null) {
+                eye = swayed.origin();
+                dir = swayed.direction();
+                right = dir.cross(Math.abs(dir.y) > 0.98 ? new Vec3(1.0, 0.0, 0.0) : new Vec3(0.0, 1.0, 0.0)).normalize();
+                camUp = right.cross(dir).normalize();
+                usedTaczReticleRay = true;
+            }
+        }
+
+        // 非 TaCZ 倍镜（旧版内置狙击枪或第三人称/远端玩家）：沿用与原版 bobView 对齐的步态晃动同步
+        boolean bobEnabled = !isLocal || (client != null && client.options.bobView().get());
+        float walkDelta = shooter.walkDist - shooter.walkDistO;
+        float walkCycle = -(shooter.walkDist + walkDelta * partialTick);
+        float bobAmp = Mth.lerp(partialTick, shooter.oBob, shooter.bob);
+        if (!isLocal && bobAmp < 1.0E-4F) {
+            // 远端玩家客户端不推进 bob，按步幅速度估算自然持枪摆动
+            bobAmp = Math.min(0.10F, shooter.walkAnimation.speed(partialTick) * 0.095F);
+        }
+        float stanceDamp = snowHunterSniperStance ? 0.40F : 1.0F;
+        if (!usedTaczReticleRay && bobEnabled && bobAmp > 1.0E-4F) {
+            float sinPhase = Mth.sin(walkCycle * Mth.PI);
+            float cosPhase = Mth.cos(walkCycle * Mth.PI);
+            float cosPitch = Mth.cos(walkCycle * Mth.PI - 0.2F);
+
+            // 与 GameRenderer.bobView 对齐的视图偏移与俯仰角（反变换回世界射线）
+            float tx = sinPhase * bobAmp * 0.5F * stanceDamp;
+            float ty = -Math.abs(cosPhase * bobAmp) * stanceDamp;
+            float pitchRad = Math.abs(cosPitch * bobAmp) * 5.0F * Mth.DEG_TO_RAD * stanceDamp;
+            // 步频左右轻微偏航晃动，使移动瞄准时的激光点更自然贴合手持抖动
+            float yawSwayRad = sinPhase * bobAmp * (firstPersonLocal ? 1.8F : 2.6F) * Mth.DEG_TO_RAD * stanceDamp;
+
+            swayX = tx;
+            swayY = ty;
+            if (firstPersonLocal) {
+                eye = eye.add(right.scale(-tx)).add(camUp.scale(-ty));
+            }
+            dir = dir.scale(Mth.cos(pitchRad))
+                    .add(camUp.scale(-Mth.sin(pitchRad)))
+                    .add(right.scale(-yawSwayRad))
+                    .normalize();
+            right = dir.cross(Math.abs(dir.y) > 0.98 ? new Vec3(1.0, 0.0, 0.0) : new Vec3(0.0, 1.0, 0.0)).normalize();
+            camUp = right.cross(dir).normalize();
+        }
+
+        Vec3 end = eye.add(dir.scale(MAX_LASER_RANGE));
         Vec3 muzzlePos = snowHunterSniperStance
-                ? eye.add(dir.scale(0.88)).add(right.scale(0.14)).add(0.0, -0.04, 0.0)
-                : eye.add(dir.scale(0.68)).add(right.scale(0.16)).add(0.0, -0.14, 0.0);
-        Vec3 scopePos = eye.add(dir.scale(0.54)).add(right.scale(0.14)).add(0.0, 0.05, 0.0);
+                ? eye.add(dir.scale(0.88)).add(right.scale(0.14 + swayX * 0.35)).add(camUp.scale(-0.04 + swayY * 0.35))
+                : eye.add(dir.scale(0.68)).add(right.scale(0.16 + swayX * 0.45)).add(camUp.scale(-0.14 + swayY * 0.45));
+        Vec3 scopePos = eye.add(dir.scale(0.54)).add(right.scale(0.14 + swayX * 0.30)).add(camUp.scale(0.05 + swayY * 0.30));
         if (shooter.getMainHandItem().is(TMMItems.XM_20)) {
             RifleWorldAnchors anchors = XM20_WORLD_ANCHORS.get(shooter.getUUID());
             if (anchors != null && (System.nanoTime() - anchors.timestampNanos()) <= ANCHOR_MAX_AGE_NANOS) {

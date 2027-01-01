@@ -151,8 +151,9 @@ public class KnifeItem extends SkinableItem {
             if (org.agmas.noellesroles.game.roles.neutral.cuckoo.CuckooEggHandler.isEggInteraction(entity)) {
                 return true;
             }
-            // 允许选中密客的无人机：所有刀/苦无均可击落
-            if (entity instanceof org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity) {
+            // 允许选中密客的无人机与雪原猎手无线电雷达：所有刀/苦无均可摧毁
+            if (entity instanceof org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity
+                    || entity instanceof org.agmas.noellesroles.game.roles.killer.snow_hunter.RadioRadarEntity) {
                 return true;
             }
             return false;

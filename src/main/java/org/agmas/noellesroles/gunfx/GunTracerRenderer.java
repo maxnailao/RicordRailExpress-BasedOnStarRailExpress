@@ -58,8 +58,8 @@ import java.util.OptionalDouble;
  */
 public final class GunTracerRenderer {
     private static final int LIFE_TICKS = 8;
-    private static final int SNIPER_LIFE_TICKS = 18;
-    private static final int IMPACT_LIFE_TICKS = 120;
+    private static final int SNIPER_LIFE_TICKS = 24;
+    private static final int IMPACT_LIFE_TICKS = 140;
     private static final int MAX_IMPACT_DECALS = 48;
 
     private static final List<Tracer> TRACERS = new ArrayList<>();
@@ -91,10 +91,11 @@ public final class GunTracerRenderer {
                     .setDepthTestState(RenderStateShard.LEQUAL_DEPTH_TEST)
                     .createCompositeState(false));
 
-    private record Tracer(Vec3 from, Vec3 to, long startGameTime, long expireGameTime, int style, boolean snowAccent) {
+    private record Tracer(Vec3 from, Vec3 to, long startGameTime, long expireGameTime, int style,
+            boolean taczPhysical, long seed) {
     }
 
-    private record ImpactDecal(Vec3 pos, Direction face, boolean glass, long startGameTime, long expireGameTime, long seed) {
+    private record ImpactDecal(Vec3 pos, Direction face, boolean glass, boolean snow, long startGameTime, long expireGameTime, long seed) {
     }
 
     private GunTracerRenderer() {
@@ -119,12 +120,23 @@ public final class GunTracerRenderer {
         Vec3 upRef = Math.abs(view.y) > 0.98D ? new Vec3(1.0D, 0.0D, 0.0D) : new Vec3(0.0D, 1.0D, 0.0D);
         Vec3 side = view.cross(upRef).normalize();
 
+        Vec3 up = side.cross(view).normalize();
         boolean proneSniper = shooter instanceof Player p && SnowHunterCamouflageManager.isInSniperStance(p);
-        Vec3 from = proneSniper
-                ? eye.add(view.scale(0.88D)).add(side.scale(0.14D)).add(0.0D, -0.02D, 0.0D)
-                : eye.add(view.scale(0.6D)).add(side.scale(0.12D)).add(0.0D, -0.18D, 0.0D);
-        if (shooter instanceof Player p && p.getMainHandItem().is(TMMItems.XM_20)
-                && (p != client.player || !client.options.getCameraType().isFirstPerson())) {
+        boolean isFirstPersonSelf = shooter == client.player && client.options.getCameraType().isFirstPerson();
+        boolean scopedFirstPerson = isFirstPersonSelf && shooter instanceof Player p
+                && (io.wifi.starrailexpress.client.gui.ScopeOverlayRenderer.isInScopeView()
+                        || io.wifi.starrailexpress.compat.tacz.TaczXm20Compat.isAimingTaczXm20(p));
+
+        Vec3 from;
+        if (scopedFirstPerson) {
+            // 第一人称开镜：从镜下正中膛线略前方射出，确保镜内能看到金白弹头顺准星笔直贯入远方目标
+            from = eye.add(view.scale(1.18D)).add(up.scale(-0.075D));
+        } else if (proneSniper) {
+            from = eye.add(view.scale(0.88D)).add(side.scale(0.14D)).add(0.0D, -0.02D, 0.0D);
+        } else {
+            from = eye.add(view.scale(0.68D)).add(side.scale(0.13D)).add(0.0D, -0.15D, 0.0D);
+        }
+        if (shooter instanceof Player p && p.getMainHandItem().is(TMMItems.XM_20) && !isFirstPersonSelf) {
             Vec3 exactMuzzle = io.wifi.starrailexpress.client.render.SniperLaserDotRenderer.getXm20MuzzlePos(p);
             if (exactMuzzle != null) {
                 from = exactMuzzle;
@@ -136,7 +148,7 @@ public final class GunTracerRenderer {
         }
 
         int style = STYLE_NORMAL;
-        boolean snowAccent = proneSniper;
+        boolean taczPhysical = false;
         if (shooter instanceof Player p) {
             ItemStack held = p.getMainHandItem();
             if (ShengxuanSkinHandler.hasShengxuanSkinEquipped(p, held)) {
@@ -148,20 +160,18 @@ public final class GunTracerRenderer {
             } else if (io.wifi.starrailexpress.content.item.SniperRifleItem.isSniperRifle(held)
                     || io.wifi.starrailexpress.compat.tacz.TaczXm20Compat.isTaczXm20(held)) {
                 style = STYLE_SNIPER;
-                if (io.wifi.starrailexpress.compat.tacz.TaczXm20Compat.isTaczXm20(held)) {
-                    snowAccent = true;
-                }
+                taczPhysical = io.wifi.starrailexpress.compat.tacz.TaczXm20Compat.isTaczXm20(held);
             }
         }
 
         long now = client.level.getGameTime();
         int life = style == STYLE_SNIPER ? SNIPER_LIFE_TICKS : LIFE_TICKS;
-        TRACERS.add(new Tracer(from, to, now, now + life, style, snowAccent));
-
-        // 狙击枪命中墙面/玻璃时记录 3D 表面弹孔/裂纹贴花
-        if (style == STYLE_SNIPER) {
-            trySpawnImpactDecal(client.level, shooter, to, view, now);
-        }
+        long seed = Double.doubleToLongBits(to.x) * 31L
+                ^ Double.doubleToLongBits(to.y) * 131L
+                ^ Double.doubleToLongBits(to.z) * 1009L
+                ^ now * 17L;
+        TRACERS.add(new Tracer(from, to, now, now + life, style, taczPhysical, seed));
+        // 材质专属 3D 表面弹痕与碎片特效由 SniperImpactFxRenderer 统一接管，此处不再重复叠加通用弹孔
     }
 
     private static void trySpawnImpactDecal(Level level, Entity shooter, Vec3 to, Vec3 viewDir, long now) {
@@ -183,6 +193,7 @@ public final class GunTracerRenderer {
         Vec3 normal = new Vec3(face.getStepX(), face.getStepY(), face.getStepZ());
         Vec3 decalPos = hit.getLocation().add(normal.scale(0.009D));
         boolean glass = GunTracers.isGlassLike(state);
+        boolean snow = !glass && GunTracers.isSnowLike(state);
         long seed = Double.doubleToLongBits(decalPos.x) * 31L
                 ^ Double.doubleToLongBits(decalPos.y) * 131L
                 ^ Double.doubleToLongBits(decalPos.z) * 1009L;
@@ -190,7 +201,7 @@ public final class GunTracerRenderer {
         if (IMPACT_DECALS.size() >= MAX_IMPACT_DECALS) {
             IMPACT_DECALS.removeFirst();
         }
-        IMPACT_DECALS.add(new ImpactDecal(decalPos, face, glass, now, now + IMPACT_LIFE_TICKS, seed));
+        IMPACT_DECALS.add(new ImpactDecal(decalPos, face, glass, snow, now, now + IMPACT_LIFE_TICKS, seed));
     }
 
     public static void render(WorldRenderContext context) {
@@ -256,11 +267,13 @@ public final class GunTracerRenderer {
     }
 
     /**
-     * 狙击枪专属超音速弹道动画：
+     * 狙击枪专属 3D 体积超音速弹道（零原版粒子，纯自定义 3D 几何特效，XM-20 与内置狙击枪共用）：
      * <ol>
-     *   <li>前 4.5 tick：极速白金高能弹头拉丝 + 炙热核心穿行全段；</li>
-     *   <li>全程 18 tick：随时间微微扩散并平滑消散的半透明超音速气浪/寒霜尾迹；</li>
-     *   <li>枪口前方双道音爆气环急速扩张淡出。</li>
+     *   <li><b>正交 3D 炽白金矛头弹芯 + 熔金尾焰</b>：双正交立体光片 + 朝向相机辉光带，任意视角（含开镜直视）均锐利立体；</li>
+     *   <li><b>双螺旋极地音爆尾涡</b>：两条反向缠绕的 3D 螺旋银金凝结尾涡随弹丸掠过展开并缓缓消散；</li>
+     *   <li><b>沿程扩散马赫音爆环</b>：弹头穿过瞬间依次弹开的 3D 空心音爆环（枪口 2 环 + 沿程节点环）；</li>
+     *   <li><b>狙击枪口制退器侧向焰流</b>：开火瞬间主焰锥 + 左右 65° 侧向制退器金橘喷焰；</li>
+     *   <li><b>着弹瞬间 3D 星爆 + 14 道自定义立体流光火星</b>：着弹后沿反射锥飞散的炽热长条金火星。</li>
      * </ol>
      */
     private static void renderSniperVolumetricTracers(PoseStack poseStack, Vec3 cameraPos,
@@ -288,55 +301,162 @@ public final class GunTracerRenderer {
             Vec3 p1 = tracer.to().subtract(cameraPos);
             Vec3 seg = p1.subtract(p0);
             double len = seg.length();
-            if (len < 0.08D) {
+            if (len < 0.12D) {
                 continue;
             }
             Vec3 dir = seg.scale(1.0D / len);
+            Vec3 upRef = Math.abs(dir.y) > 0.96D ? new Vec3(1.0D, 0.0D, 0.0D) : new Vec3(0.0D, 1.0D, 0.0D);
+            Vec3 u = dir.cross(upRef).normalize();
+            Vec3 v = dir.cross(u).normalize();
 
-            // 1. 渐散超音速气浪尾流（全程持续，宽度缓慢扩散、透明度三次方柔和消散）
-            float vaporFade = (1.0F - t) * (1.0F - t);
-            float vaporWidth = Mth.lerp(t, 0.020F, 0.082F);
-            float vr = tracer.snowAccent() ? 0.72F : 0.90F;
-            float vg = tracer.snowAccent() ? 0.93F : 0.94F;
-            float vb = 1.0F;
-            addTracerRibbon(builder, worldMat, p0, p1, vaporWidth,
-                    vr, vg, vb, 0.28F * vaporFade, 0.42F * vaporFade);
+            // 物理 XM-20 (16 格/tick) 严格按弹速推进；内置即时狙击在 0.85 tick 内疾速贯通全段
+            float travelTicks = tracer.taczPhysical()
+                    ? Mth.clamp((float) (len / 16.0D), 0.70F, 7.5F)
+                    : 0.85F;
+            float headFrac = Mth.clamp(age / travelTicks, 0.06F, 1.0F);
+            Vec3 currentHead = p0.add(seg.scale(headFrac));
 
-            // 2. 炙白-金红高能弹头核心与尾焰（前 5 tick 剧烈闪耀，头端快速扫过至终点）
-            if (age < 5.5F) {
-                float coreT = age / 5.5F;
-                float coreFade = (1.0F - coreT) * (1.0F - coreT);
-                // 弹头前缘迅速到达终点，尾缘紧随拉丝
-                double headFrac = Mth.clamp(age / 1.4F, 0.25F, 1.0F);
-                double tailFrac = Mth.clamp((age - 0.6F) / 4.2F, 0.0F, 0.85F);
-                if (headFrac > tailFrac + 0.02D) {
+            // ===== 1. 极地冰银-暖金电离气痕主通道（24 tick 平滑渐散） =====
+            float wakeFade = (1.0F - t) * (1.0F - t);
+            float wakeWidth = Mth.lerp(t, 0.018F, 0.070F);
+            addTracerRibbon(builder, worldMat, p0, currentHead, wakeWidth,
+                    0.82F, 0.92F, 1.00F, 0.08F * wakeFade, 0.22F * wakeFade);
+            addTracerRibbon(builder, worldMat, p0, currentHead, wakeWidth * 0.42F,
+                    1.00F, 0.86F, 0.56F, 0.12F * wakeFade, 0.30F * wakeFade);
+
+            // ===== 2. 高能 3D 炽白金矛头弹芯 + 熔金拖尾 =====
+            float boltDuration = travelTicks + 5.2F;
+            if (age < boltDuration) {
+                float boltAge = age / boltDuration;
+                float boltFade = (1.0F - boltAge) * (1.0F - boltAge);
+                float tailFrac = Mth.clamp((age - 0.30F) / (travelTicks + 3.2F), 0.0F, 0.95F);
+                if (headFrac > tailFrac + 0.008F) {
                     Vec3 cStart = p0.add(seg.scale(tailFrac));
-                    Vec3 cEnd = p0.add(seg.scale(headFrac));
+                    Vec3 cEnd = currentHead;
 
-                    // 外层金橘/冰青能量辉光
-                    float gr = tracer.snowAccent() ? 0.55F : 1.0F;
-                    float gg = tracer.snowAccent() ? 0.88F : 0.78F;
-                    float gb = tracer.snowAccent() ? 1.0F : 0.35F;
-                    addTracerRibbon(builder, worldMat, cStart, cEnd, 0.042F * (0.65F + 0.35F * coreFade),
-                            gr, gg, gb, 0.18F * coreFade, 0.65F * coreFade);
-                    // 内层炙白弹芯
-                    addTracerRibbon(builder, worldMat, cStart, cEnd, 0.014F,
-                            1.0F, 0.98F, 0.92F, 0.35F * coreFade, 0.98F * coreFade);
+                    // 相机朝向炽橘外光晕
+                    addTracerRibbon(builder, worldMat, cStart, cEnd, 0.056F * (0.55F + 0.45F * boltFade),
+                            1.00F, 0.52F, 0.08F, 0.06F * boltFade, 0.62F * boltFade);
+                    // 双正交 3D 熔金弹体（即使在瞄准镜内沿弹道轴线直视也能看到立体光柱）
+                    addCrossedBeam(builder, worldMat, cStart, cEnd, u, v, 0.026F * (0.65F + 0.35F * boltFade),
+                            1.00F, 0.80F, 0.22F, 0.14F * boltFade, 0.92F * boltFade);
+                    // 内核炽白穿甲弹芯
+                    addCrossedBeam(builder, worldMat, cStart, cEnd, u, v, 0.011F,
+                            1.00F, 0.98F, 0.88F, 0.28F * boltFade, 1.00F * boltFade);
+
+                    // 弹头尖端立体亮星矛尖
+                    if (headFrac < 0.995F) {
+                        double tipLen = Math.min(1.6D, len * 0.25D);
+                        Vec3 tipBack = cEnd.subtract(dir.scale(tipLen));
+                        addCrossedBeam(builder, worldMat, tipBack, cEnd, u, v, 0.042F,
+                                1.00F, 0.95F, 0.72F, 0.0F, 0.98F);
+                    }
                 }
             }
 
-            // 3. 枪口音爆气环（前 5.5 tick 在枪口前方 0.65m 与 1.35m 处迅速扩散）
-            if (age < 5.5F && len > 1.8D) {
-                float ringT = age / 5.5F;
-                float ringAlpha = (1.0F - ringT) * (1.0F - ringT) * 0.62F;
-                addSonicRing(builder, worldMat, p0.add(dir.scale(0.65D)), dir,
-                        Mth.lerp(ringT, 0.04F, 0.24F), 0.018F,
-                        vr, vg, vb, ringAlpha);
-                if (len > 3.0D) {
-                    addSonicRing(builder, worldMat, p0.add(dir.scale(1.45D)), dir,
-                            Mth.lerp(ringT, 0.03F, 0.17F), 0.013F,
-                            1.0F, 0.97F, 0.88F, ringAlpha * 0.75F);
+            // ===== 3. 双螺旋 3D 超音速空气凝结尾涡 =====
+            if (len > 1.8D && t < 0.92F) {
+                float helixFade = (1.0F - t / 0.92F);
+                helixFade = helixFade * helixFade;
+                double helixEndDist = headFrac * len;
+                double helixStartDist = Math.min(0.65D, helixEndDist);
+                double helixLen = helixEndDist - helixStartDist;
+                if (helixLen > 0.6D) {
+                    int steps = Mth.clamp((int) (helixLen * 1.45D), 14, 72);
+                    double ds = helixLen / steps;
+                    float baseRadius = Mth.lerp(t, 0.032F, 0.175F);
+                    float spinOffset = age * 0.42F;
+                    float ribbonHalfW = Mth.lerp(t, 0.013F, 0.026F);
+
+                    for (int strand = 0; strand < 2; strand++) {
+                        float phaseBase = strand * Mth.PI + spinOffset;
+                        Vec3 prevPt = null;
+                        float prevAlpha = 0.0F;
+                        for (int s = 0; s <= steps; s++) {
+                            double dist = helixStartDist + s * ds;
+                            float frac = (float) (s / (double) steps);
+                            // 首尾渐细收敛，中段饱满螺旋
+                            float envelope = Mth.sin(frac * Mth.PI);
+                            float rLocal = baseRadius * (0.35F + 0.65F * envelope);
+                            float theta = (float) (dist * 0.68D) + phaseBase;
+                            Vec3 pt = p0.add(dir.scale(dist))
+                                    .add(u.scale(Mth.cos(theta) * rLocal))
+                                    .add(v.scale(Mth.sin(theta) * rLocal));
+                            float ptAlpha = helixFade * envelope * (strand == 0 ? 0.56F : 0.42F);
+                            if (prevPt != null && (prevAlpha > 0.01F || ptAlpha > 0.01F)) {
+                                // 第一股暖金白，第二股冷极地冰青白，形成超帅的雪原狙击冷暖双螺旋
+                                float cr = strand == 0 ? 1.00F : 0.72F;
+                                float cg = strand == 0 ? 0.88F : 0.94F;
+                                float cb = strand == 0 ? 0.52F : 1.00F;
+                                addTracerRibbon(builder, worldMat, prevPt, pt, ribbonHalfW,
+                                        cr, cg, cb, prevAlpha, ptAlpha);
+                            }
+                            prevPt = pt;
+                            prevAlpha = ptAlpha;
+                        }
+                    }
                 }
+            }
+
+            // ===== 4. 沿程扩散 3D 马赫音爆环 =====
+            double[] ringDists = computeMachRingDistances(len);
+            for (int ri = 0; ri < ringDists.length; ri++) {
+                double rDist = ringDists[ri];
+                if (rDist <= 0.0D || rDist >= len - 0.3D) {
+                    continue;
+                }
+                float passTick = (float) (rDist / len) * travelTicks;
+                float ringAge = age - passTick;
+                float ringLife = (ri == 0) ? 7.5F : 10.5F;
+                if (ringAge > 0.0F && ringAge < ringLife) {
+                    float rt = ringAge / ringLife;
+                    float ease = 1.0F - (1.0F - rt) * (1.0F - rt);
+                    float ringRadius = (ri == 0)
+                            ? Mth.lerp(ease, 0.045F, 0.34F)
+                            : Mth.lerp(ease, 0.040F, 0.42F);
+                    float ringThick = Mth.lerp(rt, 0.036F, 0.014F);
+                    float ringAlpha = (1.0F - rt) * (1.0F - rt) * (ri == 0 ? 0.85F : 0.68F);
+                    Vec3 ringCenter = p0.add(dir.scale(rDist));
+                    // 内圈金白音爆锋面 + 外圈淡冰蓝凝结雾环
+                    addSonicRing(builder, worldMat, ringCenter, dir, ringRadius, ringThick,
+                            1.00F, 0.90F, 0.58F, ringAlpha);
+                    addSonicRing(builder, worldMat, ringCenter, dir, ringRadius * 1.18F, ringThick * 0.65F,
+                            0.68F, 0.92F, 1.00F, ringAlpha * 0.45F);
+                }
+            }
+
+            // ===== 5. 枪口制退器高能焰流（主向前焰锥 + 左右 65° 侧向泄压焰喷口） =====
+            if (age < 2.8F && len > 0.9D) {
+                float ft = age / 2.8F;
+                float fAlpha = (1.0F - ft) * (1.0F - ft);
+                Vec3 muzzle = p0.add(dir.scale(0.06D));
+                double fwdLen = Math.min(0.95D, len * 0.35D);
+                addCrossedBeam(builder, worldMat, muzzle, muzzle.add(dir.scale(fwdLen)), u, v,
+                        0.085F * (1.0F - 0.30F * ft), 1.00F, 0.68F, 0.16F, 0.85F * fAlpha, 0.04F);
+                addCrossedBeam(builder, worldMat, muzzle, muzzle.add(dir.scale(fwdLen * 0.55D)), u, v,
+                        0.042F, 1.00F, 0.97F, 0.82F, 1.00F * fAlpha, 0.12F * fAlpha);
+
+                // 左右双侧制退器泄压火舌（高口径反器材狙击步枪标志性侧焰）
+                Vec3 jetLeft = dir.scale(0.42D).add(u.scale(0.91D)).normalize();
+                Vec3 jetRight = dir.scale(0.42D).add(u.scale(-0.91D)).normalize();
+                double jetLen = 0.48D * (0.65D + 0.35D * (1.0F - ft));
+                addTracerRibbon(builder, worldMat, muzzle, muzzle.add(jetLeft.scale(jetLen)),
+                        0.052F * (1.0F - 0.25F * ft), 1.00F, 0.74F, 0.22F, 0.86F * fAlpha, 0.02F);
+                addTracerRibbon(builder, worldMat, muzzle, muzzle.add(jetRight.scale(jetLen)),
+                        0.052F * (1.0F - 0.25F * ft), 1.00F, 0.74F, 0.22F, 0.86F * fAlpha, 0.02F);
+            }
+
+            // ===== 6. 弹头到达终点的紧凑 3D 动能交汇闪光（具体材质碎片/雪雾/金属跳弹由 SniperImpactFxRenderer 独立渲染） =====
+            float impactAge = age - travelTicks;
+            if (impactAge >= 0.0F && impactAge < 3.5F) {
+                float st = impactAge / 3.5F;
+                float sAlpha = (1.0F - st) * (1.0F - st) * 0.72F;
+                float starLen = Mth.lerp(st, 0.16F, 0.40F);
+                float starW = 0.024F * (1.0F - 0.4F * st);
+                addTracerRibbon(builder, worldMat, p1, p1.add(u.scale(starLen)), starW, 1.00F, 0.94F, 0.72F, sAlpha, 0.0F);
+                addTracerRibbon(builder, worldMat, p1, p1.subtract(u.scale(starLen)), starW, 1.00F, 0.94F, 0.72F, sAlpha, 0.0F);
+                addTracerRibbon(builder, worldMat, p1, p1.add(v.scale(starLen)), starW, 1.00F, 0.94F, 0.72F, sAlpha, 0.0F);
+                addTracerRibbon(builder, worldMat, p1, p1.subtract(v.scale(starLen)), starW, 1.00F, 0.94F, 0.72F, sAlpha, 0.0F);
             }
 
             hasGeometry = true;
@@ -355,6 +475,47 @@ public final class GunTracerRenderer {
         RenderSystem.enableCull();
         RenderSystem.defaultBlendFunc();
         RenderSystem.disableBlend();
+    }
+
+    /** 计算沿弹道放置的马赫音爆环距离列表（枪口近端 + 沿程节点，最多 6 环）。 */
+    private static double[] computeMachRingDistances(double len) {
+        if (len < 1.8D) {
+            return new double[0];
+        }
+        int count = Math.min(6, Math.max(1, (int) (len / 13.0D) + 2));
+        double[] res = new double[count];
+        res[0] = Math.min(1.35D, len * 0.22D);
+        if (count >= 2) {
+            res[1] = Math.min(3.6D, len * 0.42D);
+        }
+        for (int i = 2; i < count; i++) {
+            float frac = (float) i / (float) count;
+            res[i] = Mth.lerp(frac, 5.5D, len - 2.2D);
+        }
+        return res;
+    }
+
+    /** 双正交平面构成的 3D 立体光束（从任意角度包括直视枪口/开镜轴线都能看清体积感）。 */
+    private static void addCrossedBeam(BufferBuilder builder, Matrix4f mat, Vec3 p0, Vec3 p1,
+            Vec3 u, Vec3 v, float halfWidth, float r, float g, float b, float alphaStart, float alphaEnd) {
+        addOrientedQuad(builder, mat, p0, p1, u.scale(halfWidth), r, g, b, alphaStart, alphaEnd);
+        addOrientedQuad(builder, mat, p0, p1, v.scale(halfWidth), r, g, b, alphaStart, alphaEnd);
+    }
+
+    private static void addOrientedQuad(BufferBuilder builder, Matrix4f mat, Vec3 p0, Vec3 p1,
+            Vec3 side, float r, float g, float b, float alphaStart, float alphaEnd) {
+        Vec3 a0 = p0.subtract(side);
+        Vec3 a1 = p0.add(side);
+        Vec3 b0 = p1.subtract(side);
+        Vec3 b1 = p1.add(side);
+
+        builder.addVertex(mat, (float) a0.x, (float) a0.y, (float) a0.z).setColor(r, g, b, alphaStart);
+        builder.addVertex(mat, (float) a1.x, (float) a1.y, (float) a1.z).setColor(r, g, b, alphaStart);
+        builder.addVertex(mat, (float) b1.x, (float) b1.y, (float) b1.z).setColor(r, g, b, alphaEnd);
+
+        builder.addVertex(mat, (float) a0.x, (float) a0.y, (float) a0.z).setColor(r, g, b, alphaStart);
+        builder.addVertex(mat, (float) b1.x, (float) b1.y, (float) b1.z).setColor(r, g, b, alphaEnd);
+        builder.addVertex(mat, (float) b0.x, (float) b0.y, (float) b0.z).setColor(r, g, b, alphaEnd);
     }
 
     /**
@@ -427,6 +588,12 @@ public final class GunTracerRenderer {
                             0.18F * (0.4F + 0.6F * flash), 12,
                             0.88F, 0.98F, 1.0F, 0.85F * flash, 0.0F);
                 }
+            } else if (decal.snow()) {
+                // 雪地弹坑：柔和淡冰蓝凹坑阴影 + 外圈翻起白雪环
+                addSurfaceDisc(builder, worldMat, center, tangent, bitangent, 0.135F, 12,
+                        0.72F, 0.82F, 0.92F, 0.45F * fade, 0.0F);
+                addSurfaceDisc(builder, worldMat, center.add(normal.scale(0.002D)), tangent, bitangent, 0.055F, 10,
+                        0.48F, 0.60F, 0.74F, 0.65F * fade, 0.18F * fade);
             } else {
                 // 墙面弹孔：外层烟熏焦晕 + 内层深黑弹坑
                 addSurfaceDisc(builder, worldMat, center, tangent, bitangent, 0.115F, 12,

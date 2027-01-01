@@ -238,6 +238,9 @@ public class NoellesrolesClient implements ClientModInitializer {
         org.agmas.noellesroles.client.hud.CorruptCopSpawnHud.register();
         CorruptCopParticles.register();
         org.agmas.noellesroles.client.hud.SnowHunterRadarHud.register();
+        org.agmas.noellesroles.client.hud.SnowHunterMinimapHud.register();
+        org.agmas.noellesroles.client.renderer.SnowHunterRadarLockRenderer.register();
+        org.agmas.noellesroles.gunfx.SniperImpactFxRenderer.register();
         org.agmas.noellesroles.client.SnowHunterCamouflageManager.register();
         org.agmas.noellesroles.client.hud.WarehouseHoldKeyHud.register();
         org.agmas.noellesroles.client.transition.LooseEndCinematicClient.register();
@@ -477,6 +480,8 @@ public class NoellesrolesClient implements ClientModInitializer {
         EntityRendererRegistry.register(ModEntities.WHEELCHAIR, WheelchairEntityRenderer::new);
         EntityRendererRegistry.register(ModEntities.CIPHER_DRONE,
                 org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntityRenderer::new);
+        EntityRendererRegistry.register(ModEntities.RADIO_RADAR,
+                org.agmas.noellesroles.client.renderer.RadioRadarEntityRenderer::new);
 
         // 棺材实体渲染器（无碰撞装饰实体）
         EntityRendererRegistry.register(ModEntities.COFFIN, CoffinEntityRenderer::new);

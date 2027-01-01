@@ -72,6 +72,12 @@ public class BlackkePlayerComponent implements RoleComponent, ServerTickingCompo
         }
     }
 
+    /** 判断玩家当前是否处于黑客黑入（视听干扰）状态 */
+    public static boolean isHacked(Player player) {
+        return player != null
+                && (player.hasEffect(ModEffects.SHIJUEGANRAO) || player.hasEffect(ModEffects.TINGJUEGANRAO));
+    }
+
     /** Get current skill cooldown in ticks (readable from client after sync) */
     public int getSkillCooldown() {
         return skillCooldown;

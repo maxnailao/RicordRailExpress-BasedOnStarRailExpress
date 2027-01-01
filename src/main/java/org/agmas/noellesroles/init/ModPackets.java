@@ -104,9 +104,18 @@ public class ModPackets {
         PayloadTypeRegistry.playS2C().register(BroadcastMessageS2CPacket.ID, BroadcastMessageS2CPacket.CODEC);
         PayloadTypeRegistry.playS2C().register(CorruptCopSpawnS2CPacket.ID, CorruptCopSpawnS2CPacket.CODEC);
         PayloadTypeRegistry.playS2C().register(SnowHunterRadarS2CPacket.ID, SnowHunterRadarS2CPacket.CODEC);
-        // 枪械射击弹道轨迹（S2C）
+        PayloadTypeRegistry.playS2C().register(SnowHunterMinimapScanS2CPacket.ID, SnowHunterMinimapScanS2CPacket.CODEC);
+        PayloadTypeRegistry.playS2C().register(SnowHunterRadarLockS2CPacket.ID, SnowHunterRadarLockS2CPacket.CODEC);
+        // 枪械射击弹道轨迹与狙击枪 3D 材质着弹特效（S2C） + XM-20 倍镜实时晃动瞄准角上报（C2S）
         PayloadTypeRegistry.playS2C().register(org.agmas.noellesroles.gunfx.GunTracerS2CPacket.ID,
                 org.agmas.noellesroles.gunfx.GunTracerS2CPacket.CODEC);
+        PayloadTypeRegistry.playS2C().register(org.agmas.noellesroles.gunfx.SniperImpactFxS2CPacket.ID,
+                org.agmas.noellesroles.gunfx.SniperImpactFxS2CPacket.CODEC);
+        PayloadTypeRegistry.playC2S().register(io.wifi.starrailexpress.compat.tacz.TaczSwayAimC2SPacket.ID,
+                io.wifi.starrailexpress.compat.tacz.TaczSwayAimC2SPacket.CODEC);
+        ServerPlayNetworking.registerGlobalReceiver(io.wifi.starrailexpress.compat.tacz.TaczSwayAimC2SPacket.ID,
+                (payload, context) -> context.server().execute(() ->
+                        io.wifi.starrailexpress.compat.tacz.TaczSwayAimServer.handlePacket(context.player(), payload)));
         PayloadTypeRegistry.playS2C().register(CanMoveInTimeStopS2CPacket.ID, CanMoveInTimeStopS2CPacket.CODEC);
         PayloadTypeRegistry.playC2S().register(ScanAllTaskPointsPayload.ID, ScanAllTaskPointsPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(ScanAllTaskPointsPayload.ID, ScanAllTaskPointsPayload.CODEC);
