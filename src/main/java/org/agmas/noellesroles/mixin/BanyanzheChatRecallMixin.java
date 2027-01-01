@@ -26,6 +26,22 @@ public class BanyanzheChatRecallMixin {
 
     @Inject(method = "handleChat(Lnet/minecraft/network/protocol/game/ServerboundChatPacket;)V", at = @At("HEAD"))
     private void banyanzhe$onChatPacket(ServerboundChatPacket packet, CallbackInfo ci) {
-        BanyanzhePlayerComponent.handleChatRecall(this.player, packet.message());
+        if (this.player == null || packet == null) {
+            return;
+        }
+        String rawText = packet.message();
+        if (rawText == null) {
+            return;
+        }
+        String normalized = rawText.replaceAll("[\\s\\u3000]+", "");
+        if (!normalized.contains("我想起来了") && !normalized.contains("我想起來了")) {
+            return;
+        }
+        // handleChat 运行在 Netty IO 线程；命中回忆短语后再切回服务端主线程操作组件与游戏状态。
+        var server = this.player.getServer();
+        if (server != null) {
+            final ServerPlayer sender = this.player;
+            server.execute(() -> BanyanzhePlayerComponent.handleChatRecall(sender, rawText));
+        }
     }
 }

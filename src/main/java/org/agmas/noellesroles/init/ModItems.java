@@ -85,6 +85,10 @@ public class ModItems {
     public static final Item KIDNAP_ROPE = register(
             new KidnapRopeItem(new Item.Properties().stacksTo(1).durability(2)),
             "kidnap_rope", ROLE_ITEMS_GROUP);
+    // 测试绳子 - 放入胸甲栏触发绑匪坐姿捆绑效果，仅创造模式可摘下
+    public static final Item TEST_KIDNAP_ROPE = register(
+            new TestKidnapRopeItem(new Item.Properties().stacksTo(1)),
+            "test_kidnap_rope", ROLE_ITEMS_GROUP);
     public static final Item AREA_MAP = register(
             new AreaMapItem(new Item.Properties().stacksTo(1)),
             "area_map", TOOLS_GROUP);

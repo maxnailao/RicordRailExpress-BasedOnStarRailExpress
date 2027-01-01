@@ -6032,6 +6032,8 @@
   "message.noellesroles.kidnapper.entry": "绳索在暗处发出响动......",
   "item.noellesroles.kidnap_rope": "捆绳",
   "item.noellesroles.kidnap_rope.tooltip": "绑匪专用道具，绑架时必须拥有，每根捆绳可捆绑2人",
+  "item.noellesroles.test_kidnap_rope": "测试绳子",
+  "item.noellesroles.test_kidnap_rope.tooltip": "放入胸甲栏即可进入被捆绑坐姿效果；仅创造模式可摘下，其他模式无法取下",
   "message.noellesroles.kidnapper.no_rope": "你没有捆绳，无法绑架！",
   "message.noellesroles.kidnapper.kidnap_reward": "绑架奖励：+%s 金币",
   "message.noellesroles.kidnapped.escape_ready_hint": "时间已到！主手拿起撬锁器并保持 5 秒即可挣脱绳索",

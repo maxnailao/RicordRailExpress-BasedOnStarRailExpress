@@ -360,12 +360,16 @@ public class NoellesrolesClient implements ClientModInitializer {
         BlockRenderLayerMap.INSTANCE.putBlock(
                 org.agmas.noellesroles.init.ModSceneBlocks.WATER_VALVE, RenderType.cutout());
 
+        // 注册 Noellesroles 玩家骨骼姿态（全部走 PlayerPoseRegistry，无分散 Mixin）
+        org.agmas.noellesroles.client.pose.NoellesrolesClientPoses.register();
+
         // 注册C4背部渲染
         LivingEntityFeatureRendererRegistrationCallback.EVENT.register(
                 (entityType, entityRenderer, registrationHelper, context) -> {
                     if (entityRenderer instanceof net.minecraft.client.renderer.entity.player.PlayerRenderer pr) {
                         registrationHelper.register(new C4BackFeatureRenderer(pr));
                         registrationHelper.register(new HandCuffsFeatureRenderer(pr));
+                        registrationHelper.register(new org.agmas.noellesroles.client.kidnap.KidnapRopeFeatureRenderer(pr));
                         // 欧拉一拳：持有时手臂呈金色包裹（第三人称）
                         registrationHelper.register(new OraGoldArmFeatureRenderer(pr));
                         // 仓库选中补给箱/开箱时的胸前捧箱展示层（第三人称）

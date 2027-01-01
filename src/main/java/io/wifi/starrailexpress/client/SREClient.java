@@ -272,6 +272,7 @@ public class SREClient implements ClientModInitializer {
         io.wifi.starrailexpress.client.CustomAreaParticleClient.register();
         DevTestAutoJoin.register();
         io.wifi.starrailexpress.client.pat.PatAnimClient.register();
+        io.wifi.starrailexpress.client.pose.SREClientPoses.register();
         io.wifi.starrailexpress.client.render.entity.LaowuScarfAnimClient.register();
         org.agmas.noellesroles.client.crate.CrateShowcaseClient.register();
         io.wifi.starrailexpress.client.CustomThrowableDefuseHud.register();

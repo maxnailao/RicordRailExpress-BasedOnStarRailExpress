@@ -107,7 +107,8 @@ public abstract class SnowHunterCamouflageRenderMixin<T extends LivingEntity, M 
             if (player.hasEffect(ModEffects.SNAP_FADE)) return;
             boolean keepLayer = layer instanceof ItemInHandLayer<?, ?>
                     || layer instanceof C4BackFeatureRenderer
-                    || layer instanceof HandCuffsFeatureRenderer;
+                    || layer instanceof HandCuffsFeatureRenderer
+                    || layer instanceof org.agmas.noellesroles.client.kidnap.KidnapRopeFeatureRenderer;
             if (!keepLayer) {
                 return;
             }
