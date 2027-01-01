@@ -174,6 +174,12 @@ public interface SREFumoBlocks {
             new SREPlushBlock(Properties.ofFullCopy(Blocks.LIGHT_BLUE_WOOL).noOcclusion()));
     Block QIYUANQY_PLUSH = registerSpecialBlock("qiyuanqy_plush",
             new SREPlushBlock(Properties.ofFullCopy(Blocks.LIGHT_BLUE_WOOL).noOcclusion()));
+    Block MO_XING_PLUSH = registerSpecialBlock("mo_xing_plush",
+            new SREPlushBlock(Properties.ofFullCopy(Blocks.LIGHT_BLUE_WOOL).noOcclusion()));
+    Block QING_JIU_SI_PLUSH = registerSpecialBlock("qing_jiu_si_plush",
+            new SREPlushBlock(Properties.ofFullCopy(Blocks.LIGHT_BLUE_WOOL).noOcclusion()));
+    Block SHEN_TAN_PLUSH = registerSpecialBlock("shen_tan_plush",
+            new SREPlushBlock(Properties.ofFullCopy(Blocks.LIGHT_BLUE_WOOL).noOcclusion()));
     /**
      * Block Entity
      */
@@ -190,7 +196,8 @@ public interface SREFumoBlocks {
                     RLINGKONG_PLUSH, X1AOBA_PLUSH, CAIZI_PLUSH, JIALE114514_PLUSH, AKASPING_PLUSH, CHAORENQIANG_PLUSH,
                     SLHCAT_PLUSH, CRYINGSNOW_PLUSH, CUTEFISH_PLUSH, XITOMAOTSLX_PLUSH, SAN_HUA_AWA_PLUSH, BOX_PLUSH, WHITE_KOSHI_PLUSH, QIVVU_520_PLUSH, CUSTOM_PLAYER_PLUSH,
                     SHILU_PLUSH, FETAL_ERROR_PLUSH, HENGZAI_PLUSH,
-                    LA_LIAN_PLUSH, NINA_PLUSH, TIAN_TIAN_PLUSH, XIAO_KONG_PLUSH, HHHUAI_BAIMAO_PLUSH, QIYUANQY_PLUSH}));
+                    LA_LIAN_PLUSH, NINA_PLUSH, TIAN_TIAN_PLUSH, XIAO_KONG_PLUSH, HHHUAI_BAIMAO_PLUSH, QIYUANQY_PLUSH,
+                    MO_XING_PLUSH, QING_JIU_SI_PLUSH, SHEN_TAN_PLUSH}));
 
     @SuppressWarnings("unchecked")
     public static <T extends Block> T registerBlock(String id, T block) {
