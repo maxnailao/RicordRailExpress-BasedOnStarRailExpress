@@ -104,6 +104,7 @@ public class SRE extends StarRailExpressID implements ModInitializer {
         SRECommandRegister.registerCommands();
         SREEventRegister.registerServerPlayConnectionEvents();
         io.wifi.starrailexpress.event.LaowuScarfEvents.register();
+        io.wifi.starrailexpress.event.KnifeSkinKillEvents.register();
         ChatFilter.register();
         PlayerStatsManager.registerEvents();
         PlayerEconomyManager.registerEvents();

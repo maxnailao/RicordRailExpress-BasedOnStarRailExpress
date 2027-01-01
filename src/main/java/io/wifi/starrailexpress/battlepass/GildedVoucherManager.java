@@ -67,6 +67,34 @@ public final class GildedVoucherManager {
         return entry != null && entry.loaded;
     }
 
+    /** 只有完整落盘的余额和回执才能上报。 */
+    public static boolean readyForWebsite(UUID uuid) {
+        Entry e = ENTRIES.get(uuid);
+        return e != null && e.online && e.loaded && !e.loadInFlight && !e.saveInFlight
+                && !e.dirty && !e.loadFailed && e.database == isDatabaseEnabled()
+                && (!SREConfig.instance().mysqlPlayerSyncEnabled || e.database);
+    }
+
+    public static void applyWebsiteReply(ServerPlayer player, String wallet, boolean prepare,
+                                         java.util.SortedMap<Integer, Integer> grants) {
+        UUID uuid = player.getUUID();
+        Entry e = ENTRIES.get(uuid);
+        if (!readyForWebsite(uuid) || !e.state.webWallet.equals(wallet)) return;
+        if (prepare && wallet.isEmpty()) {
+            e.state.webWallet = UUID.randomUUID().toString();
+        } else {
+            if (wallet.isEmpty()) return;
+            int previous = e.state.webCheckInDay;
+            for (var grant : grants.entrySet()) {
+                if (grant.getKey() <= previous) continue;
+                if (!e.state.creditCheckIn(grant.getKey(), grant.getValue())) break;
+            }
+            if (previous == e.state.webCheckInDay) return;
+        }
+        markDirty(player, e);
+        flushAsync(uuid, e);
+    }
+
     /** 增加曜金券（amount <= 0 时忽略）。 */
     public static boolean add(ServerPlayer player, int amount, String reason) {
         if (player == null || amount <= 0) return false;
@@ -145,8 +173,9 @@ public final class GildedVoucherManager {
     private static void onJoin(ServerPlayer player) {
         Entry entry = getEntry(player.getUUID());
         entry.online = true;
-        if (!isDatabaseEnabled()) {
-            GildedVoucherState local = loadLocalFile(player.getUUID());
+        entry.database = isDatabaseEnabled();
+        if (!entry.database) {
+            GildedVoucherState local = loadLocalFile(player.getUUID(), entry);
             if (local != null && !entry.dirty) {
                 entry.state = local;
                 entry.updatedAt = Math.max(entry.updatedAt, local.version);
@@ -170,8 +199,9 @@ public final class GildedVoucherManager {
                     server.execute(() -> {
                         if (ENTRIES.get(player.getUUID()) != entry) return;
                         if (throwable != null) {
+                            entry.loadFailed = true;
                             SRE.LOGGER.warn("[GildedVoucher] Failed to load DB data for {}", player.getUUID(), throwable);
-                            GildedVoucherState fallback = loadLocalFile(player.getUUID());
+                            GildedVoucherState fallback = loadLocalFile(player.getUUID(), entry);
                             if (fallback != null && !entry.dirty) {
                                 entry.state = fallback;
                             }
@@ -180,17 +210,19 @@ public final class GildedVoucherManager {
                             return;
                         }
                         if (entry.dirty) {
+                            // 载入前已产生本地变化，不能据此确认历史签到。
+                            entry.loadFailed = true;
                             entry.loaded = true;
                             return;
                         }
                         MysqlPlayerDataStore.SyncRecord record = records.get(PART);
                         if (record != null && record.payload() != null && !record.payload().isBlank()) {
-                            entry.state = fromJson(record.payload());
+                            entry.state = fromJson(record.payload(), entry);
                             entry.updatedAt = Math.max(entry.updatedAt, record.updatedAt());
                             entry.dirty = false;
                         } else {
                             // 首次启用 MySQL 时自动从本地 JSON 迁移曜金券余额
-                            GildedVoucherState local = loadLocalFile(player.getUUID());
+                            GildedVoucherState local = loadLocalFile(player.getUUID(), entry);
                             if (local != null) {
                                 entry.state = local;
                                 entry.updatedAt = Math.max(System.currentTimeMillis(),
@@ -240,13 +272,13 @@ public final class GildedVoucherManager {
         if (isDatabaseEnabled()) {
             MysqlPlayerDataStore.saveBatchAsync(uuid, Map.of(PART, json), updatedAt)
                     .whenComplete((success, throwable) -> {
-                        entry.saveInFlight = false;
                         if (throwable != null || !Boolean.TRUE.equals(success)) {
                             entry.dirty = true;
                             if (throwable != null) {
                                 SRE.LOGGER.warn("[GildedVoucher] Failed to save DB data for {}", uuid, throwable);
                             }
                         }
+                        entry.saveInFlight = false;
                     });
         } else {
             boolean ok = saveLocalFile(uuid, json);
@@ -283,13 +315,14 @@ public final class GildedVoucherManager {
         return SREConfig.instance().mysqlPlayerSyncEnabled && MysqlPlayerDataStore.isAvailable();
     }
 
-    private static GildedVoucherState loadLocalFile(UUID uuid) {
+    private static GildedVoucherState loadLocalFile(UUID uuid, Entry entry) {
         Path file = LOCAL_DIR.resolve(uuid + ".voucher.json");
-        if (!Files.isRegularFile(file)) return null;
+        if (Files.notExists(file)) return null;
         try {
             String raw = Files.readString(file, StandardCharsets.UTF_8);
-            return fromJson(raw);
+            return fromJson(raw, entry);
         } catch (IOException e) {
+            entry.loadFailed = true;
             SRE.LOGGER.warn("[GildedVoucher] Failed to read local file {}", file, e);
             return null;
         }
@@ -317,11 +350,13 @@ public final class GildedVoucherManager {
         }
     }
 
-    private static GildedVoucherState fromJson(String json) {
+    private static GildedVoucherState fromJson(String json, Entry entry) {
         try {
             GildedVoucherState state = GSON.fromJson(json, GildedVoucherState.class);
+            if (state == null) entry.loadFailed = true;
             return state == null ? GildedVoucherState.createDefault() : state.normalized();
         } catch (RuntimeException e) {
+            entry.loadFailed = true;
             return GildedVoucherState.createDefault();
         }
     }
@@ -339,6 +374,7 @@ public final class GildedVoucherManager {
     private static final class Entry {
         private GildedVoucherState state = GildedVoucherState.createDefault();
         private volatile boolean online;
+        private boolean database, loadFailed;
         private volatile boolean dirty;
         private volatile boolean loaded;
         private volatile boolean loadInFlight;

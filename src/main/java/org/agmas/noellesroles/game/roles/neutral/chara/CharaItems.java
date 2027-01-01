@@ -21,7 +21,6 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.entity.projectile.ProjectileUtil;
 import java.util.function.Predicate;
 import java.util.function.ObjIntConsumer;
 import net.minecraft.world.item.UseAnim;
@@ -32,7 +31,6 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
-import net.minecraft.world.phys.EntityHitResult;
 import org.agmas.noellesroles.game.roles.neutral.roulette_devil.RouletteDevilRole;
 import org.agmas.noellesroles.init.ModItems;
 import org.agmas.noellesroles.game.apocalypse.ApocalypseItems;
@@ -150,11 +148,9 @@ public final class CharaItems {
     }
 
     static ServerPlayer aim(ServerPlayer owner, double range) {
-        if (ProjectileUtil.getHitResultOnViewVector(owner, entity -> entity instanceof ServerPlayer target
-                && GameUtils.isPlayerAliveAndSurvival(target) && (CharaMeta.isGenocideOwner(owner) || RouletteDevilRole.canTarget(target)), range)
-                instanceof EntityHitResult hit && hit.getEntity() instanceof ServerPlayer target
-                && target != owner && owner.hasLineOfSight(target) && owner.distanceToSqr(target) <= range * range) return target;
-        return null;
+        return (ServerPlayer) CharaCombatTrace.aim(owner, entity -> entity instanceof ServerPlayer target
+                && GameUtils.isPlayerAliveAndSurvival(target)
+                && (CharaMeta.isGenocideOwner(owner) || RouletteDevilRole.canTarget(target)), range);
     }
 
     public static void genocideAct(ServerPlayer owner) {

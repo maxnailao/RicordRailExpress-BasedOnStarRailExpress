@@ -277,6 +277,10 @@ public final class SRESkinRegistry {
         registerSkin(SkinTypes.HAT, "hat_ricord_xiaohuli", QualityColor.RARE);
         registerSkin(SkinTypes.HAT, "hat_ricord_jianshouzhe_taotao", QualityColor.EPIC);
         registerSkin(SkinTypes.HAT, "hat_ricord_pingguo", QualityColor.RARE);
+        registerSkin(SkinTypes.KNIFE, "knife_bloodletter", QualityColor.LEGACY);
+        registerSkin(SkinTypes.BAT, "bat_amethyst_scythe", QualityColor.LEGACY);
+        registerSkin(SkinTypes.GRENADE, "grenade_candy_mason_jar", QualityColor.RARE);
+        registerSkin(SkinTypes.HAT, "hat_ricord_xiaoha", QualityColor.RARE);
 
         LOGGER.info("[SkinRegistry] 物品皮肤注册完成");
     }

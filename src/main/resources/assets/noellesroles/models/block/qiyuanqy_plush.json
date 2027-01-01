@@ -1,0 +1,7 @@
+{
+	"parent":"noellesroles:block/plush_skin_slim",
+	"textures": {
+		"0": "starrailexpress:block/plush/qiyuanqy",
+		"particle": "starrailexpress:block/plush/qiyuanqy"
+	}
+}

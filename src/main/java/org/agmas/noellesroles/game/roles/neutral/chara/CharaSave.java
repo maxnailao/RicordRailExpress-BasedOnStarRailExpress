@@ -56,9 +56,15 @@ final class CharaSave {
         var data = CharaRole.data(player);
         if (!tryAutoRefuse(player, data, true)) return false;
         CharaReplay.starRefuse(player, attacker);
-        CharaReplay.cross(cause, player, attacker);
-        if (attacker != null) CharaCrossRole.line(attacker, "star_attacker");
-        data.later(26, () -> CharaCrossRole.line(player, "star_frisk"));
+        if (cause.equals("cowboy")) {
+            CharaReplay.cross("cowboy_frisk_refuse", player, attacker);
+            CharaCrossRole.line(attacker, "cowboy_frisk_refuse_other");
+            data.later(26, () -> CharaCrossRole.line(player, "cowboy_frisk_refuse"));
+        } else {
+            CharaReplay.cross(cause, player, attacker);
+            CharaCrossRole.line(attacker, "star_attacker");
+            data.later(26, () -> CharaCrossRole.line(player, "star_frisk"));
+        }
         data.publish();
         return true;
     }

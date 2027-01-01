@@ -36,6 +36,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.Level;
+import org.agmas.noellesroles.game.roles.innocence.dagou.DogRole;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.HashMap;
@@ -102,7 +103,9 @@ public final class EntityDisguiseRenderer {
             PoseStack poseStack, MultiBufferSource bufferSource, int packedLight) {
         UUID uuid = player.getUUID();
         EntityDisguiseState state = ClientEntityDisguiseCache.get(uuid);
-        if (state.isNone()) {
+        // 大狗本人沿用玩家模型，保留伪装同步和犬形视角高度。
+        if (state.isNone() || (state.type() == EntityType.WOLF
+                && player == Minecraft.getInstance().player && DogRole.isDog(player))) {
             DUMMIES.remove(uuid);
             return false;
         }

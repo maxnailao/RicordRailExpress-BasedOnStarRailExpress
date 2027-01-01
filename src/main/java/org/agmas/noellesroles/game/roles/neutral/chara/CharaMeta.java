@@ -36,7 +36,6 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
-import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
@@ -51,7 +50,6 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.InventoryMenu;
 import org.jetbrains.annotations.Nullable;
-import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.agmas.noellesroles.game.apocalypse.SeventhSealManager;
 import org.agmas.noellesroles.game.moment.*;
@@ -62,6 +60,7 @@ import org.agmas.noellesroles.game.roles.neutral.pelican.PelicanManager;
 import org.agmas.noellesroles.utils.RoleUtils;
 
 import static org.agmas.noellesroles.game.moment.MomentType.CHARA_JUDGEMENT;
+import static org.agmas.noellesroles.game.roles.neutral.chara.CharaCombatTrace.clip;
 import static org.agmas.noellesroles.game.roles.neutral.chara.CharaRole.*;
 
 /** 每个对局独立保存不可被 LOAD 回滚的次数和效果。 */
@@ -382,7 +381,15 @@ public final class CharaMeta {
     }
 
     private static final ResourceLocation ERASE_SLASH = Noellesroles.id("chara_erase_slash");
-    private record PendingSlash(ServerPlayer caster, CharaPackets.Slash slash) {}
+    private record PendingSlash(ServerPlayer caster, Vec3 eye, Vec3 origin, CharaPackets.Slash slash) {
+        // 预警期间可以关门，爆发时按出刀位置复查前伸段和双斩的两条侧移段。
+        Vec3 impactEnd(int index) {
+            var from = slash.from(index);
+            if (clip(caster, eye, origin).distanceToSqr(origin) > 1.0E-8
+                    || clip(caster, origin, from).distanceToSqr(from) > 1.0E-8) return from;
+            return clip(caster, from, slash.to(index));
+        }
+    }
     private record PreyMark(UUID ownerId, long until) {}
     public static final int SLOT_BREAK_SHOP_TICKS = 11 * 20;
 
@@ -1084,19 +1091,12 @@ public final class CharaMeta {
             slash = new CharaPackets.Slash(first, clip(player, first, end.subtract(offset)), second,
                     clip(player, second, end.add(offset)), now + warnTicks, false, warnTicks, true, lv19, 2);
         }
-        round.pendingSlashes.put(player.getUUID(), new PendingSlash(player, slash));
+        round.pendingSlashes.put(player.getUUID(), new PendingSlash(player, eye, start, slash));
         data.eraseReadyAt = now + CharaRoleData.eraseCooldownTicks(single, genocide);
         data.genocideActGlobalAt = now + 30;
         soundWorld(player, CharaSounds.SLASH_WARN);
         round.broadcastSlash(player.serverLevel(), slash);
         data.publish();
-    }
-
-    private static Vec3 clip(ServerPlayer caster, Vec3 from, Vec3 to) {
-        var delta = to.subtract(from);
-        if (delta.lengthSqr() < 1.0E-8) return from;
-        return caster.level().clip(new ClipContext(from, to, ClipContext.Block.COLLIDER,
-                ClipContext.Fluid.NONE, caster)).getLocation();
     }
 
     private void broadcastSlash(ServerLevel level, CharaPackets.Slash slash) {
@@ -1105,27 +1105,16 @@ public final class CharaMeta {
         });
     }
 
-    private static net.minecraft.world.phys.AABB slashBounds(ServerPlayer target) {
-        return target.getBoundingBox().inflate(CharaCombatTrace.SLASH_WIDTH, .25, CharaCombatTrace.SLASH_WIDTH);
-    }
-
-    private static boolean intersectsWide(ServerPlayer target, CharaPackets.Slash slash) {
+    private static boolean intersectsWide(ServerPlayer caster, ServerPlayer target, CharaPackets.Slash slash) {
         var body = target.getBoundingBox();
-        var bounds = slashBounds(target);
         for (int i = 0; i < slash.count(); i++) {
-            var from = slash.from(i);
-            var to = slash.to(i);
-            if (from.distanceToSqr(to) < 1.0E-8) continue;
-            // 斩线已按方块截断，直接穿过身体时无需再向被掩体遮住的腰部补射。
-            if (CharaCombatTrace.contact(body, from, to) != null) return true;
-            var edge = CharaCombatTrace.contact(bounds, from, to);
-            if (edge != null && CharaCombatTrace.clear(target, from, CharaCombatTrace.nearest(body, edge))) return true;
+            if (CharaCombatTrace.slashHits(caster, body, slash.from(i), slash.to(i))) return true;
         }
         return false;
     }
 
     private static boolean grazes(ServerPlayer target, CharaPackets.Slash slash) {
-        var bounds = slashBounds(target);
+        var bounds = target.getBoundingBox();
         var center = bounds.getCenter();
         for (int i = 0; i < slash.count(); i++) {
             var from = slash.from(i);
@@ -1133,7 +1122,7 @@ public final class CharaMeta {
             if (delta.lengthSqr() < 1.0E-8) continue;
             double t = Math.clamp(center.subtract(from).dot(delta) / delta.lengthSqr(), 0D, 1D);
             var nearest = from.add(delta.scale(t));
-            double gapSq = bounds.distanceToSqr(nearest);
+            double gapSq = CharaCombatTrace.slashGapSq(bounds, nearest);
             if (gapSq > 0 && gapSq <= 2.5 * 2.5 && CharaCombatTrace.clear(target, nearest, center)) return true;
         }
         return false;
@@ -1159,9 +1148,9 @@ public final class CharaMeta {
         if (caster == null || caster.hasDisconnected() || caster.serverLevel() != level || !active(caster)) return;
         var warning = entry.slash;
         boolean single = warning.count() == 1;
-        var slash = new CharaPackets.Slash(warning.start(), clip(caster, warning.start(), warning.end()),
+        var slash = new CharaPackets.Slash(warning.start(), entry.impactEnd(0),
                 single ? warning.start() : warning.secondStart(),
-                single ? warning.start() : clip(caster, warning.secondStart(), warning.secondEnd()),
+                single ? warning.start() : entry.impactEnd(1),
                 warning.impact(), true, warning.warnTicks(), true, warning.lv19(), warning.count());
         broadcastSlash(level, slash);
         var origin = single ? slash.start() : slash.start().lerp(slash.secondStart(), .5);
@@ -1177,28 +1166,36 @@ public final class CharaMeta {
         List<ServerPlayer> candidates = new ArrayList<>();
         each(level, target -> {
             if (target == caster || locked(level) || !GameUtils.isPlayerAliveAndSurvival(target)) return;
-            if (intersectsWide(target, slash)) candidates.add(target);
+            if (intersectsWide(caster, target, slash)) candidates.add(target);
             else if (grazes(target, slash)) CharaPackets.say(target, single ? "erase_graze_single" : "erase_graze");
         });
-        candidates.sort(Comparator.comparing((ServerPlayer p) -> !(isPreyMarked(level, p) || isAnySlotBroken(level, p)))
+        candidates.sort(Comparator.comparing((ServerPlayer p) -> !eraseExposed(caster, p))
                 .thenComparing(p -> !(running && judges.containsKey(p.getUUID())))
                 .thenComparingDouble(p -> p.position().distanceToSqr(origin))
                 .thenComparing(ServerPlayer::getUUID));
         int killsRemaining = slash.count();
         for (var target : candidates) {
             try {
+                if (target.hasDisconnected() || target.level() != level || !GameUtils.isPlayerAliveAndSurvival(target)) continue;
                 hits.add(target);
                 var impact = target.position().add(0, target.getBbHeight() * .6, 0);
-                if (parry(target, caster)) continue;
                 var judge = judges.get(target.getUUID());
                 boolean protectedJudge = running && judge != null && level.getGameTime() < judge.safeUntil;
+                if (killsRemaining <= 0) {
+                    if (!protectedJudge) {
+                        CharaPackets.fx(caster, CharaPackets.FxType.KNIFE_SHOCKWAVE, impact);
+                        pushSlashTarget(target, direction);
+                    }
+                    continue;
+                }
+                if (parry(target, caster)) continue;
                 if (dodge(target, caster, true)) {
                     if (protectedJudge) CharaPackets.fx(caster, CharaPackets.FxType.BLOCK, impact);
                     continue;
                 }
                 var casterData = data(caster);
                 if (casterData != null) casterData.notebook.strike(caster, target);
-                boolean exposed = isPreyMarked(level, target) || isAnySlotBroken(level, target);
+                boolean exposed = eraseExposed(caster, target);
                 flashVessel(target, caster);
                 boolean shielded = breakShield(target, caster, ERASE_SLASH);
                 if (shielded) {
@@ -1206,17 +1203,16 @@ public final class CharaMeta {
                     CharaPackets.fx(caster, CharaPackets.FxType.KNIFE_SHIELD, impact);
                     soundWorld(target, CharaSounds.HEART_CRACK);
                 }
-                if (killsRemaining <= 0 || (shielded && !exposed)) {
-                    if (killsRemaining <= 0) CharaPackets.fx(caster, CharaPackets.FxType.KNIFE_SHOCKWAVE, impact);
-                    target.push(direction.x * .65, .18, direction.z * .65);
-                    target.hurtMarked = true;
-                    target.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 60, 0));
-                    target.addEffect(new MobEffectInstance(MobEffects.GLOWING, 60, 0));
+                if (shielded && !exposed) {
+                    pushSlashTarget(target, direction);
                     continue;
                 }
                 GameUtils.killPlayer(target, true, caster, ERASE_SLASH);
                 // 击杀赏金回调需要先读取猎物印记。
-                if (shielded && preyMarks.remove(target.getUUID()) != null) knifeRevision++;
+                if (shielded && isPreyMarkedBy(level, caster.getUUID(), target.getUUID())) {
+                    preyMarks.remove(target.getUUID());
+                    knifeRevision++;
+                }
                 if (!GameUtils.isPlayerAliveAndSurvival(target)) {
                     killsRemaining--;
                     killed.add(target);
@@ -1241,6 +1237,18 @@ public final class CharaMeta {
             var d = data(caster);
             if (d != null) d.later(8, () -> CharaPackets.say(caster, single ? "erase_single_whiff" : "slash_whiff"));
         }
+    }
+
+    private static boolean eraseExposed(ServerPlayer caster, ServerPlayer target) {
+        return isPreyMarkedBy(caster.level(), caster.getUUID(), target.getUUID())
+                || isAnySlotBroken(caster.level(), target);
+    }
+
+    private static void pushSlashTarget(ServerPlayer target, Vec3 direction) {
+        target.push(direction.x * .65, .18, direction.z * .65);
+        target.hurtMarked = true;
+        target.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 60, 0));
+        target.addEffect(new MobEffectInstance(MobEffects.GLOWING, 60, 0));
     }
 
     static int bellCutsUsed(ServerLevel level) {
@@ -1347,7 +1355,7 @@ public final class CharaMeta {
         TarotAssemblyManager.endMeeting(level);
         GroselleJourneyManager.clearAll(server);
         WarlockDomainManager.forceEndAll(server);
-        CowboyDuelManager.endArena();
+        CowboyDuelManager.forceEndAll();
         if (KidnappedCCA.get(owner).isKidnapped) CharaCrossRole.breakBindingOnAscension(owner);
         var refugee = RefugeeComponent.KEY.get(level);
         if (!refugee.isCharaHijackActive) {
@@ -1838,8 +1846,9 @@ public final class CharaMeta {
     }
 
     public static void roleChanged(Level world, UUID id) {
-        if (world instanceof ServerLevel level && ROUNDS.containsKey(level)
-                && level.getPlayerByUUID(id) instanceof ServerPlayer sp) leave(level, sp);
+        if (!(world instanceof ServerLevel level)) return;
+        CharaCrossRole.clearJustice(level, id);
+        if (ROUNDS.containsKey(level) && level.getPlayerByUUID(id) instanceof ServerPlayer sp) leave(level, sp);
     }
 
     private static void failCharaRewind(ServerLevel level, ServerPlayer player, @Nullable ResourceLocation reason) {

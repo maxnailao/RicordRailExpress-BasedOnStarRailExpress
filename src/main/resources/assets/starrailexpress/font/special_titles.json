@@ -44,10 +44,38 @@
     },
     {
       "type": "bitmap",
-      "file": "starrailexpress:title/chaodabei.png",
-      "ascent": 9,
+      "file": "starrailexpress:title/nina.png",
+      "ascent": 8,
       "height": 10,
       "chars": ["\uE796"]
+    },
+    {
+      "type": "bitmap",
+      "file": "starrailexpress:title/qing_jiu_si.png",
+      "ascent": 8,
+      "height": 10,
+      "chars": ["\uE797"]
+    },
+    {
+      "type": "bitmap",
+      "file": "starrailexpress:title/mo_xing.png",
+      "ascent": 8,
+      "height": 9,
+      "chars": ["\uE798"]
+    },
+    {
+      "type": "bitmap",
+      "file": "starrailexpress:title/xiao_kong.png",
+      "ascent": 10,
+      "height": 12,
+      "chars": ["\uE799"]
+    },
+    {
+      "type": "bitmap",
+      "file": "starrailexpress:title/tian_tian.png",
+      "ascent": 9,
+      "height": 12,
+      "chars": ["\uE79A"]
     }
   ]
 }

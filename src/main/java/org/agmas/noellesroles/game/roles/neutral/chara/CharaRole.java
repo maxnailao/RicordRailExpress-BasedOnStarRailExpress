@@ -516,7 +516,7 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
         var data = data(owner);
         long now = owner.level().getGameTime();
         return data != null && data.level > 1 && data.stabUntil > now && data.knifeAt <= now && active(owner)
-                && !CharaMeta.disarmed(owner) && target != null && target != owner && owner.hasLineOfSight(target)
+                && !CharaMeta.disarmed(owner) && target != null && target != owner && CharaCombatTrace.visible(owner, target)
                 && CharaItems.awakened(owner.getMainHandItem());
     }
 
@@ -640,7 +640,7 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
         if (preferred != null && owner.serverLevel().getPlayerByUUID(preferred) instanceof ServerPlayer victim
                 && victim != owner && victim.level() == owner.level() && GameUtils.isPlayerAliveAndSurvival(victim)
                 && (CharaMeta.isGenocideOwner(owner) || RouletteDevilRole.canTarget(victim)) && owner.distanceToSqr(victim) <= 4.2 * 4.2
-                && owner.hasLineOfSight(victim)
+                && CharaCombatTrace.visible(owner, victim)
                 && owner.getLookAngle().dot(victim.getEyePosition().subtract(owner.getEyePosition()).normalize()) >= .57)
             return victim;
         return null;

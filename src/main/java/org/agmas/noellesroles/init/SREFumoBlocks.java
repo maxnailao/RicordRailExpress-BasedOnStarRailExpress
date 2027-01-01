@@ -162,6 +162,18 @@ public interface SREFumoBlocks {
             new SREPlushBlock(Properties.ofFullCopy(Blocks.LIGHT_BLUE_WOOL).noOcclusion()));
     Block HENGZAI_PLUSH = registerSpecialBlock("hengzai_plush",
             new SREPlushBlock(Properties.ofFullCopy(Blocks.LIGHT_BLUE_WOOL).noOcclusion()));
+    Block LA_LIAN_PLUSH = registerSpecialBlock("la_lian_plush",
+            new SREPlushBlock(Properties.ofFullCopy(Blocks.LIGHT_BLUE_WOOL).noOcclusion()));
+    Block NINA_PLUSH = registerSpecialBlock("nina_plush",
+            new SREPlushBlock(Properties.ofFullCopy(Blocks.LIGHT_BLUE_WOOL).noOcclusion()));
+    Block TIAN_TIAN_PLUSH = registerSpecialBlock("tian_tian_plush",
+            new SREPlushBlock(Properties.ofFullCopy(Blocks.LIGHT_BLUE_WOOL).noOcclusion()));
+    Block XIAO_KONG_PLUSH = registerSpecialBlock("xiao_kong_plush",
+            new SREPlushBlock(Properties.ofFullCopy(Blocks.LIGHT_BLUE_WOOL).noOcclusion()));
+    Block HHHUAI_BAIMAO_PLUSH = registerSpecialBlock("hhhuai_baimao_plush",
+            new SREPlushBlock(Properties.ofFullCopy(Blocks.LIGHT_BLUE_WOOL).noOcclusion()));
+    Block QIYUANQY_PLUSH = registerSpecialBlock("qiyuanqy_plush",
+            new SREPlushBlock(Properties.ofFullCopy(Blocks.LIGHT_BLUE_WOOL).noOcclusion()));
     /**
      * Block Entity
      */
@@ -177,7 +189,8 @@ public interface SREFumoBlocks {
                     EGG_PLUSH, TANGYE_PLUSH, XGD_PLUSH, YCHENNOC_PLUSH, MONGOOSE_PLUSH, XIAOXIAN_PLUSH, LIFELINE_PLUSH,
                     RLINGKONG_PLUSH, X1AOBA_PLUSH, CAIZI_PLUSH, JIALE114514_PLUSH, AKASPING_PLUSH, CHAORENQIANG_PLUSH,
                     SLHCAT_PLUSH, CRYINGSNOW_PLUSH, CUTEFISH_PLUSH, XITOMAOTSLX_PLUSH, SAN_HUA_AWA_PLUSH, BOX_PLUSH, WHITE_KOSHI_PLUSH, QIVVU_520_PLUSH, CUSTOM_PLAYER_PLUSH,
-                    SHILU_PLUSH, FETAL_ERROR_PLUSH, HENGZAI_PLUSH}));
+                    SHILU_PLUSH, FETAL_ERROR_PLUSH, HENGZAI_PLUSH,
+                    LA_LIAN_PLUSH, NINA_PLUSH, TIAN_TIAN_PLUSH, XIAO_KONG_PLUSH, HHHUAI_BAIMAO_PLUSH, QIYUANQY_PLUSH}));
 
     @SuppressWarnings("unchecked")
     public static <T extends Block> T registerBlock(String id, T block) {

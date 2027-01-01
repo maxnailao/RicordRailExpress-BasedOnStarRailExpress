@@ -181,7 +181,7 @@ public final class GunmuRoleData extends SimpleRoleData {
             if (viewer.getLookAngle().dot(direction) < 0.7071 || !viewer.hasLineOfSight(sp)) continue;
             startled.add(viewer.getUUID());
             sp.serverLevel().playSound(null, viewer.getX(), viewer.getY(), viewer.getZ(),
-                    NRSounds.GUNMU_SCREAM, SoundSource.PLAYERS, 1f, 1f);
+                    NRSounds.GUNMU_SCREAM, SoundSource.PLAYERS, 0.32f, 1f);
             var v = viewer.getDeltaMovement();
             viewer.setDeltaMovement(v.x, 0.42, v.z);
             viewer.hurtMarked = true;

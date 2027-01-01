@@ -107,6 +107,13 @@ public class GeneralModelLoadingPlugin implements ModelLoadingPlugin {
         }
 
         pluginContext.modifyModelOnLoad().register((unbakedModel, context) -> {
+            if (unbakedModel instanceof net.minecraft.client.renderer.block.model.BlockModel model
+                    && MasonJarModel.matches(context.resourceId())) {
+                return new MasonJarModel(model);
+            }
+            if (BloodletterModel.ID.equals(context.resourceId())) {
+                return BloodletterModel.load(unbakedModel);
+            }
             if (context.topLevelId() != null) {
                 var item = BuiltInRegistries.ITEM.get(context.topLevelId().id());
                 if (item instanceof SkinableItem it) {

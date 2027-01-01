@@ -927,6 +927,7 @@ public class SREClient implements ClientModInitializer {
         XingguangClientEffects.register();
         // 猩红之爪击杀特效：暗红巨拳砸向尸体（仅击杀者可见）
         io.wifi.starrailexpress.client.ClawGiantFistKillFx.register();
+        KnifeSkinKillFx.register();
         // 血狱棘骸（传承枪皮）：切枪动作状态机 + 击杀棘笼特效
         io.wifi.starrailexpress.client.XueyujihaiGunManager.register();
         io.wifi.starrailexpress.client.XueyujihaiKillFx.register();
@@ -1359,6 +1360,7 @@ public class SREClient implements ClientModInitializer {
                 io.wifi.starrailexpress.client.XingguangClientEffects.renderKillTint(guiGraphics);
                 // 猩红之爪击杀全屏暗红滤镜
                 io.wifi.starrailexpress.client.XingguangClientEffects.renderClawKillTint(guiGraphics);
+                KnifeSkinKillFx.renderTint(guiGraphics);
                 // 血狱棘骸击杀后的屏幕边缘红光
                 io.wifi.starrailexpress.client.XueyujihaiKillGlow.render(guiGraphics);
                 // 鹈鹕肚内炸弹倒计时（全场可见，屏幕中央，客户端按时间戳自衰减）

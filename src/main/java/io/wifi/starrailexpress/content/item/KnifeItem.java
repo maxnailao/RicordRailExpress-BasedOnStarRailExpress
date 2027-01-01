@@ -123,6 +123,7 @@ public class KnifeItem extends SkinableItem {
     public static ReleaseHandler releaseHandler;
     public static final String XINGGUANG = "knife_xingguang";
     public static final String CLAW = "knife_xinghongzhizhua";
+    public static final String BLOODLETTER = "knife_bloodletter";
     public static final String LIZHUANG = "knife_lizhuangdao";
 
     public static HitResult getKnifeTarget(Player user) {

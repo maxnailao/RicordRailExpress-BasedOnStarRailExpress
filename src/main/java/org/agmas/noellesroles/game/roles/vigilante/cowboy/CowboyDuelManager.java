@@ -304,6 +304,7 @@ public final class CowboyDuelManager {
     // 所有决斗共用同一份场地坐标，同一时刻只能容纳一组玩家。
     private static Duel active;
     private static ServerPlayer pendingLoser;
+    private static ServerPlayer pendingWinner;
     private static int executionTicks;
     private static boolean registered;
 
@@ -1044,7 +1045,7 @@ public final class CowboyDuelManager {
     /**
      * 牛仔向目标发起决斗。
      *
-     * @return true 表示决斗已开始（金币已扣、双方已传送）
+     * @return true 表示决斗或 LV 19 原地快枪已开始
      */
     public static boolean start(ServerPlayer cowboy, ServerPlayer target) {
         if (cowboy == null || target == null || cowboy == target || cowboy.level() != target.level()) {
@@ -1055,7 +1056,6 @@ public final class CowboyDuelManager {
             return false;
         }
         // 只要求「活着 + 不是旁观」，不要求生存模式 —— 否则创造模式没法测试决斗。
-        if (CharaCrossRole.blockDomain(cowboy)) return false;
         if (!isStillInDuel(cowboy) || !isStillInDuel(target) || !RouletteDevilRole.canTarget(target)) {
             return false;
         }
@@ -1069,7 +1069,6 @@ public final class CowboyDuelManager {
             return false;
         }
         if (active != null || pendingLoser != null || MeetingApi.isMeetingActive()
-                || RefugeeComponent.KEY.get(cowboy.level()).rewindActive()
                 || ModEffects.isInAnyDomain(cowboy) || ModEffects.isInAnyDomain(target)) {
             cowboy.displayClientMessage(Component.translatable("message.noellesroles.niuzai_juedouba.duel_domain_busy")
                     .withStyle(ChatFormatting.RED), true);
@@ -1092,6 +1091,15 @@ public final class CowboyDuelManager {
                             (comp.duelCooldownTicks + 19) / 20)
                             .withStyle(ChatFormatting.RED),
                     true);
+            return false;
+        }
+
+        // LV 19 的原地快枪必须先于碎域和亡命徒回溯锁检查。
+        if (CharaCrossRole.isLv19Chara(target)) return CharaCrossRole.handleCowboyChallengeLv19(cowboy, target);
+        if (CharaCrossRole.blockDomain(cowboy)) return false;
+        if (RefugeeComponent.KEY.get(cowboy.level()).rewindActive()) {
+            cowboy.displayClientMessage(Component.translatable("message.noellesroles.niuzai_juedouba.duel_domain_busy")
+                    .withStyle(ChatFormatting.RED), true);
             return false;
         }
 
@@ -1127,6 +1135,7 @@ public final class CowboyDuelManager {
                     .withStyle(ChatFormatting.RED), true);
             return false;
         }
+        CharaCrossRole.onCowboyDuelStart(cowboy, target);
         shop.spendCoins(COST, MoneyFlow.ExpenseType.SKILL);
 
         comp.setDuelCooldown(COOLDOWN_TICKS);
@@ -1264,16 +1273,25 @@ public final class CowboyDuelManager {
                         winner.getName().getString()).withStyle(ChatFormatting.RED),
                 true);
 
+        CharaCrossRole.onCowboyDuelWin(winner, loser);
+        pendingWinner = winner;
         pendingLoser = loser;
         executionTicks = DEATH_DELAY_TICKS;
     }
 
     private static void executeLoser() {
         ServerPlayer loser = pendingLoser;
-        pendingLoser = null;
+        ServerPlayer winner = pendingWinner;
+        pendingLoser = pendingWinner = null;
+        executionTicks = 0;
         if (loser != null && GameUtils.isPlayerAliveAndSurvival(loser)
                 && SREGameWorldComponent.KEY.get(loser.level()).getGameStatus() == SREGameWorldComponent.GameStatus.ACTIVE) {
-            GameUtils.forceKillPlayer(loser, true, null, GameConstants.DeathReasons.COWBOY_DUEL);
+            if (CharaCrossRole.resistCowboyExecution(loser, winner)) {
+                loser.removeEffect(ModEffects.MOVE_BANED);
+                loser.removeEffect(ModEffects.TURN_BANED);
+                return;
+            }
+            GameUtils.forceKillPlayer(loser, true, winner, GameConstants.DeathReasons.COWBOY_DUEL);
         }
     }
 
@@ -1403,5 +1421,7 @@ public final class CowboyDuelManager {
             pendingLoser.removeEffect(ModEffects.TURN_BANED);
             pendingLoser = null;
         }
+        pendingWinner = null;
+        executionTicks = 0;
     }
 }

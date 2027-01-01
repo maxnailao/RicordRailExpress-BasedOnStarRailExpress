@@ -1,5 +1,8 @@
 package org.agmas.noellesroles.game.roles.neutral.chara;
 
+import org.agmas.noellesroles.game.roles.vigilante.cowboy.CowboyDuelManager;
+import org.agmas.noellesroles.game.roles.vigilante.cowboy.CowboyPlayerComponent;
+import io.wifi.starrailexpress.index.TMMItems;
 import org.agmas.noellesroles.component.ModComponents;
 import org.agmas.noellesroles.game.roles.killer.miejianguo.MieRole;
 import org.agmas.noellesroles.game.roles.neutral.roulette_devil.RouletteDevilRole;
@@ -88,6 +91,208 @@ public final class CharaCrossRole {
     private final Map<UUID, Backlash> backlash = new HashMap<>();
     private final Map<UUID, UUID> controls = new HashMap<>();
 
+
+    private final Set<UUID> cowboyJusticeUsed = new HashSet<>();
+    private final Map<UUID, JusticeDraw> justiceDraws = new HashMap<>();
+
+    private static final class JusticeDraw {
+        final UUID target;
+        int ticks = 120;
+
+        JusticeDraw(ServerPlayer target) {
+            this.target = target.getUUID();
+        }
+    }
+
+    public static boolean handleCowboyChallengeLv19(ServerPlayer cowboy, ServerPlayer target) {
+        var current = round(cowboy.serverLevel());
+        var comp = CowboyPlayerComponent.KEY.get(cowboy);
+        if (current.cowboyJusticeUsed.contains(cowboy.getUUID())) {
+            comp.setDuelCooldown(300);
+            cowboy.closeContainer();
+            CharaRole.sound(cowboy, CharaSounds.CUT_BUTTON);
+            line(cowboy, "cowboy_lv19_repeat");
+            return false;
+        }
+        var shop = SREPlayerShopComponent.KEY.get(cowboy);
+        if (shop.balance < CowboyDuelManager.COST) {
+            cowboy.displayClientMessage(Component.translatable("message.noellesroles.niuzai_juedouba.duel_no_coin",
+                    CowboyDuelManager.COST).withStyle(net.minecraft.ChatFormatting.RED), true);
+            return false;
+        }
+        shop.spendCoins(CowboyDuelManager.COST, MoneyFlow.ExpenseType.SKILL);
+        current.cowboyJusticeUsed.add(cowboy.getUUID());
+        comp.setDuelCooldown(CowboyDuelManager.COOLDOWN_TICKS);
+        ConfigWorldComponent.onPlayerUsedSkill(cowboy);
+        cowboy.closeContainer();
+        SREArmorPlayerComponent.KEY.get(cowboy).addTimedArmor(1, 120);
+        cowboy.getCooldowns().removeCooldown(TMMItems.REVOLVER);
+        for (var stack : cowboy.getInventory().items) {
+            if (justiceRevolver(stack)) cowboy.getCooldowns().removeCooldown(stack.getItem());
+        }
+        current.justiceDraws.put(cowboy.getUUID(), new JusticeDraw(target));
+        justiceReady(cowboy, 6);
+        CharaPackets.mark(target, cowboy, 120, RED);
+        cowboy.serverLevel().playSound(null, cowboy.getX(), cowboy.getY(), cowboy.getZ(),
+                SoundEvents.BELL_RESONATE, SoundSource.PLAYERS, 1F, 1.1F);
+        CharaRole.soundWorld(target, CharaSounds.CUT_BUTTON);
+        line(target, "cowboy_lv19");
+        line(cowboy, "cowboy_lv19_other");
+        CharaReplay.cross("cowboy_justice", target, cowboy);
+        return true;
+    }
+
+    private static void justiceReady(ServerPlayer cowboy, int seconds) {
+        cowboy.displayClientMessage(Component.translatable("hud.noellesroles.chara.cowboy_justice_ready", seconds)
+                .withStyle(style -> style.withColor(0xFFDA69)), true);
+    }
+
+    private static boolean justiceAlive(ServerPlayer player) {
+        return player != null && !player.isRemoved() && !player.hasDisconnected()
+                && player.isAlive() && !player.isSpectator();
+    }
+
+    private static boolean validJustice(ServerLevel level, ServerPlayer cowboy, ServerPlayer target) {
+        var game = SREGameWorldComponent.KEY.get(level);
+        return justiceAlive(cowboy) && justiceAlive(target) && cowboy.level() == level && target.level() == level
+                && game.getGameStatus() == SREGameWorldComponent.GameStatus.ACTIVE
+                && game.isRole(cowboy, ModRoles.NIUZAI_JUEDOUBA) && isChara(target) && isLv19Chara(target);
+    }
+
+    static void clearJustice(ServerLevel level, UUID id) {
+        var current = ROUNDS.get(level);
+        if (current != null) current.justiceDraws.entrySet().removeIf(entry ->
+                id.equals(entry.getKey()) || id.equals(entry.getValue().target));
+    }
+
+    private static boolean justiceRevolver(net.minecraft.world.item.ItemStack stack) {
+        return !stack.is(ModItems.FAKE_REVOLVER)
+                && !(stack.getItem() instanceof io.wifi.starrailexpress.content.item.DerringerItem)
+                && (stack.is(TMMItems.REVOLVER)
+                || stack.getItem() instanceof io.wifi.starrailexpress.content.item.RevolverItem
+                || stack.getItem() instanceof io.wifi.starrailexpress.content.item.StandardRevolverItem
+                || stack.getItem() instanceof org.agmas.noellesroles.content.item.BanditRevolverItem
+                || stack.getItem() instanceof org.agmas.noellesroles.content.item.OnceRevolverItem
+                || stack.getItem() instanceof org.agmas.noellesroles.content.item.PatrollerRevolverItem
+                || stack.getItem() instanceof org.agmas.noellesroles.content.item.SheriffRevolverItem);
+    }
+
+    /** 已通过开火校验后调用；返回真表示绑定目标命中已独立结算，跳过普通枪伤和掉枪。 */
+    public static boolean resolveCowboyJusticeShot(ServerPlayer cowboy, net.minecraft.world.item.ItemStack stack,
+                                                   net.minecraft.world.entity.Entity hit) {
+        if (!justiceRevolver(stack)) return false;
+        var current = ROUNDS.get(cowboy.serverLevel());
+        if (current == null) return false;
+        var draw = current.justiceDraws.remove(cowboy.getUUID());
+        if (draw == null) return false;
+        var target = cowboy.serverLevel().getServer().getPlayerList().getPlayer(draw.target);
+        if (!validJustice(cowboy.serverLevel(), cowboy, target)) return false;
+        if (hit != target || cowboy.distanceToSqr(target) >= 30 * 30) {
+            justiceMiss(cowboy, target);
+            return false;
+        }
+        var data = CharaRole.data(target);
+        if (data == null) return false;
+        int damage = Math.max(1, Math.round(data.maxHp * .45F));
+        CharaRole.sound(target, CharaSounds.HEAVY_DAMAGE);
+        if (data.hp <= damage) {
+            data.hp = 0;
+            data.publish();
+            line(target, "cowboy_justice_kill");
+            line(cowboy, "cowboy_justice_kill_other");
+            CharaReplay.cross("cowboy_justice_kill", cowboy, target);
+            // 仍经统一死亡入口完成击杀、审判者计数与回溯，避免再次经过多击血条。
+            GameUtils.forceKillPlayer(target, true, cowboy, GameConstants.DeathReasons.REVOLVER);
+        } else {
+            data.frenzyUntil = 0;
+            applySkillDamage(target, data, damage);
+            target.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 40, 0));
+            target.addEffect(new MobEffectInstance(MobEffects.GLOWING, 80));
+            CharaPackets.play(target, CharaPackets.Scene.REFUSE_LITE);
+            exchange(target, cowboy, "cowboy_justice_hit");
+            CharaReplay.cross("cowboy_justice_hit", cowboy, target);
+            onCharaDamagedBy(target, cowboy);
+        }
+        return true;
+    }
+
+    private static void justiceMiss(ServerPlayer cowboy, ServerPlayer target) {
+        var data = CharaRole.data(target);
+        if (data == null) return;
+        CharaRole.knifeCooldown(target, data, 0);
+        target.getCooldowns().removeCooldown(CharaItems.KNIFE);
+        data.publish();
+        exchange(target, cowboy, "cowboy_justice_miss");
+        CharaReplay.cross("cowboy_justice_miss", cowboy, target);
+    }
+
+    private void tickJustice(ServerLevel level) {
+        // 先移除再结算，死亡或回溯回调不会修改正在遍历的状态。
+        var expired = new ArrayList<UUID>();
+        for (var entry : justiceDraws.entrySet()) {
+            try {
+                var cowboy = level.getServer().getPlayerList().getPlayer(entry.getKey());
+                var target = level.getServer().getPlayerList().getPlayer(entry.getValue().target);
+                if (!validJustice(level, cowboy, target)) {
+                    expired.add(entry.getKey());
+                    continue;
+                }
+                int ticks = --entry.getValue().ticks;
+                if (ticks <= 0) expired.add(entry.getKey());
+                else if (ticks % 20 == 0) justiceReady(cowboy, ticks / 20);
+            } catch (RuntimeException | LinkageError error) {
+                expired.add(entry.getKey());
+                SRE.LOGGER.error("[CharaCrossRole] Justice Draw tick failed for {}", entry.getKey(), error);
+            }
+        }
+        for (var id : expired) {
+            var draw = justiceDraws.remove(id);
+            try {
+                var cowboy = level.getServer().getPlayerList().getPlayer(id);
+                var target = level.getServer().getPlayerList().getPlayer(draw.target);
+                if (draw.ticks <= 0 && validJustice(level, cowboy, target)) justiceMiss(cowboy, target);
+            } catch (RuntimeException | LinkageError error) {
+                SRE.LOGGER.error("[CharaCrossRole] Justice Draw expiry failed for {}", id, error);
+            }
+        }
+    }
+
+    public static void onCowboyDuelStart(ServerPlayer cowboy, ServerPlayer target) {
+        for (var player : List.of(cowboy, target)) {
+            var data = CharaRole.data(player);
+            if (isChara(player) && data != null && data.level <= 18)
+                line(player, data.level == 1 ? "cowboy_enter_frisk" : "cowboy_enter_chara");
+        }
+    }
+
+    public static void onCowboyDuelWin(ServerPlayer winner, ServerPlayer loser) {
+        var data = CharaRole.data(winner);
+        if (!isChara(winner) || data == null || data.level > 18) return;
+        line(winner, data.level == 1 ? "cowboy_win_frisk" : "cowboy_win_chara");
+        if (data.level > 1) line(loser, "cowboy_win_chara_other");
+    }
+
+    public static boolean resistCowboyExecution(ServerPlayer loser, ServerPlayer winner) {
+        if (!isChara(loser)) return false;
+        if (isLv19Chara(loser)) return true;
+        var data = CharaRole.data(loser);
+        if (data == null) return false;
+        if (data.level == 1) return CharaSave.canExternalRefuse(loser)
+                && CharaSave.tryExternalRefuse(loser, winner, "cowboy");
+        int damage = Math.max(1, Math.round(data.maxHp * .75F));
+        if (data.hp <= damage) {
+            line(loser, "cowboy_fatal");
+            line(winner, "cowboy_kill");
+            return false;
+        }
+        applySkillDamage(loser, data, damage);
+        loser.addEffect(new MobEffectInstance(MobEffects.GLOWING, 80));
+        CharaPackets.play(loser, CharaPackets.Scene.REFUSE_LITE);
+        exchange(loser, winner, "cowboy_survive");
+        CharaReplay.cross("cowboy_survive", loser, winner);
+        return true;
+    }
+
     private CharaCrossRole() {}
 
     private static CharaCrossRole round(ServerLevel level) {
@@ -135,6 +340,7 @@ public final class CharaCrossRole {
         var current = ROUNDS.get(level);
         if (current == null) return;
         UUID id = player.getUUID();
+        clearJustice(level, id);
         current.scopes.keySet().removeIf(pair -> pair.hunter.equals(id) || pair.chara.equals(id));
         current.backlash.entrySet().removeIf(entry -> {
             if (!id.equals(entry.getKey()) && !id.equals(entry.getValue().chara)) return false;
@@ -775,6 +981,7 @@ public final class CharaCrossRole {
     }
 
     private void tick(ServerLevel level) {
+        tickJustice(level);
         overwrites.clear();
         if (level.getGameTime() % 4 == 0) scanSight(level);
         if (backlash.isEmpty()) return;

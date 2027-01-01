@@ -100,6 +100,11 @@ public class HeldItemRendererMixin {
                     XingguangPoseManager.isXingguangKnife(stack),
                     io.wifi.starrailexpress.util.ItemSkinManager.getEquippedSkin(player, stack));
         }
+        if (hand == InteractionHand.MAIN_HAND && player == minecraft.player
+                && io.wifi.starrailexpress.client.BloodletterRenderer.render(
+                        player, stack, swingProgress, poseStack, buffer, packedLight)) {
+            return;
+        }
         boolean override = !SRE.isLobby && hand == InteractionHand.MAIN_HAND
                 && player == this.minecraft.player && XingguangPoseManager.isXingguangKnife(stack);
         // 猩红之爪：切刀窗口接管手臂链（常驻持握仍走原版，不影响已定稿姿态）；

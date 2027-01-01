@@ -71,6 +71,11 @@ public final class BattlePassDataManager {
         return getEntry(player.getUUID()).state;
     }
 
+    public static boolean readyForWebsite(UUID id) {
+        Entry entry = ENTRIES.get(id);
+        return entry != null && entry.online && entry.loaded && !entry.loadInFlight && !entry.loadFailed;
+    }
+
     public static void sendSync(ServerPlayer player) {
         if (player == null) return;
         BattlePassConfigManager.sendActiveConfig(player);
@@ -1059,6 +1064,7 @@ public final class BattlePassDataManager {
                     server.execute(() -> {
                         if (ENTRIES.get(player.getUUID()) != entry) return;
                         if (throwable != null) {
+                            entry.loadFailed = true;
                             SRE.LOGGER.warn("[BattlePass] Failed to load DB data for {}", player.getUUID(), throwable);
                             BattlePassPlayerState fallback = loadLocalFile(player.getUUID());
                             if (fallback != null && !entry.dirty) {
@@ -1249,6 +1255,7 @@ public final class BattlePassDataManager {
         private volatile boolean online;
         private volatile boolean dirty;
         private volatile boolean loaded;
+        private boolean loadFailed;
         private volatile boolean loadInFlight;
         private volatile boolean saveInFlight;
         private volatile long updatedAt;

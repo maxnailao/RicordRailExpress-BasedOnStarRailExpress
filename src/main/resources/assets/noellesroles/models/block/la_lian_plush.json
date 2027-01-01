@@ -1,0 +1,7 @@
+{
+	"parent":"noellesroles:block/plush_skin_classic",
+	"textures": {
+		"0": "starrailexpress:block/plush/la_lian",
+		"particle": "starrailexpress:block/plush/la_lian"
+	}
+}

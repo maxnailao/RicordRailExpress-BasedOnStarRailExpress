@@ -1,5 +1,6 @@
 package org.agmas.noellesroles.packet;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaCrossRole;
 import org.agmas.noellesroles.game.roles.neutral.chara.CharaMeta;
 
 import org.agmas.noellesroles.content.entity.SculptorStatueEntity;
@@ -67,6 +68,7 @@ public record BanditRevolverShootPayload(int target) implements CustomPacketPayl
                         TMMSounds.ITEM_REVOLVER_CLICK, SoundSource.PLAYERS, 0.5F,
                         1.0F + player.getRandom().nextFloat() * 0.1F - 0.05F);
 
+                boolean justiceHit = CharaCrossRole.resolveCowboyJusticeShot(player, mainHandStack, var6);
                 if (var6 != null && CuckooEggHandler.isEggInteraction(var6) && var6.distanceTo(player) < 30.0F) {
                     // 布谷鸟的蛋：匪徒左轮可打爆（后续枪声/冷却走原有统一流程）
                     CuckooEggHandler.tryBreakEggByAttacker(var6, player);
@@ -81,7 +83,7 @@ public record BanditRevolverShootPayload(int target) implements CustomPacketPayl
                 SculptorStatueEntity.destroyByGun(var6, player, 30);
                 boolean killedUndead = UndeadEntity.destroyByGun(var6, player, 30);
 
-                if (var6 instanceof Player target && target.distanceTo(player) < 30.0F) {
+                if (!justiceHit && var6 instanceof Player target && target.distanceTo(player) < 30.0F) {
                     if (!org.agmas.noellesroles.game.roles.neutral.chara.CharaRole.parry(target, player)) {
                         SREGameWorldComponent game = SREGameWorldComponent.KEY.get(player.level());
                         if (!game.isRole(player, ModRoles.EXECUTIONER) && (game.isInnocent(target) || org.agmas.noellesroles.game.roles.neutral.chara.CharaRole.humanWillDieFromGun(target))
