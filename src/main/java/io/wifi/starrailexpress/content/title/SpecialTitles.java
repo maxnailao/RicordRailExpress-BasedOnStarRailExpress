@@ -71,6 +71,11 @@ public final class SpecialTitles {
             "jiale", "JiaLe", "D4AF37", false,
             SRE.id("textures/title/jiale.png"), '\uE795');
 
+    /** 超大杯：灰金切角画框 + 创世纪风格「超大杯」书法徽章，字形 \uE796 */
+    public static final SpecialTitle CHAODABEI = new SpecialTitle(
+            "chaodabei", "超大杯", "F2C94C", false,
+            SRE.id("textures/title/chaodabei.png"), '\uE796');
+
     static {
         register(QI_ZUI);
         register(CHEESE);
@@ -78,6 +83,7 @@ public final class SpecialTitles {
         register(DANHUANGPAI);
         register(FULAWA);
         register(JIALE);
+        register(CHAODABEI);
     }
 
     private SpecialTitles() {
