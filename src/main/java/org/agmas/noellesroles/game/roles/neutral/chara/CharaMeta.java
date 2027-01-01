@@ -515,6 +515,7 @@ public final class CharaMeta {
             if (killer instanceof ServerPlayer p) noisy(p);
         });
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
+            CharaSpectators.enter(handler.player, true);
             syncPacifiedToKillers(handler.player.serverLevel());
             var round = ROUNDS.get(handler.player.serverLevel());
             if (round != null) {
@@ -652,6 +653,11 @@ public final class CharaMeta {
                 blockedTool(p, p.getItemInHand(hand)) ? InteractionResult.FAIL : InteractionResult.PASS);
     }
 
+    static boolean isJudge(ServerPlayer player) {
+        var round = ROUNDS.get(player.level());
+        return round != null && round.judges.containsKey(player.getUUID());
+    }
+
     static void onFinalDeath(Player victim, @Nullable Player killer, @Nullable ResourceLocation reason) {
         if (!(victim instanceof ServerPlayer sp)) return;
         if (ERASE_SLASH.equals(reason) && killer instanceof ServerPlayer caster) {
@@ -671,6 +677,7 @@ public final class CharaMeta {
         boolean fell = round != null && round.running && round.judges.containsKey(sp.getUUID());
         leave(sp.serverLevel(), sp);
         failCharaRewind(sp.serverLevel(), sp, reason);
+        CharaSpectators.enter(sp, false);
         if (fell) round.judgeFell(sp, byChara);
         else if (byChara) {
             int bonus = round.addTime(sp.serverLevel(), 100);
@@ -1941,6 +1948,7 @@ public final class CharaMeta {
     }
 
     private static void reset(ServerLevel level) {
+        CharaSpectators.finish(level, "stop");
         var round = ROUNDS.remove(level);
         syncPacifiedToKillers(level);
         if (round != null) {

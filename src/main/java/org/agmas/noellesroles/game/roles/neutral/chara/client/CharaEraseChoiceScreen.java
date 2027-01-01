@@ -181,6 +181,7 @@ public final class CharaEraseChoiceScreen extends Screen {
     @Override public void render(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
         long now = Util.getMillis();
         long age = now - opened;
+        if (!deciding && CharaAfterlife.erased(graphics, age)) return;
         boolean cut = cinematic();
         if (cut && age < CUT_DURATION) {
             lastCut(graphics, age / (float)CUT_DURATION);

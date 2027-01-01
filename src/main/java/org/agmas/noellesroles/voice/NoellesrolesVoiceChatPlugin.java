@@ -19,6 +19,7 @@ import org.agmas.noellesroles.role.ModRoles;
 import org.agmas.noellesroles.content.effects.TimeStopEffect;
 import org.agmas.noellesroles.content.item.RadioItem;
 import org.agmas.noellesroles.game.roles.neutral.commander.CommanderHandler;
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaSpectators;
 import org.agmas.noellesroles.game.roles.neutral.pelican.PelicanManager;
 import org.agmas.noellesroles.game.roles.neutral.cipher.CipherPlayerComponent;
 import org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity;
@@ -34,7 +35,8 @@ import java.util.UUID;
 
 public class NoellesrolesVoiceChatPlugin implements VoicechatPlugin {
   private static boolean canForwardVoiceTo(Player sender, Player receiver) {
-    return !PelicanManager.shouldCancelVoice(sender.getUUID(), receiver.getUUID());
+    return !CharaSpectators.restricted(receiver.getUUID())
+        && !PelicanManager.shouldCancelVoice(sender.getUUID(), receiver.getUUID());
   }
 
   private static final Logger LOGGER = LoggerFactory.getLogger("NoellesrolesVoiceChat");
@@ -62,6 +64,8 @@ public class NoellesrolesVoiceChatPlugin implements VoicechatPlugin {
     if (!(receiverConnection.getPlayer().getPlayer() instanceof Player receiverPlayer))
       return false;
 
+    if (CharaSpectators.restricted(senderPlayer.getUUID()) || CharaSpectators.restricted(receiverPlayer.getUUID()))
+      return true;
     var speakers = org.agmas.noellesroles.game.apocalypse.SeventhSealManager.speakers();
     if (speakers.contains(senderPlayer.getUUID()) && speakers.contains(receiverPlayer.getUUID())) return false;
     // 鹈鹕语音隔离：被吞噬的玩家只能与鹈鹕和肚子里的其他玩家语音
@@ -181,6 +185,10 @@ public class NoellesrolesVoiceChatPlugin implements VoicechatPlugin {
       if (vcplayer != null) {
         var vctplayer = vcplayer.getPlayer();
         if (vctplayer instanceof ServerPlayer player) {
+            if (CharaSpectators.restricted(player.getUUID())) {
+              event.cancel();
+              return;
+            }
             var voters = org.agmas.noellesroles.game.apocalypse.SeventhSealManager.speakers();
             if (voters.contains(player.getUUID())) {
               event.cancel();

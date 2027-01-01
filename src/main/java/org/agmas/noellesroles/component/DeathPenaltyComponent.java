@@ -17,6 +17,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.agmas.noellesroles.api.time.TimeRewindPlayback;
 import org.agmas.noellesroles.init.ModEffects;
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaSpectators;
 import org.agmas.noellesroles.role.ModRoles;
 import org.ladysnake.cca.api.v3.component.ComponentKey;
 import org.ladysnake.cca.api.v3.component.tick.ClientTickingComponent;
@@ -66,6 +67,8 @@ public class DeathPenaltyComponent implements RoleComponent, ServerTickingCompon
                         return;
                     }
                     if (limitCameraUUID != null) {
+                        // Chara 阵亡、跨维度到回溯完成之间，镜头目标可能短暂不可用。
+                        if (CharaSpectators.follows(player.getUUID(), limitCameraUUID)) return;
                         Level level = this.player.level();
                         if (level instanceof ServerLevel serverLevel) {
                             Entity cameraEntity = serverLevel.getEntity(limitCameraUUID);
@@ -392,6 +395,8 @@ public class DeathPenaltyComponent implements RoleComponent, ServerTickingCompon
                     }
                 }
                 if (limitPos != null || limitCameraUUID != null) {
+                    // 专属旁观按键随名单解除，避免复活后残留 40 tick 的移动和使用限制。
+                    if (CharaSpectators.follows(player.getUUID(), limitCameraUUID)) return;
                     if (!player.hasEffect(ModEffects.MOVE_BANED) || player.level().getGameTime() % 30 == 0) {
                         player.addEffect(new MobEffectInstance(
                                 ModEffects.MOVE_BANED,

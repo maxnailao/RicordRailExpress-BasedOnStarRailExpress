@@ -92,6 +92,8 @@
     "roles.priest.PriestDoorCollisionMixin",
     "roles.priest.PriestInWallDamageMixin",
     "roles.poisoner.PoisonerNoPoisonMixin",
+    "roles.chara.CharaDeathMixin",
+    "roles.chara.CharaSpectatorPacketMixin",
     "roles.chara.CharaShieldSoundMixin",
     "roles.chara.CharaKnifeReleaseMixin",
     "roles.chara.CharaKnifeStabMixin",
@@ -133,6 +135,13 @@
     "defaultRequire": 1
   },
   "client": [
+    "client.roles.chara.CharaAfterlifeHudMixin",
+    "client.roles.chara.CharaAfterlifeTipMixin",
+    "client.roles.chara.CharaSpectatorKeysMixin",
+    "client.roles.chara.CharaAnonymousViewMixin",
+    "client.roles.chara.CharaAfterlifeSoundMixin",
+    "client.roles.chara.CharaSpectatorMenuMixin",
+    "client.roles.chara.CharaSilhouetteMixin",
     "client.roles.chara.CharaMinecraftMetaMixin",
     "client.roles.chara.CharaKeyAccessor",
     "client.roles.chara.CharaBrokenSlotScreenMixin",

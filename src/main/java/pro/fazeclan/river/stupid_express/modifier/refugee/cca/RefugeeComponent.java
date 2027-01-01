@@ -1,6 +1,7 @@
 package pro.fazeclan.river.stupid_express.modifier.refugee.cca;
 
 import org.agmas.noellesroles.game.roles.neutral.chara.CharaMeta;
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaSpectators;
 import org.agmas.noellesroles.game.roles.neutral.chara.CharaArchiveSavedData;
 import org.agmas.noellesroles.game.roles.neutral.chara.CharaPackets;
 import org.agmas.noellesroles.game.moment.MomentType;
@@ -98,7 +99,7 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
         return true;
     }
     public void clear(){
-        clearCharaRewind();
+        clearCharaRewind("stop");
         isAnyRevivals = false;
         this.pendingRevivals.clear();
         this.pendingWho = null;
@@ -140,6 +141,10 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
 
     public boolean isCharaRewindActive() {
         return isCharaHijackActive || isNativeCharaRewindActive;
+    }
+
+    public @org.jetbrains.annotations.Nullable UUID charaRewindOwner() {
+        return isCharaRewindActive() ? charaRewindUuid : null;
     }
 
     public boolean isCharaRewindOwner(UUID id) {
@@ -201,12 +206,15 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
         }
     }
 
-    private void clearCharaRewind() {
+    private void clearCharaRewind(String action) {
         boolean active = isCharaRewindActive();
         isCharaHijackActive = isNativeCharaRewindActive = false;
         charaRewindUuid = null;
         pendingCharaRewindKind = null;
-        if (active && level instanceof ServerLevel world) MomentManager.resumeFromCharaHijack(world);
+        if (active && level instanceof ServerLevel world) {
+            CharaSpectators.finish(world, action);
+            MomentManager.resumeFromCharaHijack(world);
+        }
     }
 
     public static boolean allowsCombat(Player player) {
@@ -235,6 +243,7 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
             return;
         }
 
+        if (isCharaRewindActive()) CharaSpectators.tick(serverLevel);
         long currentTime = level.getGameTime();
         // 时停期间倒计时也冻结，否则解冻瞬间会同时触发复活与强制结束。
         boolean timeFrozen = SREGameTimeComponent.KEY.get(level).timeFrozen;
@@ -577,20 +586,20 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
     }
 
     public void onCharaRewindEraseWin() {
-        discardCharaRewind();
+        discardCharaRewind("win");
     }
 
     public void abortNativeCharaRewind() {
         if (!isNativeCharaRewindActive) return;
-        discardCharaRewind();
+        discardCharaRewind("cancel");
     }
 
-    private void discardCharaRewind() {
+    private void discardCharaRewind(String action) {
         clearSnapshots();
         suspendedAmons.clear();
         lastTime = -1;
         isPendingRestore = false;
-        clearCharaRewind();
+        clearCharaRewind(action);
         sync();
     }
 
@@ -614,7 +623,7 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
         lastTime = -1;
         String kind = pendingCharaRewindKind != null ? pendingCharaRewindKind : (isCharaHijackActive ? "hijack" : "abort");
         LoadPlayersStats();
-        clearCharaRewind();
+        clearCharaRewind("rewind");
         var packet = CharaPackets.rewind(kind, fromSec, toSec);
         for (var p : world.players()) {
             try {
@@ -1104,7 +1113,7 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
     }
 
     public void reset() {
-        clearCharaRewind();
+        clearCharaRewind("stop");
         suspendedAmons.clear();
         if (isAnyRevivals && level instanceof ServerLevel serverLevel) {
             MomentManager.resumeFromDesperado(serverLevel);
@@ -1122,6 +1131,7 @@ public class RefugeeComponent implements AutoSyncedComponent, ServerTickingCompo
 
     public static void register() {
         ServerMessageEvents.ALLOW_CHAT_MESSAGE.register(RoleChatPhases.CHAT_BAN_PHASE, (message, sender, bound) -> {
+            if (CharaSpectators.restricted(sender.getUUID())) return false;
             var gameWorld = SREGameWorldComponent.KEY.get(sender.level());
             var role = gameWorld.getRole(sender);
             if (ModRoles.isLooseEndVariant(role)

@@ -4,6 +4,7 @@ import org.agmas.noellesroles.client.transition.LooseEndCinematicClient;
 
 import org.agmas.noellesroles.game.roles.neutral.chara.CharaMeta;
 import io.wifi.starrailexpress.client.SREClient;
+import io.wifi.starrailexpress.event.AllowOtherCameraType;
 import io.wifi.starrailexpress.client.hud.TrainBottomHudLayout;
 import io.wifi.starrailexpress.api.data.RoleData;
 import net.minecraft.Util;
@@ -344,6 +345,8 @@ public final class CharaHud {
         });
         ModRoles.CHARA.setInventoryScreenExtensionFactory(CharaInventoryExtension::new);
         io.wifi.starrailexpress.client.gui.screen.ingame.LimitedInventoryScreen.NotAllowItemTakePredicates.add(CharaItems::bound);
+        AllowOtherCameraType.EVENT.register((camera, player) -> CharaAfterlife.active()
+                ? AllowOtherCameraType.ReturnCameraType.FIRST_PERSON : AllowOtherCameraType.ReturnCameraType.NO_CHANGE);
         CharaIdentityClient.register();
         CharaWorldSlashRenderer.register();
         CharaWorldEffectsRenderer.register();
@@ -362,6 +365,10 @@ public final class CharaHud {
                 (packet, ctx) -> CharaClientArchive.receive(packet));
         EntityRendererRegistry.register(ModEntities.SAVE_STAR, SaveStarEntityRenderer::new);
         ClientPlayNetworking.registerGlobalReceiver(CharaPackets.State.ID, (packet, ctx) -> {
+            if (packet.data().contains("afterlife")) {
+                CharaAfterlife.receive(packet.data());
+                return;
+            }
             if (packet.data().hasUUID("knifeActor")) {
                 CharaKnifeAnim.receive(ctx.client(), packet.data());
                 return;
@@ -373,6 +380,7 @@ public final class CharaHud {
                 return;
             }
             if (packet.data().getBoolean("charaRoundStart")) {
+                CharaAfterlife.clear();
                 sentKillerInstinct = false;
                 CharaInventoryExtension.resetNotebook();
                 clearCrossRole();
@@ -417,6 +425,7 @@ public final class CharaHud {
                 }
             }
             else if (packet.data().contains("dialogue")) {
+                if (CharaAfterlife.active()) return;
                 if ("genocide_locked_chara".equals(packet.data().getString("dialogue"))) CharaGenocideHud.lock();
                 CharaDialogueOverlay.receive(packet.data());
             }
@@ -444,9 +453,14 @@ public final class CharaHud {
         });
         ClientPlayNetworking.registerGlobalReceiver(CharaPackets.Effect.ID,
                 (packet, ctx) -> {
-                    if (ctx.client().screen instanceof CharaEraseChoiceScreen
-                            && (packet.scene() == CharaPackets.Scene.ERASE || packet.scene() == CharaPackets.Scene.CLEAR))
-                        ctx.client().setScreen(null);
+                    if (packet.scene() == CharaPackets.Scene.ERASE || packet.scene() == CharaPackets.Scene.CLEAR) {
+                        CharaAfterlife.endWait();
+                        if (ctx.client().screen instanceof CharaEraseChoiceScreen) ctx.client().setScreen(null);
+                    }
+                    if (packet.scene() == CharaPackets.Scene.WAIT && CharaAfterlife.won()) {
+                        CharaAfterlife.waitForErase();
+                        return;
+                    }
                     switch (packet.scene()) {
                         case CHOICE, WAIT, CONTRACT -> ctx.client().setScreen(new CharaEraseChoiceScreen(
                                 packet.scene() == CharaPackets.Scene.CONTRACT, packet.scene() != CharaPackets.Scene.WAIT));
@@ -465,6 +479,7 @@ public final class CharaHud {
                 });
         net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientWorldEvents.AFTER_CLIENT_WORLD_CHANGE.register(
                 (client, world) -> {
+                    CharaAfterlife.clear();
                     CharaMusicClient.reset(true);
                     CharaGestureSensor.resetRound();
                     CharaDialogueOverlay.clear();
@@ -479,6 +494,7 @@ public final class CharaHud {
                     target = -1;
                 });
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+            CharaAfterlife.clear();
             CharaWindowMeta.onDisconnect(client);
             CharaGestureSensor.resetRound();
             CharaMusicClient.reset(true);
@@ -495,6 +511,7 @@ public final class CharaHud {
             held = 0;
         });
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            CharaAfterlife.tick(client);
             CharaWindowMeta.tick(client);
             if (!client.isPaused()) tickEscape(client);
             syncKillerInstinct(client);
@@ -540,6 +557,7 @@ public final class CharaHud {
                 return;
             }
             if (client.options.hideGui || client.screen instanceof CharaEraseChoiceScreen) return;
+            if (CharaAfterlife.render(graphics)) return;
             float partialTick = delta.getGameTimeDeltaPartialTick(true);
             render(graphics, client, partialTick);
             renderCrossRole(graphics, partialTick);
@@ -554,6 +572,7 @@ public final class CharaHud {
                 CharaScreenSensor.onScreenOpened(screen);
                 net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.afterRender(screen).register(
                         (rendered, graphics, mouseX, mouseY, partialTick) -> {
+                            if (CharaAfterlife.active() || CharaAfterlife.won() && rendered instanceof CharaEraseChoiceScreen) return;
                             if (CharaCombatOverlay.erasing()) CharaCombatOverlay.render(graphics, client.font);
                             else {
                                 CharaDialogueOverlay.renderOverScreen(rendered, graphics, mouseX, mouseY);

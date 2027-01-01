@@ -134,6 +134,7 @@ public final class CharaGenocideHud {
     }
 
     static void update(CompoundTag tag) {
+        CharaAfterlife.progress(tag);
         owner = tag.getUUID("owner");
         viewer = tag.getInt("viewer");
         initial = tag.getInt("initial");
@@ -142,6 +143,7 @@ public final class CharaGenocideHud {
         survivors = tag.getInt("survivors");
         setTime(Math.max(0, tag.getInt("time")));
         totalTicks = tag.getInt("duration");
+        if (CharaAfterlife.active()) return;
         int bonus = tag.getInt("bonus");
         if (bonus > 0) {
             bonusAt = Util.getMillis();
@@ -181,13 +183,15 @@ public final class CharaGenocideHud {
         lastTickMs = Util.getMillis();
         int seconds = (value + 19) / 20;
         if (seconds > 10) lastBeat = 11;
-        if (seconds > 0 && seconds < lastBeat && CharaEffects.isGenocideActive()) {
+        if (seconds > 0 && seconds < lastBeat && !CharaAfterlife.active() && CharaEffects.isGenocideActive()) {
             lastBeat = seconds;
             triggerInvert(.42F);
             sound(SoundEvents.WARDEN_HEARTBEAT, .65F, 1);
             sound(CharaSounds.UI_HOVER, .22F, 1.2F);
         }
     }
+
+    static int secondsLeft() { return (timeTicks + 19) / 20; }
 
     static int tier() {
         return judges <= 1 || timeTicks <= 600 ? 3 : judges < initial ? 2 : 1;
@@ -204,6 +208,7 @@ public final class CharaGenocideHud {
         if (mc.isPaused()) return;
         if (!timerPaused(mc))
             setTime(Math.max(0, timeTicks - 1));
+        if (CharaAfterlife.active()) return;
         if (echo && Util.getMillis() - fell >= 150) {
             echo = false;
             sound(CharaSounds.HEART_SHATTER, .24F, .6F);
