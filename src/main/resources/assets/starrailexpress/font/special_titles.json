@@ -76,6 +76,13 @@
       "ascent": 9,
       "height": 12,
       "chars": ["\uE79A"]
+    },
+    {
+      "type": "bitmap",
+      "file": "starrailexpress:title/chaodabei.png",
+      "ascent": 9,
+      "height": 10,
+      "chars": ["\uE79B"]
     }
   ]
 }
