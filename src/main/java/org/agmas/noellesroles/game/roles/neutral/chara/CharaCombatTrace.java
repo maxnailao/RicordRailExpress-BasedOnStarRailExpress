@@ -11,6 +11,7 @@ import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.agmas.noellesroles.content.entity.GhostPhantomEntity;
@@ -176,22 +177,23 @@ public final class CharaCombatTrace {
     }
 
     static @Nullable Entity pick(Player owner, Predicate<Entity> filter, ToDoubleFunction<Entity> range) {
-        return pick(owner, filter, range, PERFECT, true);
+        var hit = pick(owner, filter, range, PERFECT, true);
+        return hit == null ? null : hit.getEntity();
     }
 
-    static @Nullable Entity aim(Player owner, Predicate<Entity> filter, double range) {
+    static @Nullable EntityHitResult aim(Player owner, Predicate<Entity> filter, double range) {
         return pick(owner, filter, e -> range, range, false);
     }
 
-    private static @Nullable Entity pick(Player owner, Predicate<Entity> filter, ToDoubleFunction<Entity> range,
-                                         double maxReach, boolean knife) {
+    private static @Nullable EntityHitResult pick(Player owner, Predicate<Entity> filter, ToDoubleFunction<Entity> range,
+                                                  double maxReach, boolean knife) {
         var eye = owner.getEyePosition();
         var look = owner.getLookAngle();
         var tip = clip(owner, eye, eye.add(look.scale(maxReach)));
         double tipDistanceSq = eye.distanceToSqr(tip);
         if (tipDistanceSq < 1.0E-8) return null;
         var area = owner.getBoundingBox().expandTowards(tip.subtract(eye)).inflate(1);
-        Entity best = null;
+        EntityHitResult best = null;
         double closest = Double.POSITIVE_INFINITY;
         for (var entity : owner.level().getEntities(owner, area, filter)) {
             double reach = range.applyAsDouble(entity);
@@ -205,8 +207,8 @@ public final class CharaCombatTrace {
             // 准星直指的目标优先于只擦到容差边缘的旁人。
             double score = eye.distanceToSqr(hit) + (direct ? 0 : maxReach * maxReach + 1);
             if (score < closest || score == closest && best != null
-                    && entity.getUUID().compareTo(best.getUUID()) < 0) {
-                best = entity;
+                    && entity.getUUID().compareTo(best.getEntity().getUUID()) < 0) {
+                best = new EntityHitResult(entity, hit);
                 closest = score;
             }
         }

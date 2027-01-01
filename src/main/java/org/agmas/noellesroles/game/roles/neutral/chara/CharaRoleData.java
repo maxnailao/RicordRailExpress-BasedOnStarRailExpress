@@ -795,10 +795,11 @@ public final class CharaRoleData extends SimpleRoleData {
         round.writeKnifeTargets(p, tag);
         tag.putInt("riposte", (int) Math.max(0, riposteUntil - now));
         tag.putInt("frenzy", (int) Math.max(0, frenzyUntil - now));
-        tag.putInt("gCheckCd", (int) Math.max(0, huntCheckReadyAt - now));
-        tag.putInt("gBreakCd", (int) Math.max(0, breakReadyAt - now));
-        tag.putInt("gEraseCd", (int) Math.max(0, eraseReadyAt - now));
-        tag.putInt("gGlobalCd", (int) Math.max(0, genocideActGlobalAt - now));
+        long shared = Math.max(0, genocideActGlobalAt - now);
+        tag.putInt("gCheckCd", (int) Math.max(shared, huntCheckReadyAt - now));
+        tag.putInt("gBreakCd", (int) Math.max(shared, breakReadyAt - now));
+        tag.putInt("gEraseCd", (int) Math.max(shared, eraseReadyAt - now));
+        tag.putInt("gGlobalCd", (int) shared);
         tag.putInt("bellsLeft", Math.max(0, 2 - CharaMeta.bellCutsUsed(p.serverLevel())));
         tag.putBoolean("nearCorpse", nearCorpse);
         tag.putInt("loadLock", (int) Math.max(0, loadLockUntil - now));

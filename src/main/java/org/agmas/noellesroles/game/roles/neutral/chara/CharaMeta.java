@@ -389,7 +389,7 @@ public final class CharaMeta {
             return clip(caster, from, slash.to(index));
         }
     }
-    private record PreyMark(UUID ownerId, long until) {}
+    private record PreyMark(UUID ownerId, UUID targetId) {}
     public static final int SLOT_BREAK_SHOP_TICKS = 11 * 20;
 
     private static final class BrokenSlot {
@@ -406,7 +406,7 @@ public final class CharaMeta {
             this.keyItem = keyItem;
         }
     }
-    private final Map<UUID, PreyMark> preyMarks = new HashMap<>();
+    private final Map<PreyMark, Long> preyMarks = new HashMap<>();
     private final Map<UUID, BrokenSlot> brokenSlots = new HashMap<>();
     private Vec3 armedBellPos;
     private final Map<UUID, Long> cuts = new HashMap<>();
@@ -695,8 +695,8 @@ public final class CharaMeta {
         var vulnerable = new ListTag();
         long now = owner.level().getGameTime();
         var ids = new HashSet<UUID>();
-        preyMarks.forEach((id, mark) -> {
-            if (mark.until > now && owner.getUUID().equals(mark.ownerId)) ids.add(id);
+        preyMarks.forEach((mark, until) -> {
+            if (until > now && owner.getUUID().equals(mark.ownerId)) ids.add(mark.targetId);
         });
         brokenSlots.forEach((id, slot) -> {
             if (slot.until > now) ids.add(id);
@@ -809,8 +809,10 @@ public final class CharaMeta {
 
     public static boolean isPreyMarkedBy(Level level, @Nullable UUID viewerId, UUID targetId) {
         var round = ROUNDS.get(level);
-        var mark = round == null ? null : round.preyMarks.get(targetId);
-        return mark != null && mark.until > level.getGameTime() && (viewerId == null || viewerId.equals(mark.ownerId));
+        if (round == null) return false;
+        long now = level.getGameTime();
+        if (viewerId != null) return round.preyMarks.getOrDefault(new PreyMark(viewerId, targetId), 0L) > now;
+        return round.preyMarks.entrySet().stream().anyMatch(e -> targetId.equals(e.getKey().targetId) && e.getValue() > now);
     }
 
     private static void switchSlot(ServerPlayer target, int slot) {
@@ -846,7 +848,7 @@ public final class CharaMeta {
 
     private void tickBrokenSlots(ServerLevel level) {
         long now = level.getGameTime();
-        if (preyMarks.values().removeIf(mark -> mark.until <= now)) knifeRevision++;
+        if (preyMarks.values().removeIf(until -> until <= now)) knifeRevision++;
         if (vulnerableUntil.values().removeIf(until -> until <= now)) knifeRevision++;
         if (brokenSlots.isEmpty() && cuts.isEmpty()) return;
         each(level, p -> {
@@ -865,8 +867,14 @@ public final class CharaMeta {
 
     public static void tamperBell(ServerPlayer player, BlockPos bellPos) {
         var data = data(player);
+        if (data == null || data.level < 7 || !active(player) || isHeldSlotBroken(player)) return;
+        var hit = CharaItems.aimedBell(player);
+        if (hit != null && hit.getBlockPos().equals(bellPos)) armBell(player, data, bellPos);
+    }
+
+    static void armBell(ServerPlayer player, CharaRoleData data, BlockPos bellPos) {
         long now = player.level().getGameTime();
-        if (data == null || data.level < 7 || !active(player) || now < data.bellCutReadyAt) return;
+        if (now < data.bellCutReadyAt) return;
         if (data.refugeeHijack || RefugeeComponent.KEY.get(player.level()).isCharaRewindActive()) {
             interceptMeetingDuringHijack(player.serverLevel(), player);
             return;
@@ -1008,7 +1016,7 @@ public final class CharaMeta {
         String kind = gun ? "gun" : weapon ? "weapon" : "free";
         data.huntRecords.put(name, kind + "|" + shields + "|" + (judge != null ? 1 : 0)
                 + "|" + (judge != null && judge.miss ? 1 : 0));
-        round.preyMarks.put(target.getUUID(), new PreyMark(owner.getUUID(), now + 160));
+        round.preyMarks.put(new PreyMark(owner.getUUID(), target.getUUID()), now + 160);
         round.knifeRevision++;
         data.huntCheckReadyAt = now + (data.notebook.review(target) || isGenocideOwner(owner) ? 180 : 360);
         data.genocideActGlobalAt = now + 30;
@@ -1035,7 +1043,7 @@ public final class CharaMeta {
         CharaCrossRole.encounter(owner, target);
     }
 
-    static void castSlotBreak(ServerPlayer owner, ServerPlayer target, CharaRoleData data, long now) {
+    static void castSlotBreak(ServerPlayer owner, ServerPlayer target, Vec3 end, CharaRoleData data, long now) {
         data.breakReadyAt = now + (isGenocideOwner(owner) ? 280 : 440);
         data.genocideActGlobalAt = now + 30;
         if (parry(target, owner)) {
@@ -1057,8 +1065,7 @@ public final class CharaMeta {
         switchSlot(target, alt);
         round.syncBroken(target, true);
         flashVessel(target, owner);
-        var start = owner.getEyePosition().add(owner.getLookAngle().scale(.5));
-        var end = target.position().add(0, 1, 0);
+        var start = owner.getEyePosition();
         round.broadcastSlash(owner.serverLevel(), new CharaPackets.Slash(start, end, start, start, now, true));
         CharaPackets.fx(target, CharaPackets.FxType.SLOT_BREAK, end);
         soundWorld(target, CharaSounds.CUT_BUTTON);
@@ -1210,7 +1217,7 @@ public final class CharaMeta {
                 GameUtils.killPlayer(target, true, caster, ERASE_SLASH);
                 // 击杀赏金回调需要先读取猎物印记。
                 if (shielded && isPreyMarkedBy(level, caster.getUUID(), target.getUUID())) {
-                    preyMarks.remove(target.getUUID());
+                    preyMarks.remove(new PreyMark(caster.getUUID(), target.getUUID()));
                     knifeRevision++;
                 }
                 if (!GameUtils.isPlayerAliveAndSurvival(target)) {
@@ -1889,8 +1896,7 @@ public final class CharaMeta {
         round.peace.stashedWeapons.remove(id);
         round.peace.redeemedKillers.remove(id);
         if (round.peace.pacifiedKillers.remove(id)) syncPacifiedToKillers(level);
-        boolean changed = round.preyMarks.remove(id) != null;
-        changed |= round.preyMarks.values().removeIf(mark -> mark.ownerId.equals(id));
+        boolean changed = round.preyMarks.keySet().removeIf(mark -> mark.ownerId.equals(id) || mark.targetId.equals(id));
         round.vision.bellRevealed.remove(id);
         var broken = round.brokenSlots.remove(id);
         var seal = round.cuts.remove(id);

@@ -27,9 +27,11 @@ import net.minecraft.world.item.UseAnim;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import org.agmas.noellesroles.game.roles.neutral.roulette_devil.RouletteDevilRole;
 import org.agmas.noellesroles.init.ModItems;
@@ -123,7 +125,7 @@ public final class CharaItems {
     }
 
     public static boolean weapon(ItemStack stack) {
-        return gun(stack) || contraband(stack) || stack.getItem() instanceof KnifeItem || stack.is(TMMItems.BAT)
+        return gun(stack) || contraband(stack) || stack.is(TMMItems.BAT)
                 || stack.is(TMMItems.NUNCHUCK) || stack.is(ModItems.BATON);
     }
 
@@ -147,15 +149,31 @@ public final class CharaItems {
         return false;
     }
 
-    static ServerPlayer aim(ServerPlayer owner, double range) {
-        return (ServerPlayer) CharaCombatTrace.aim(owner, entity -> entity instanceof ServerPlayer target
+    private static EntityHitResult aimedPlayer(ServerPlayer owner, double range) {
+        return CharaCombatTrace.aim(owner, entity -> entity instanceof ServerPlayer target
                 && GameUtils.isPlayerAliveAndSurvival(target)
                 && (CharaMeta.isGenocideOwner(owner) || RouletteDevilRole.canTarget(target)), range);
     }
 
+    static ServerPlayer aim(ServerPlayer owner, double range) {
+        var hit = aimedPlayer(owner, range);
+        return hit == null ? null : (ServerPlayer) hit.getEntity();
+    }
+
+    static BlockHitResult aimedBell(ServerPlayer owner) {
+        // 原版 pick 使用头部插值，快速转向时可能与本次 ACT 的朝向不同。
+        var eye = owner.getEyePosition();
+        var hit = owner.level().clip(new ClipContext(eye, eye.add(owner.getLookAngle().scale(5.5)),
+                ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, owner));
+        if (hit.getType() != HitResult.Type.BLOCK || hit.isInside()
+                || !owner.level().getBlockState(hit.getBlockPos()).is(Blocks.BELL)) return null;
+        var target = aimedPlayer(owner, 10);
+        return target != null && eye.distanceToSqr(target.getLocation()) < eye.distanceToSqr(hit.getLocation()) ? null : hit;
+    }
+
     public static void genocideAct(ServerPlayer owner) {
         var data = CharaRole.data(owner);
-        if (data == null || data.level < 2 || !CharaRole.active(owner)) return;
+        if (data == null || data.level < 2 || !CharaRole.active(owner) || CharaMeta.isHeldSlotBroken(owner)) return;
         if (owner.isShiftKeyDown()) {
             var choices = CharaPackets.GenocideChoice.values();
             var next = choices[(data.genocideActMode.ordinal() + 1) % choices.length];
@@ -164,9 +182,9 @@ public final class CharaItems {
             owner.playNotifySound(CharaSounds.UI_SELECT, SoundSource.PLAYERS, .5F, 1F);
             return;
         }
-        if (data.level >= 7 && owner.pick(5.5, 0, false) instanceof BlockHitResult hit
-                && hit.getType() == HitResult.Type.BLOCK && owner.level().getBlockState(hit.getBlockPos()).is(Blocks.BELL)) {
-            CharaMeta.tamperBell(owner, hit.getBlockPos());
+        var bell = data.level >= 7 ? aimedBell(owner) : null;
+        if (bell != null) {
+            CharaMeta.armBell(owner, data, bell.getBlockPos());
             return;
         }
         long now = owner.level().getGameTime();
@@ -179,8 +197,8 @@ public final class CharaItems {
             }
             case BREAK -> {
                 if (now < data.breakReadyAt) return;
-                var target = aim(owner, 8.5);
-                if (target != null) CharaMeta.castSlotBreak(owner, target, data, now);
+                var hit = aimedPlayer(owner, 8.5);
+                if (hit != null) CharaMeta.castSlotBreak(owner, (ServerPlayer) hit.getEntity(), hit.getLocation(), data, now);
             }
             case ERASE -> {
                 if (now >= data.eraseReadyAt) CharaMeta.castEraseSlash(owner, data, now);
@@ -190,7 +208,7 @@ public final class CharaItems {
 
     static void act(ServerPlayer owner) {
         var data = CharaRole.data(owner);
-        if (data == null || data.level != 1 || !CharaRole.active(owner)) return;
+        if (data == null || data.level != 1 || !CharaRole.active(owner) || CharaMeta.isHeldSlotBroken(owner)) return;
         if (owner.isShiftKeyDown()) {
             data.choose(switch (data.actMode) {
                 case CHECK -> CharaPackets.Choice.PROTECT;
