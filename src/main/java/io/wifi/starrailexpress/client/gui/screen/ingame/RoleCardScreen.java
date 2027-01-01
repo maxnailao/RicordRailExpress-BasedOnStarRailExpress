@@ -452,18 +452,19 @@ public class RoleCardScreen extends Screen {
             g.drawCenteredString(font, VintageTrainTicketTheme.clampText(font, status, w - 4),
                     cx, textY + 11, statusCol);
 
-            // 今日使用额度
-            boolean limitOn = cfg != null && cfg.enableDailyCardLimit;
+            // 今日使用额度（优先采用管理员设置的个人独立上限）
             var bp = minecraft.player == null ? null : ClientPlayerDataCache.backpack(minecraft.player.getUUID());
             if (bp != null) {
                 boolean sameDay = java.time.LocalDate.now().toString().equals(bp.dailyUsageDay);
                 int usedToday = !sameDay ? 0
                         : (kind.type() == null ? Math.max(0, bp.dailySelfSelectUses)
                                 : Math.max(0, bp.dailyCardUses.getOrDefault(kind.type(), 0)));
-                int cap = cfg == null ? 2
-                        : (kind.type() == null ? cfg.dailySelfSelectCardLimit : cfg.dailyFactionCardLimit);
-                String quotaText = (limitOn && cap > 0) ? ("今日 " + usedToday + "/" + cap) : "今日不限";
-                int quotaCol = (limitOn && cap > 0 && usedToday >= cap)
+                int effCap = kind.type() == null
+                        ? io.wifi.starrailexpress.backpack.DailyCardUsage.getEffectiveSelfSelectLimit(bp)
+                        : io.wifi.starrailexpress.backpack.DailyCardUsage.getEffectiveFactionLimit(bp, kind.type());
+                String quotaText = effCap < 0 ? "今日不限"
+                        : (effCap == 0 ? "今日禁用" : ("今日 " + usedToday + "/" + effCap));
+                int quotaCol = (effCap >= 0 && usedToday >= effCap)
                         ? VintageTrainTicketTheme.STAMP_CRIMSON
                         : VintageTrainTicketTheme.INK_MUTED;
                 g.drawCenteredString(font, VintageTrainTicketTheme.clampText(font, quotaText, w - 4),

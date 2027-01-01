@@ -124,6 +124,7 @@ public class SRE extends StarRailExpressID implements ModInitializer {
         SREPayloadRegister.registerPayloadTypes();
         SREReceiverRegister.registerGlobalReceivers();
         io.wifi.starrailexpress.content.command.AdminManageCommand.registerReceivers();
+        io.wifi.starrailexpress.content.command.CardLimitCommand.registerReceivers();
         initScheduler();
         initCCAAuto();
         initSkinsNetworkSync();

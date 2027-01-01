@@ -3,17 +3,29 @@ package io.wifi.starrailexpress.content.command;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.BoolArgumentType;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
+import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.suggestion.SuggestionProvider;
 import io.wifi.starrailexpress.SREConfig;
 import io.wifi.starrailexpress.backpack.BackpackManager;
+import io.wifi.starrailexpress.backpack.DailyCardUsage;
+import io.wifi.starrailexpress.network.PlayerCardQuotaQueryC2SPayload;
+import io.wifi.starrailexpress.network.PlayerCardQuotaSnapshotS2CPayload;
+import io.wifi.starrailexpress.network.PlayerCardQuotaUpdateC2SPayload;
+import io.wifi.starrailexpress.progression.ProgressionState.FactionCardType;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
+import java.util.List;
 
 /**
  * 管理员动态调整「每人每天卡片使用上限」与重置今日额度的专用命令（权限 2 即可，配套 {@code CardLimitConfigScreen} GUI）。
@@ -30,7 +42,60 @@ import java.util.Collection;
  */
 public final class CardLimitCommand {
 
+    private static final SuggestionProvider<CommandSourceStack> CARD_SUGGESTIONS = (ctx, b) -> {
+        List<String> list = new ArrayList<>();
+        list.add("selfselect");
+        for (FactionCardType t : FactionCardType.values()) {
+            if (t != FactionCardType.NONE) list.add(t.questKey);
+        }
+        return SharedSuggestionProvider.suggest(list, b);
+    };
+
     private CardLimitCommand() {
+    }
+
+    /** 注册管理员 GUI 查询与修改个人每日用卡次数的服务端网络包接收器。 */
+    public static void registerReceivers() {
+        ServerPlayNetworking.registerGlobalReceiver(PlayerCardQuotaQueryC2SPayload.ID, (payload, context) -> {
+            ServerPlayer viewer = context.player();
+            context.server().execute(() -> {
+                if (viewer == null || !viewer.hasPermissions(2)) {
+                    return;
+                }
+                sendSnapshot(viewer);
+            });
+        });
+        ServerPlayNetworking.registerGlobalReceiver(PlayerCardQuotaUpdateC2SPayload.ID, (payload, context) -> {
+            ServerPlayer viewer = context.player();
+            context.server().execute(() -> {
+                if (viewer == null || !viewer.hasPermissions(2)) {
+                    return;
+                }
+                MinecraftServer server = viewer.getServer();
+                if (server == null) {
+                    return;
+                }
+                ServerPlayer target = server.getPlayerList().getPlayer(payload.targetUuid());
+                if (target != null) {
+                    BackpackManager.applyPlayerCardQuota(target, payload.used(), payload.limitOverrides());
+                }
+                sendSnapshot(viewer);
+            });
+        });
+    }
+
+    private static void sendSnapshot(ServerPlayer viewer) {
+        MinecraftServer server = viewer.getServer();
+        if (server == null) {
+            return;
+        }
+        List<ServerPlayer> online = new ArrayList<>(server.getPlayerList().getPlayers());
+        online.sort(Comparator.comparing(p -> p.getName().getString(), String.CASE_INSENSITIVE_ORDER));
+        List<PlayerCardQuotaSnapshotS2CPayload.PlayerQuota> rows = new ArrayList<>(online.size());
+        for (ServerPlayer p : online) {
+            rows.add(BackpackManager.buildPlayerQuotaSnapshot(p));
+        }
+        ServerPlayNetworking.send(viewer, new PlayerCardQuotaSnapshotS2CPayload(rows));
     }
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
@@ -81,7 +146,29 @@ public final class CardLimitCommand {
                         .then(Commands.argument("targets", EntityArgument.players())
                                 .executes(ctx -> resetTargets(
                                         ctx.getSource(),
-                                        EntityArgument.getPlayers(ctx, "targets"))))));
+                                        EntityArgument.getPlayers(ctx, "targets")))))
+                .then(Commands.literal("player")
+                        .then(Commands.argument("targets", EntityArgument.players())
+                                .then(Commands.literal("clear")
+                                        .executes(ctx -> clearPlayerOverrides(
+                                                ctx.getSource(),
+                                                EntityArgument.getPlayers(ctx, "targets"))))
+                                .then(Commands.argument("card", StringArgumentType.word())
+                                        .suggests(CARD_SUGGESTIONS)
+                                        .then(Commands.literal("limit")
+                                                .then(Commands.argument("value", IntegerArgumentType.integer(-2, 99))
+                                                        .executes(ctx -> setPlayerCardLimit(
+                                                                ctx.getSource(),
+                                                                EntityArgument.getPlayers(ctx, "targets"),
+                                                                StringArgumentType.getString(ctx, "card"),
+                                                                IntegerArgumentType.getInteger(ctx, "value")))))
+                                        .then(Commands.literal("used")
+                                                .then(Commands.argument("value", IntegerArgumentType.integer(0, 99))
+                                                        .executes(ctx -> setPlayerCardUsed(
+                                                                ctx.getSource(),
+                                                                EntityArgument.getPlayers(ctx, "targets"),
+                                                                StringArgumentType.getString(ctx, "card"),
+                                                                IntegerArgumentType.getInteger(ctx, "value")))))))));
     }
 
     private static int showStatus(CommandSourceStack source) {
@@ -176,6 +263,51 @@ public final class CardLimitCommand {
         }
         source.sendSuccess(() -> Component.literal(
                 "§a已重置 " + targets.size() + " 名玩家的今日职业卡与自选卡已用次数。"), true);
+        return targets.size();
+    }
+
+    private static int clearPlayerOverrides(CommandSourceStack source, Collection<ServerPlayer> targets) {
+        for (ServerPlayer target : targets) {
+            BackpackManager.clearDailyCardLimitOverrides(target);
+        }
+        source.sendSuccess(() -> Component.literal(
+                "§a已清除 " + targets.size() + " 名玩家的独立每日用卡上限（恢复跟随全服默认）。"), true);
+        return targets.size();
+    }
+
+    private static int setPlayerCardLimit(CommandSourceStack source, Collection<ServerPlayer> targets,
+            String rawCard, int value) {
+        boolean isSelf = "selfselect".equalsIgnoreCase(rawCard);
+        FactionCardType type = isSelf ? null : FactionCardType.fromString(rawCard);
+        if (!isSelf && type == FactionCardType.NONE) {
+            source.sendFailure(Component.literal("未知卡片类型：" + rawCard + "（可用：selfselect / civilian / killer / neutral / neutral_for_killer）"));
+            return 0;
+        }
+        int norm = DailyCardUsage.normalizeOverride(value);
+        for (ServerPlayer target : targets) {
+            BackpackManager.setDailyCardLimitOverride(target, type, norm);
+        }
+        String label = norm == DailyCardUsage.LIMIT_FOLLOW_GLOBAL ? "跟随全服"
+                : (norm == DailyCardUsage.LIMIT_UNLIMITED ? "不限次数"
+                        : (norm == 0 ? "禁止使用(0次/天)" : (norm + " 次/天")));
+        source.sendSuccess(() -> Component.literal(
+                "§a已将 " + targets.size() + " 名玩家的 [" + rawCard + "] 每日上限设为：" + label), true);
+        return targets.size();
+    }
+
+    private static int setPlayerCardUsed(CommandSourceStack source, Collection<ServerPlayer> targets,
+            String rawCard, int value) {
+        boolean isSelf = "selfselect".equalsIgnoreCase(rawCard);
+        FactionCardType type = isSelf ? null : FactionCardType.fromString(rawCard);
+        if (!isSelf && type == FactionCardType.NONE) {
+            source.sendFailure(Component.literal("未知卡片类型：" + rawCard + "（可用：selfselect / civilian / killer / neutral / neutral_for_killer）"));
+            return 0;
+        }
+        for (ServerPlayer target : targets) {
+            BackpackManager.setDailyCardUsed(target, type, value);
+        }
+        source.sendSuccess(() -> Component.literal(
+                "§a已将 " + targets.size() + " 名玩家的 [" + rawCard + "] 今日已用次数设为：" + value), true);
         return targets.size();
     }
 

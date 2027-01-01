@@ -64,7 +64,7 @@ public class CardLimitConfigScreen extends Screen {
     protected void init() {
         super.init();
         panelW = Math.min(444, width - 16);
-        panelH = Math.min(252, height - 16);
+        panelH = Math.min(276, height - 16);
         panelX = (width - panelW) / 2;
         panelY = (height - panelH) / 2;
 
@@ -74,6 +74,7 @@ public class CardLimitConfigScreen extends Screen {
         int row3Y = panelY + 92;
         int row4Y = panelY + 124;
         int rowResetY = panelY + 178;
+        int rowPlayerY = panelY + 204;
 
         // 1. 总开关按钮
         toggleBtn = addRenderableWidget(Button.builder(toggleLabel(), b -> {
@@ -180,6 +181,13 @@ public class CardLimitConfigScreen extends Screen {
             sendCommand("sre:cardlimit reset");
             showToast("§a已重置全服在线玩家今日的用卡次数");
         }).pos(rightAreaX + 118, rowResetY).size(132, 20).build());
+
+        // 5.5 玩家独立次数设置入口
+        addRenderableWidget(Button.builder(Component.literal("§e进入玩家独立用卡次数设置 →"), b -> {
+            if (minecraft != null) {
+                minecraft.setScreen(new PlayerCardLimitScreen(parent));
+            }
+        }).pos(rightAreaX, rowPlayerY).size(250, 20).build());
 
         // 6. 底部按钮：返回 / 刷新读取 / 保存并生效
         int bottomY = panelY + panelH - 26;
@@ -304,6 +312,7 @@ public class CardLimitConfigScreen extends Screen {
 
         LobbySubscreenRenderer.divider(g, panelX + 10, panelY + 170, panelW - 20);
         g.drawString(font, "今日额度重置：", labelX, panelY + 184, LobbyUiTheme.TEXT_DIM, false);
+        g.drawString(font, "单玩家独立设置：", labelX, panelY + 210, LobbyUiTheme.TEXT_DIM, false);
 
         LobbySubscreenRenderer.divider(g, panelX + 10, panelY + panelH - 32, panelW - 20);
         if (System.currentTimeMillis() < statusToastUntil && !statusToast.isEmpty()) {

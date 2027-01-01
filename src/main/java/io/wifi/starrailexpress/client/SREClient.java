@@ -584,6 +584,10 @@ public class SREClient implements ClientModInitializer {
                 io.wifi.starrailexpress.network.AdminInspectS2CPayload.ID,
                 (payload, context) -> context.client().execute(() ->
                         io.wifi.starrailexpress.client.data.AdminInspectCache.apply(payload)));
+        ClientPlayNetworking.registerGlobalReceiver(
+                io.wifi.starrailexpress.network.PlayerCardQuotaSnapshotS2CPayload.ID,
+                (payload, context) -> context.client().execute(() ->
+                        io.wifi.starrailexpress.client.data.PlayerCardQuotaCache.apply(payload)));
 
         ClientPlayNetworking.registerGlobalReceiver(IsLobbyConfigPayload.ID, (payload, context) -> {
             SREClient.isInLobby = payload.isLobby();

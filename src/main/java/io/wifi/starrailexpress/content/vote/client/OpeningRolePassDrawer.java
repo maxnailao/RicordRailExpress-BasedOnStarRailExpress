@@ -648,7 +648,7 @@ public final class OpeningRolePassDrawer {
         int cooldown = cooldownOf(kind);
         int usedToday = dailyUsedOf(kind);
         int dailyCap = dailyCapOf(kind);
-        boolean limitReached = dailyCap > 0 && usedToday >= dailyCap;
+        boolean limitReached = dailyCap >= 0 && usedToday >= dailyCap;
         boolean playerGateFail = kind.type == FactionCardType.KILLER && onlinePlayerCount() > 0
                 && onlinePlayerCount() < BackpackManager.KILLER_CARD_MIN_PLAYERS;
         boolean usable = used || (count > 0 && cooldown <= 0 && !limitReached && !playerGateFail);
@@ -740,7 +740,7 @@ public final class OpeningRolePassDrawer {
             status = "冷却 " + cooldown + " 局";
             statusCol = SRETheme.AMBER;
         } else if (limitReached) {
-            status = "今日上限已满";
+            status = dailyCap == 0 ? "今日已禁用" : "今日上限已满";
             statusCol = SRETheme.RED;
         } else if (playerGateFail) {
             status = "需 " + BackpackManager.KILLER_CARD_MIN_PLAYERS + " 人局";
@@ -1151,8 +1151,8 @@ public final class OpeningRolePassDrawer {
             return;
         }
         int cap = dailyCapOf(kind);
-        if (cap > 0 && dailyUsedOf(kind) >= cap) {
-            showToast(kind.name + "今日使用次数已满", SRETheme.RED);
+        if (cap >= 0 && dailyUsedOf(kind) >= cap) {
+            showToast(cap == 0 ? (kind.name + "今日已禁用") : (kind.name + "今日使用次数已满"), SRETheme.RED);
             playSound(SoundEvents.VILLAGER_NO, 1.0F, 0.40F);
             return;
         }
@@ -1382,11 +1382,18 @@ public final class OpeningRolePassDrawer {
     }
 
     private static int dailyCapOf(PassKind kind) {
+        BackpackState bp = localBackpack();
+        if (bp != null) {
+            return kind.type == null
+                    ? io.wifi.starrailexpress.backpack.DailyCardUsage.getEffectiveSelfSelectLimit(bp)
+                    : io.wifi.starrailexpress.backpack.DailyCardUsage.getEffectiveFactionLimit(bp, kind.type);
+        }
         SREConfig cfg = SREConfig.HANDLER.instance();
         if (cfg == null || !cfg.enableDailyCardLimit) {
-            return 0;
+            return -1;
         }
-        return kind.type == null ? Math.max(0, cfg.dailySelfSelectCardLimit) : Math.max(0, cfg.dailyFactionCardLimit);
+        int cap = kind.type == null ? cfg.dailySelfSelectCardLimit : cfg.dailyFactionCardLimit;
+        return cap <= 0 ? -1 : cap;
     }
 
     private static int onlinePlayerCount() {
