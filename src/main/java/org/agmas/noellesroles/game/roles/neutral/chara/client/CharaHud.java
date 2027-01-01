@@ -20,6 +20,7 @@ import io.wifi.starrailexpress.client.StatusBarHUD;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.cca.SREPlayerShopComponent;
 import org.agmas.noellesroles.client.NoellesrolesClient;
+import org.agmas.noellesroles.mixin.client.roles.chara.CharaKeyAccessor;
 import io.wifi.starrailexpress.game.GameUtils;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
@@ -645,7 +646,12 @@ public final class CharaHud {
             return;
         }
         boolean down = client.screen == null && state.getInt("escapeTicks") > 0
-                && GameUtils.isGameRunning(client.player) && NoellesrolesClient.abilityBind.isDown();
+                && state.getInt("escapeWait") == 0 && state.getInt("starWarm") == 0
+                && SREGameWorldComponent.KEY.get(client.player.level()).getGameStatus() == SREGameWorldComponent.GameStatus.ACTIVE
+                // 胃袋的禁技会屏蔽 isDown()。只读本键的按住状态，不放开通用技能输入。
+                && (client.player.isSpectator() && state.getInt("escapeTicks") > 20
+                        ? ((CharaKeyAccessor) NoellesrolesClient.abilityBind).chara$held()
+                        : NoellesrolesClient.abilityBind.isDown());
         if (down) {
             if (escapeHeld % 2 == 0)
                 ClientPlayNetworking.send(new CharaPackets.EscapeHold(escapeHeld == 0 ? 1 : 2));
@@ -660,7 +666,8 @@ public final class CharaHud {
 
     private static void renderEscape(GuiGraphics g, Minecraft client) {
         int total = state.getInt("escapeTicks");
-        if (total == 0 || !GameUtils.isGameRunning(client.player)) return;
+        if (total == 0 || SREGameWorldComponent.KEY.get(client.player.level()).getGameStatus()
+                != SREGameWorldComponent.GameStatus.ACTIVE) return;
         int wait = Math.max(Math.max(state.getInt("load"), state.getInt("loadLock")),
                 Math.max(state.getInt("escapeWait"), state.getInt("starWarm")));
         boolean hasStar = state.getBoolean("star");

@@ -40,8 +40,14 @@ final class CharaRestraint {
         line(player, (data.level == 1 ? "frisk_" : "chara_") + key);
     }
 
+    private static ItemStack currentCuffs(ServerPlayer p) {
+        // 挣断的手铐可能仍是额外槽中数量为零的原物品栈。
+        var stack = HandCuffsItem.getHandCuffItemStack(p);
+        return stack.getItem() instanceof HandCuffsItem ? stack : ItemStack.EMPTY;
+    }
+
     void update(ServerPlayer p, CharaRoleData d, long now) {
-        var next = HandCuffsItem.hasHandCuff(p) ? HandCuffsItem.getHandCuffItemStack(p) : ItemStack.EMPTY;
+        var next = currentCuffs(p);
         var owner = PelicanManager.getPelicanForStashed(p.getUUID());
         boolean changed = next != cuffs || !Objects.equals(owner, pelican);
         if (changed) {
@@ -113,7 +119,7 @@ final class CharaRestraint {
                 && now >= d.loadLockUntil && d.bond == null && !d.refugeeHijack && !d.restoring
                 && !CharaCrossRole.controlled(p) && !SREAbilityPlayerComponent.KEY.get(p).hasCooldown()
                 && Objects.equals(pelican, PelicanManager.getPelicanForStashed(p.getUUID()))
-                && cuffs == HandCuffsItem.getHandCuffItemStack(p)
+                && cuffs == currentCuffs(p)
                 && CharaRole.loadAllowed(p, pelican != null);
     }
 

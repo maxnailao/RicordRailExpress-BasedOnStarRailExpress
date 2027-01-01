@@ -127,9 +127,10 @@ final class CharaSave {
             if (result.failures().stream().anyMatch(f -> f.scope().equals("vanilla") || f.scope().equals("player")))
                 return false;
             long now = player.level().getGameTime();
-            int knifeRemaining = (int) (data.knifeAt - now);
-            if (knifeRemaining > 0) player.getCooldowns().addCooldown(CharaItems.KNIFE, knifeRemaining);
-            if (data.actAt > now) player.getCooldowns().addCooldown(CharaItems.ACT, (int) (data.actAt - now));
+            // 职业状态不回溯。清掉存档时已存在、如今已结束的物品冷却，并补回存档后产生的冷却。
+            syncCooldown(player, CharaItems.KNIFE, data.knifeAt - now);
+            syncCooldown(player, CharaItems.ACT, data.actAt - now);
+            syncCooldown(player, CharaItems.MERCY, data.mercyAt - now);
             CharaRole.soundWorld(player, CharaSounds.LOAD);
             return true;
         } catch (RuntimeException | LinkageError e) {
@@ -138,6 +139,12 @@ final class CharaSave {
         } finally {
             data.restoring = false;
         }
+    }
+
+    private static void syncCooldown(ServerPlayer player, net.minecraft.world.item.Item item, long remaining) {
+        var cooldowns = player.getCooldowns();
+        if (remaining > 0) cooldowns.addCooldown(item, (int) remaining);
+        else if (cooldowns.isOnCooldown(item)) cooldowns.removeCooldown(item);
     }
 
     static boolean use(ServerPlayer player, boolean reset) {
