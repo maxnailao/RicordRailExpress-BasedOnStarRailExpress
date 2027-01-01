@@ -381,12 +381,11 @@ public final class CharaMeta {
     }
 
     private static final ResourceLocation ERASE_SLASH = Noellesroles.id("chara_erase_slash");
-    private record PendingSlash(ServerPlayer caster, Vec3 eye, Vec3 origin, CharaPackets.Slash slash) {
-        // 预警期间可以关门，爆发时按出刀位置复查前伸段和双斩的两条侧移段。
+    private record PendingSlash(ServerPlayer caster, Vec3 eye, CharaPackets.Slash slash) {
+        // 爆发时只允许新障碍截短预警，双斩的两条侧移路径分别检查。
         Vec3 impactEnd(int index) {
             var from = slash.from(index);
-            if (clip(caster, eye, origin).distanceToSqr(origin) > 1.0E-8
-                    || clip(caster, origin, from).distanceToSqr(from) > 1.0E-8) return from;
+            if (clip(caster, eye, from).distanceToSqr(from) > 1.0E-8) return from;
             return clip(caster, from, slash.to(index));
         }
     }
@@ -1073,25 +1072,26 @@ public final class CharaMeta {
         if (CharaCrossRole.controlled(player)) return;
         var round = round(player.serverLevel());
         boolean single = data.eraseSingle;
-        Vec3 eye = player.getEyePosition().add(0, -.22, 0);
+        Vec3 eye = player.getEyePosition();
         Vec3 look = player.getLookAngle();
-        Vec3 start = clip(player, eye, eye.add(look.scale(.75)));
         boolean genocide = isGenocideOwner(player);
         boolean lv19 = genocide || data.level >= 19;
-        Vec3 end = start.add(look.scale(lv19 ? 18 : 15));
+        // 从准星原点开始，补齐原先跳过的近身段，远端仍在原来前伸 0.75 格后的射程上限。
+        Vec3 end = eye.add(look.scale(.75 + (lv19 ? 18 : 15)));
         int warnTicks = CharaRoleData.eraseWarnTicks(single, lv19);
         CharaPackets.Slash slash;
         if (single) {
-            slash = new CharaPackets.Slash(start, clip(player, start, end), start, start,
+            slash = new CharaPackets.Slash(eye, clip(player, eye, end), eye, eye,
                     now + warnTicks, false, warnTicks, true, lv19, 1);
         } else {
             var offset = Vec3.directionFromRotation(0, player.getYRot() + 90).scale(.72).add(0, .28, 0);
-            var first = clip(player, start, start.add(offset));
-            var second = clip(player, start, start.subtract(offset));
-            slash = new CharaPackets.Slash(first, clip(player, first, end.subtract(offset)), second,
-                    clip(player, second, end.add(offset)), now + warnTicks, false, warnTicks, true, lv19, 2);
+            var first = eye.add(offset);
+            var second = eye.subtract(offset);
+            slash = new CharaPackets.Slash(first, CharaCombatTrace.clear(player, eye, first)
+                    ? clip(player, first, end.subtract(offset)) : first, second, CharaCombatTrace.clear(player, eye, second)
+                    ? clip(player, second, end.add(offset)) : second, now + warnTicks, false, warnTicks, true, lv19, 2);
         }
-        round.pendingSlashes.put(player.getUUID(), new PendingSlash(player, eye, start, slash));
+        round.pendingSlashes.put(player.getUUID(), new PendingSlash(player, eye, slash));
         data.eraseReadyAt = now + CharaRoleData.eraseCooldownTicks(single, genocide);
         data.genocideActGlobalAt = now + 30;
         soundWorld(player, CharaSounds.SLASH_WARN);
@@ -1105,10 +1105,10 @@ public final class CharaMeta {
         });
     }
 
-    private static boolean intersectsWide(ServerPlayer caster, ServerPlayer target, CharaPackets.Slash slash) {
+    private static boolean intersectsWide(PendingSlash entry, ServerPlayer target, CharaPackets.Slash slash) {
         var body = target.getBoundingBox();
         for (int i = 0; i < slash.count(); i++) {
-            if (CharaCombatTrace.slashHits(caster, body, slash.from(i), slash.to(i))) return true;
+            if (CharaCombatTrace.slashHits(entry.caster, body, entry.eye, slash.from(i), slash.to(i))) return true;
         }
         return false;
     }
@@ -1166,7 +1166,7 @@ public final class CharaMeta {
         List<ServerPlayer> candidates = new ArrayList<>();
         each(level, target -> {
             if (target == caster || locked(level) || !GameUtils.isPlayerAliveAndSurvival(target)) return;
-            if (intersectsWide(caster, target, slash)) candidates.add(target);
+            if (intersectsWide(entry, target, slash)) candidates.add(target);
             else if (grazes(target, slash)) CharaPackets.say(target, single ? "erase_graze_single" : "erase_graze");
         });
         candidates.sort(Comparator.comparing((ServerPlayer p) -> !eraseExposed(caster, p))
@@ -1560,9 +1560,10 @@ public final class CharaMeta {
         }
         player.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 30, 1));
         if (!(attacker instanceof ServerPlayer target) || target.level() != player.level()
-                || player.distanceToSqr(target) > 324) return false;
+                || !GameUtils.isPlayerAliveAndSurvival(target) || player.distanceToSqr(target) > 324) return false;
         var start = player.getEyePosition();
-        var end = target.position().add(0, target.getBbHeight() * .65, 0);
+        var end = CharaCombatTrace.visiblePoint(player, target);
+        if (end == null) return false;
         round.broadcastSlash(player.serverLevel(), new CharaPackets.Slash(start, end, start, start, now, true));
         flashVessel(target, player);
         // 反击斩波本身不造成伤害，可主动拆除任意一种生效中的盾。

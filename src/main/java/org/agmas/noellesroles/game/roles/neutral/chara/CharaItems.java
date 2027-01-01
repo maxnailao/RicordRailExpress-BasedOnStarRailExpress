@@ -477,6 +477,7 @@ public final class CharaItems {
                     // 时间宝石只减慢物品使用进度，世界时间仍正常流逝。
                     data.releaseTicks = usedTicks;
                     data.releaseAt = world.getGameTime();
+                    data.knifeTrace.release(player, data.releaseAt);
                     if (usedTicks >= 8) player.getCooldowns().addCooldown(KNIFE, 80);
                 }
             }

@@ -494,10 +494,16 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
 
     private static void resolveStab(ServerPlayer owner, CharaRoleData d, Entity entity, CharaPackets.Stab msg,
                                     ServerPlayNetworking.Context context, long released) {
-        if (entity == null || entity == owner) return;
+        if (entity == null || entity == owner || !d.knifeTrace.accepts(owner, entity,
+                Vec3.directionFromRotation(msg.pitch(), msg.yaw()), CharaCombatTrace.knifeRange(entity, d.crit), released)) return;
         if (!(entity instanceof ServerPlayer target)) {
             // 假人、幻影、无人机等仍走各自的破坏和耐久回调。
-            new KnifeStabPayload.Receiver().receive(new KnifeStabPayload(msg.target()), context);
+            d.delegatedTarget = entity.getId();
+            try {
+                new KnifeStabPayload.Receiver().receive(new KnifeStabPayload(msg.target()), context);
+            } finally {
+                d.delegatedTarget = -1;
+            }
             return;
         }
         if (!GameUtils.isPlayerAliveAndSurvival(target) || ClickAntiCheat.isLocked(owner)
@@ -505,9 +511,7 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
         var nostalgia = NostalgistPlayerComponent.KEY.maybeGet(target).orElse(null);
         if (nostalgia != null && nostalgia.isActiveBackWorld()
                 && !CharaMeta.isGenocideOverwrite(owner, target, GameConstants.DeathReasons.KNIFE)) return;
-        double reach = d.crit ? CharaCombatTrace.PERFECT : CharaCombatTrace.NORMAL;
-        if (!d.knifeTrace.accepts(owner, target, Vec3.directionFromRotation(msg.pitch(), msg.yaw()), reach, released)
-                || !strike(owner, target)) return;
+        if (!strike(owner, target)) return;
         GameUtils.killPlayer(target, true, owner, GameConstants.DeathReasons.KNIFE);
         owner.swing(InteractionHand.MAIN_HAND);
     }
@@ -516,7 +520,7 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
         var data = data(owner);
         long now = owner.level().getGameTime();
         return data != null && data.level > 1 && data.stabUntil > now && data.knifeAt <= now && active(owner)
-                && !CharaMeta.disarmed(owner) && target != null && target != owner && CharaCombatTrace.visible(owner, target)
+                && !CharaMeta.disarmed(owner) && target != null && target != owner && data.delegatedTarget == target.getId()
                 && CharaItems.awakened(owner.getMainHandItem());
     }
 

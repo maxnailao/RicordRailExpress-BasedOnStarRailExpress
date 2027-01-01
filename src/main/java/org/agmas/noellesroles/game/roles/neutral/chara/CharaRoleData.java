@@ -65,6 +65,7 @@ public final class CharaRoleData extends SimpleRoleData {
     float releaseTicks;
     long releaseAt = -1;
     final CharaCombatTrace knifeTrace = new CharaCombatTrace();
+    int delegatedTarget = -1;
     boolean hitPerfect, lastHitRiposte, riposteActive;
     int perfectStreak, ripostePendingCd;
     int parryStreak, maxParryStreak, maxPerfectStreak;
