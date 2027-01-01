@@ -156,14 +156,19 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
     }
 
     static boolean active(ServerPlayer p) {
+        return !org.agmas.noellesroles.content.item.HandCuffsItem.hasHandCuff(p) && loadAllowed(p, false);
+    }
+
+    static boolean loadAllowed(ServerPlayer p, boolean belly) {
         var game = SREGameWorldComponent.KEY.get(p.level());
-        return game.getGameStatus() == SREGameWorldComponent.GameStatus.ACTIVE
-                && (game.isSkillAvailable || RefugeeComponent.allowsCombat(p)) && GameUtils.isPlayerAliveAndSurvival(p)
-                && !blocked(p) && !p.hasEffect(ModEffects.SAFE_TIME) && !p.hasEffect(ModEffects.USED_BANED)
-                && !p.hasEffect(ModEffects.MOVE_BANED) && !p.hasEffect(ModEffects.SKILL_BANED)
-                && !org.agmas.noellesroles.content.item.HandCuffsItem.hasHandCuff(p)
+        return p.isAlive() && !p.hasDisconnected() && game.getGameStatus() == SREGameWorldComponent.GameStatus.ACTIVE
+                && (game.isSkillAvailable || RefugeeComponent.allowsCombat(p))
+                && !blocked(p) && !p.hasEffect(ModEffects.SAFE_TIME) && !p.hasEffect(ModEffects.MOVE_BANED)
                 && !ModEffects.isInAnyDomain(p)
-                && !org.agmas.noellesroles.game.roles.neutral.pelican.PelicanManager.isStashed(p)
+                && (belly ? p.isSpectator() && org.agmas.noellesroles.game.roles.neutral.pelican.PelicanManager.isStashedAlive(p)
+                        : GameUtils.isPlayerAliveAndSurvival(p) && !p.hasEffect(ModEffects.USED_BANED)
+                            && !p.hasEffect(ModEffects.SKILL_BANED)
+                            && !org.agmas.noellesroles.game.roles.neutral.pelican.PelicanManager.isStashed(p))
                 && !org.agmas.noellesroles.game.roles.vigilante.cowboy.CowboyDuelManager.isDueling(p);
     }
 
@@ -809,6 +814,7 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
         if (d != null) {
             if (p instanceof ServerPlayer owner) CharaPackets.knifeAction(owner, "clear", 0);
             d.resetKnife();
+            d.restraint.reset();
             d.clearStar();
         }
     }
@@ -1066,6 +1072,8 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
                 CharaPackets.knifeAction(p, "finish", 0);
                 if (d.hitPerfect) CharaPackets.fx(p, CharaPackets.FxType.KNIFE_SOUL, victim.position().add(0, 1.18, 0));
             }
+            boolean cuffKill = d.level > 1 && d.restraint.killed(p, victim.getUUID(),
+                    reason != null && reason.equals(Noellesroles.id("chara_erase_slash")));
             d.kills++;
             d.fall(p);
             d.notebook.kill(p, victim, d);
@@ -1079,7 +1087,7 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
             int gainedExp = baseExp + (rival ? CharaRoleData.RIVAL_BONUS_EXP : 0)
                     + (marked ? CharaRoleData.CHECK_BONUS_EXP : 0);
             boolean milestoneFired = d.gain(p, gainedExp, remaining);
-            if (milestoneFired || riposteKill) return;
+            if (milestoneFired || riposteKill || cuffKill) return;
             int newLv = d.level;
 
             int preyCount = oldPreyCount;

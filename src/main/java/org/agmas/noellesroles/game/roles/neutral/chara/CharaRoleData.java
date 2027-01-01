@@ -99,7 +99,7 @@ public final class CharaRoleData extends SimpleRoleData {
     boolean capturing, restoring, timeoutLoss;
     long rescueAt;
     boolean peaceShown;
-    private boolean wasCuffed;
+    final CharaRestraint restraint = new CharaRestraint();
     private boolean seenApocalypseHorsemen, seenBloodJudge, seenSeventhSeal, seenDesperado;
     private PlayerBodyEntity body;
     private int channel;
@@ -566,9 +566,9 @@ public final class CharaRoleData extends SimpleRoleData {
     @Override public void serverTick() {
         var p = (ServerPlayer) player;
         long now = p.level().getGameTime();
-        boolean cuffed = org.agmas.noellesroles.content.item.HandCuffsItem.hasHandCuff(p);
-        if (cuffed && !wasCuffed) CharaPackets.say(p, "handcuffed");
-        wasCuffed = cuffed;
+        boolean stashed = org.agmas.noellesroles.game.roles.neutral.pelican.PelicanManager.isStashedAlive(p);
+        if (CharaRole.data(p) == this && (stashed || GameUtils.isPlayerAliveAndSurvival(p)))
+            restraint.update(p, this, now);
         if (riposteUntil != 0) {
             boolean current = CharaRole.data(p) == this;
             boolean interrupted = !current || !CharaRole.active(p) || CharaMeta.disarmed(p);
@@ -597,8 +597,18 @@ public final class CharaRoleData extends SimpleRoleData {
                 if (!seenDesperado) { seenDesperado = true; CharaPackets.say(p, "other_chaos"); }
             }
         }
+        if (CharaRole.data(p) == this && stashed) {
+            // 胃袋用旁观模式锁定视角，不能走死亡清理，也不能推进普通职业动作。
+            resetKnife();
+            events.clear();
+            cancelBond(p, false, null);
+            cancelAbsorb(p);
+            if (star != null && (star.isRemoved() || star.level() != p.level())) clearStar();
+            return;
+        }
         if (CharaRole.data(p) != this || !GameUtils.isPlayerAliveAndSurvival(p)) {
             resetKnife();
+            restraint.reset();
             events.clear();
             cancelBond(p, false, null);
             clearStar();
@@ -743,6 +753,7 @@ public final class CharaRoleData extends SimpleRoleData {
     }
 
     void clearStar() {
+        restraint.cancel();
         snapshot = null;
         if (star == null) return;
         var previous = star;
@@ -785,6 +796,7 @@ public final class CharaRoleData extends SimpleRoleData {
             tag.putInt("starWarm", Math.max(0, 20 - star.tickCount));
         }
         long now = p.level().getGameTime();
+        restraint.write(tag, now);
         tag.putInt("awakenBase", awakenBaseTicks);
         tag.putInt("confirmTicks", (int) Math.max(0, confirmUntil - now));
         tag.putInt("activeTicks", activeTicks);

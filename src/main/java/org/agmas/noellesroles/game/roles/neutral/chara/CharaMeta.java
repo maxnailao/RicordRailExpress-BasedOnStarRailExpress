@@ -452,7 +452,7 @@ public final class CharaMeta {
         int[] highest = {0};
         each(level, p -> {
             // 离场回调可能早于玩家列表和职业数据清理。
-            if (p == leaving || p.hasDisconnected() || !GameUtils.isPlayerAliveAndSurvival(p)) return;
+            if (p == leaving || p.hasDisconnected() || !isCountedAlive(p)) return;
             var d = data(p);
             if (d != null) highest[0] = Math.max(highest[0], d.level);
         });
@@ -931,7 +931,7 @@ public final class CharaMeta {
         var level = p.serverLevel();
         var round = round(level);
         if (round.duration > 0 && round.owner != p) return;
-        if (round.owner == null || !GameUtils.isPlayerAliveAndSurvival(round.owner) || d.level >= 19) round.owner = p;
+        if (round.owner == null || !isCountedAlive(round.owner) || d.level >= 19) round.owner = p;
         boolean dread = round.publicTier < 13 && d.level >= 13 && d.level < 19 && !round.lv13DreadAnnounced;
         round.updateAtmosphere(level, Math.max(round.publicTier, atmosphereTier(d.level)));
         if (dread) {
@@ -1239,10 +1239,12 @@ public final class CharaMeta {
         }
         if (!broken.isEmpty()) CharaReplay.eraseShield(caster, broken, single);
         if (!killed.isEmpty()) {
+            CharaReplay.eraseKill(caster, killed, single);
+            var source = data(caster);
+            if (source != null && source.restraint.eraseKillTick == level.getGameTime()) return;
             if (killed.size() == 2) CharaPackets.say(caster, "erase_double_kill");
             else if (!combos.isEmpty()) CharaPackets.say(caster, "erase_combo_kill", combos.getFirst().getScoreboardName());
             else CharaPackets.say(caster, single ? "erase_single_kill" : "erase_kill", killed.getFirst().getScoreboardName());
-            CharaReplay.eraseKill(caster, killed, single);
         } else if (!broken.isEmpty()) {
             CharaPackets.say(caster, "erase_shield_break", broken.getFirst().getScoreboardName());
         } else if (hits.isEmpty()) {
@@ -1804,6 +1806,7 @@ public final class CharaMeta {
             return;
         }
         var d = data(owner);
+        if (d != null && owner.serverLevel() == level && PelicanManager.isStashedAlive(owner)) return;
         boolean desperado = MomentManager.isDesperadoActive(level);
         if (desperado && !GameUtils.isPlayerAliveAndSurvival(owner)) {
             if (running) setRunning(level, false);
