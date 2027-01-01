@@ -1,8 +1,6 @@
 package org.agmas.noellesroles.game.roles.neutral.chara;
 
 import io.wifi.starrailexpress.compat.tacz.TaczXm20Compat;
-import io.wifi.starrailexpress.cca.SREArmorPlayerComponent;
-import io.wifi.starrailexpress.cca.SREWeakArmorPlayerComponent;
 import io.wifi.starrailexpress.cca.SREPlayerMoodComponent;
 import io.wifi.starrailexpress.api.ChargeableItem;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
@@ -27,9 +25,11 @@ import net.minecraft.world.item.UseAnim;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import org.agmas.noellesroles.game.roles.neutral.roulette_devil.RouletteDevilRole;
 import org.agmas.noellesroles.init.ModItems;
@@ -55,11 +55,14 @@ public final class CharaItems {
         return widened ? pos >= 8F && pos <= 17F : Math.abs(pos - 12F) <= 2.5F;
     }
 
+    private static Predicate<Player> localAttackBlocked = p -> false;
     private static Predicate<Player> localRiposte = p -> false;
 
     private static ObjIntConsumer<Player> localRelease = (p, ticks) -> {};
 
-    public static void setLocalKnifeProbes(Predicate<Player> riposte, ObjIntConsumer<Player> release) {
+    public static void setLocalKnifeProbes(Predicate<Player> attackBlocked, Predicate<Player> riposte,
+                                           ObjIntConsumer<Player> release) {
+        localAttackBlocked = attackBlocked;
         localRelease = release;
         localRiposte = riposte;
     }
@@ -123,7 +126,7 @@ public final class CharaItems {
     }
 
     public static boolean weapon(ItemStack stack) {
-        return gun(stack) || contraband(stack) || stack.getItem() instanceof KnifeItem || stack.is(TMMItems.BAT)
+        return gun(stack) || contraband(stack) || stack.is(TMMItems.BAT)
                 || stack.is(TMMItems.NUNCHUCK) || stack.is(ModItems.BATON);
     }
 
@@ -147,15 +150,31 @@ public final class CharaItems {
         return false;
     }
 
-    static ServerPlayer aim(ServerPlayer owner, double range) {
-        return (ServerPlayer) CharaCombatTrace.aim(owner, entity -> entity instanceof ServerPlayer target
+    private static EntityHitResult aimedPlayer(ServerPlayer owner, double range) {
+        return CharaCombatTrace.aim(owner, entity -> entity instanceof ServerPlayer target
                 && GameUtils.isPlayerAliveAndSurvival(target)
                 && (CharaMeta.isGenocideOwner(owner) || RouletteDevilRole.canTarget(target)), range);
     }
 
+    static ServerPlayer aim(ServerPlayer owner, double range) {
+        var hit = aimedPlayer(owner, range);
+        return hit == null ? null : (ServerPlayer) hit.getEntity();
+    }
+
+    static BlockHitResult aimedBell(ServerPlayer owner) {
+        // 原版 pick 使用头部插值，快速转向时可能与本次 ACT 的朝向不同。
+        var eye = owner.getEyePosition();
+        var hit = owner.level().clip(new ClipContext(eye, eye.add(owner.getLookAngle().scale(5.5)),
+                ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, owner));
+        if (hit.getType() != HitResult.Type.BLOCK || hit.isInside()
+                || !owner.level().getBlockState(hit.getBlockPos()).is(Blocks.BELL)) return null;
+        var target = aimedPlayer(owner, 10);
+        return target != null && eye.distanceToSqr(target.getLocation()) < eye.distanceToSqr(hit.getLocation()) ? null : hit;
+    }
+
     public static void genocideAct(ServerPlayer owner) {
         var data = CharaRole.data(owner);
-        if (data == null || data.level < 2 || !CharaRole.active(owner)) return;
+        if (data == null || data.level < 2 || !CharaRole.active(owner) || CharaMeta.isHeldSlotBroken(owner)) return;
         if (owner.isShiftKeyDown()) {
             var choices = CharaPackets.GenocideChoice.values();
             var next = choices[(data.genocideActMode.ordinal() + 1) % choices.length];
@@ -164,9 +183,9 @@ public final class CharaItems {
             owner.playNotifySound(CharaSounds.UI_SELECT, SoundSource.PLAYERS, .5F, 1F);
             return;
         }
-        if (data.level >= 7 && owner.pick(5.5, 0, false) instanceof BlockHitResult hit
-                && hit.getType() == HitResult.Type.BLOCK && owner.level().getBlockState(hit.getBlockPos()).is(Blocks.BELL)) {
-            CharaMeta.tamperBell(owner, hit.getBlockPos());
+        var bell = data.level >= 7 ? aimedBell(owner) : null;
+        if (bell != null) {
+            CharaMeta.armBell(owner, data, bell.getBlockPos());
             return;
         }
         long now = owner.level().getGameTime();
@@ -179,8 +198,8 @@ public final class CharaItems {
             }
             case BREAK -> {
                 if (now < data.breakReadyAt) return;
-                var target = aim(owner, 8.5);
-                if (target != null) CharaMeta.castSlotBreak(owner, target, data, now);
+                var hit = aimedPlayer(owner, 8.5);
+                if (hit != null) CharaMeta.castSlotBreak(owner, (ServerPlayer) hit.getEntity(), hit.getLocation(), data, now);
             }
             case ERASE -> {
                 if (now >= data.eraseReadyAt) CharaMeta.castEraseSlash(owner, data, now);
@@ -190,7 +209,7 @@ public final class CharaItems {
 
     static void act(ServerPlayer owner) {
         var data = CharaRole.data(owner);
-        if (data == null || data.level != 1 || !CharaRole.active(owner)) return;
+        if (data == null || data.level != 1 || !CharaRole.active(owner) || CharaMeta.isHeldSlotBroken(owner)) return;
         if (owner.isShiftKeyDown()) {
             data.choose(switch (data.actMode) {
                 case CHECK -> CharaPackets.Choice.PROTECT;
@@ -208,9 +227,7 @@ public final class CharaItems {
         switch (data.actMode) {
             case CHECK -> {
                 ItemStack main = target.getMainHandItem(), off = target.getOffhandItem();
-                var armor = SREArmorPlayerComponent.KEY.get(target);
-                boolean armored = armor.getPermanentArmor() > 0 || armor.getTimedArmorCount() > 0
-                        || SREWeakArmorPlayerComponent.KEY.get(target).getWeakArmor() > 0
+                boolean armored = CharaRole.shieldCount(target) > 0
                         || target.getArmorValue() > 0 || hasShield(target);
                 boolean uneasy = CharaMeta.hasRecentKill(level, id) || CharaMeta.hasRecentBody(level, id)
                         || weapon(main) || weapon(off) || armored || target.isUsingItem()
@@ -284,7 +301,8 @@ public final class CharaItems {
                 var target = aim(owner, 4.5);
                 long now = world.getGameTime();
                 if (data == null || data.level != 1 || !CharaRole.active(owner) || data.mercyAt > now || target == null
-                        || owner.getInventory().selected != 8 || data.bond != null) return InteractionResultHolder.fail(stack);
+                        || owner.getInventory().selected != 8 || data.bond != null || CharaMeta.isHeldSlotBroken(owner)
+                        || data.hopeStage >= 3 && CharaCrossRole.controlled(owner)) return InteractionResultHolder.fail(stack);
                 if (data.hopeStage < 3) {
                     data.mercyAt = now + 320;
                     owner.getCooldowns().addCooldown(MERCY, 320);
@@ -359,7 +377,7 @@ public final class CharaItems {
 
         @Override public boolean canStartKnifeCharge(Level world, Player user, InteractionHand hand, ItemStack stack) {
             if (hand != InteractionHand.MAIN_HAND || user.getCooldowns().isOnCooldown(this)) return false;
-            if (!(user instanceof ServerPlayer player)) return true;
+            if (!(user instanceof ServerPlayer player)) return !localAttackBlocked.test(user);
             var data = CharaRole.data(player);
             return data != null && CharaRole.active(player) && (data.level > 1) == awakened(stack)
                     && !CharaMeta.disarmed(player) && data.staggerUntil <= world.getGameTime() && data.stabUntil == 0
@@ -416,7 +434,15 @@ public final class CharaItems {
             if (!(user instanceof ServerPlayer player)) return;
             int held = getUseDuration(stack, user) - remaining + 1;
             var data = CharaRole.data(player);
-            if (data == null || !CharaRole.active(player)) return;
+            if (data == null || !CharaRole.active(player) || CharaMeta.fireBlocked(player)
+                    || data.chargeStartTick < 0 || (data.level > 1) != awakened(stack)) {
+                player.stopUsingItem();
+                if (data != null) {
+                    data.resetAwakening();
+                    data.cancelCharge(player, world.getGameTime());
+                }
+                return;
+            }
             if (awakened(stack)) {
                 if (held >= KNIFE_RETURN_END_TICKS + 1 && data.chargeStartTick >= 0) {
                     data.chargeStartTick = -1;
@@ -477,6 +503,7 @@ public final class CharaItems {
                     // 时间宝石只减慢物品使用进度，世界时间仍正常流逝。
                     data.releaseTicks = usedTicks;
                     data.releaseAt = world.getGameTime();
+                    data.knifeTrace.release(player, data.releaseAt);
                     if (usedTicks >= 8) player.getCooldowns().addCooldown(KNIFE, 80);
                 }
             }

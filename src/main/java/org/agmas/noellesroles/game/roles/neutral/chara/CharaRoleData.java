@@ -30,7 +30,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
-import org.agmas.noellesroles.init.ModEffects;
 import org.agmas.noellesroles.game.economy.MoneyFlow;
 
 public final class CharaRoleData extends SimpleRoleData {
@@ -65,6 +64,7 @@ public final class CharaRoleData extends SimpleRoleData {
     float releaseTicks;
     long releaseAt = -1;
     final CharaCombatTrace knifeTrace = new CharaCombatTrace();
+    int delegatedTarget = -1;
     boolean hitPerfect, lastHitRiposte, riposteActive;
     int perfectStreak, ripostePendingCd;
     int parryStreak, maxParryStreak, maxPerfectStreak;
@@ -98,7 +98,7 @@ public final class CharaRoleData extends SimpleRoleData {
     boolean capturing, restoring, timeoutLoss;
     long rescueAt;
     boolean peaceShown;
-    private boolean wasCuffed;
+    final CharaRestraint restraint = new CharaRestraint();
     private boolean seenApocalypseHorsemen, seenBloodJudge, seenSeventhSeal, seenDesperado;
     private PlayerBodyEntity body;
     private int channel;
@@ -425,6 +425,14 @@ public final class CharaRoleData extends SimpleRoleData {
         riposteActive = false;
     }
 
+    void finishWhiff(ServerPlayer owner) {
+        stabUntil = 0;
+        perfectStreak = 0;
+        whiffStreak++;
+        String taunt = whiffStreak >= 2 ? "whiff_streak" : "whiff";
+        later(10, () -> CharaPackets.say(owner, taunt));
+    }
+
     void cancelCharge(ServerPlayer owner, long now) {
         chargeStartTick = -1;
         CharaPackets.knifeAction(owner, "clear", 0);
@@ -494,10 +502,10 @@ public final class CharaRoleData extends SimpleRoleData {
 
     private void tickBond(ServerPlayer owner, long now) {
         if (bond == null) return;
-        if (level != 1 || owner.hasEffect(ModEffects.MOVE_BANED) || owner.hasEffect(ModEffects.SKILL_BANED)
+        if (level != 1 || CharaCrossRole.controlled(owner) || CharaMeta.isHeldSlotBroken(owner)
                 || !CharaRole.active(owner) || !owner.isUsingItem() || owner.getInventory().selected != 8
                 || !owner.getUseItem().is(CharaItems.MERCY) || bond.level() != owner.level() || bond.hasDisconnected()
-                || !GameUtils.isPlayerAliveAndSurvival(bond) || owner.distanceToSqr(bond) > 20.25 || !owner.hasLineOfSight(bond)
+                || !GameUtils.isPlayerAliveAndSurvival(bond) || owner.distanceToSqr(bond) > 20.25 || !CharaCombatTrace.visible(owner, bond)
                 || !SREGameWorldComponent.KEY.get(owner.level()).isKillerTeam(bond) || CharaMeta.isPacified(owner.level(), bond)) {
             cancelBond(owner, true, "interrupted");
             return;
@@ -557,9 +565,9 @@ public final class CharaRoleData extends SimpleRoleData {
     @Override public void serverTick() {
         var p = (ServerPlayer) player;
         long now = p.level().getGameTime();
-        boolean cuffed = org.agmas.noellesroles.content.item.HandCuffsItem.hasHandCuff(p);
-        if (cuffed && !wasCuffed) CharaPackets.say(p, "handcuffed");
-        wasCuffed = cuffed;
+        boolean stashed = org.agmas.noellesroles.game.roles.neutral.pelican.PelicanManager.isStashedAlive(p);
+        if (CharaRole.data(p) == this && (stashed || GameUtils.isPlayerAliveAndSurvival(p)))
+            restraint.update(p, this, now);
         if (riposteUntil != 0) {
             boolean current = CharaRole.data(p) == this;
             boolean interrupted = !current || !CharaRole.active(p) || CharaMeta.disarmed(p);
@@ -588,8 +596,18 @@ public final class CharaRoleData extends SimpleRoleData {
                 if (!seenDesperado) { seenDesperado = true; CharaPackets.say(p, "other_chaos"); }
             }
         }
+        if (CharaRole.data(p) == this && stashed) {
+            // 胃袋用旁观模式锁定视角，不能走死亡清理，也不能推进普通职业动作。
+            resetKnife();
+            events.clear();
+            cancelBond(p, false, null);
+            cancelAbsorb(p);
+            if (star != null && (star.isRemoved() || star.level() != p.level())) clearStar();
+            return;
+        }
         if (CharaRole.data(p) != this || !GameUtils.isPlayerAliveAndSurvival(p)) {
             resetKnife();
+            restraint.reset();
             events.clear();
             cancelBond(p, false, null);
             clearStar();
@@ -644,25 +662,17 @@ public final class CharaRoleData extends SimpleRoleData {
             CharaPackets.say(p, count == 1 ? "draw_abort" : count == 2 ? "memory.abort_twice" : "memory.abort_more");
             publish();
         }
-        if (guardUntil != 0 && (now >= guardUntil || !p.getMainHandItem().is(CharaItems.KNIFE))) {
+        if (guardUntil != 0 && (now >= guardUntil || !p.getMainHandItem().is(CharaItems.KNIFE)
+                || !CharaItems.awakened(p.getMainHandItem()) || !CharaRole.active(p) || CharaMeta.fireBlocked(p))) {
             CharaPackets.knifeAction(p, "clear", 0);
             guardUntil = 0;
             staggerUntil = now + 14;
-            if (knifeAt < staggerUntil) {
-                knifeAt = staggerUntil;
-                p.getCooldowns().addCooldown(CharaItems.KNIFE, 14);
-            }
+            CharaRole.ensureKnifeCooldown(p, this, 14);
             parryStreak = 0;
             later(6, () -> CharaPackets.say(p, "guard_whiff"));
             publish();
         }
-        if (stabUntil != 0 && now >= stabUntil) {
-            stabUntil = 0;
-            perfectStreak = 0;
-            whiffStreak++;
-            String taunt = whiffStreak >= 2 ? "whiff_streak" : "whiff";
-            later(10, () -> CharaPackets.say(p, taunt));
-        }
+        if (stabUntil != 0 && now >= stabUntil) finishWhiff(p);
         if (CharaRole.blocked(p)) {
             cancelAbsorb(p);
             if (nearCorpse) {
@@ -743,6 +753,7 @@ public final class CharaRoleData extends SimpleRoleData {
     }
 
     void clearStar() {
+        restraint.cancel();
         snapshot = null;
         if (star == null) return;
         var previous = star;
@@ -785,6 +796,7 @@ public final class CharaRoleData extends SimpleRoleData {
             tag.putInt("starWarm", Math.max(0, 20 - star.tickCount));
         }
         long now = p.level().getGameTime();
+        restraint.write(tag, now);
         tag.putInt("awakenBase", awakenBaseTicks);
         tag.putInt("confirmTicks", (int) Math.max(0, confirmUntil - now));
         tag.putInt("activeTicks", activeTicks);
@@ -794,10 +806,11 @@ public final class CharaRoleData extends SimpleRoleData {
         round.writeKnifeTargets(p, tag);
         tag.putInt("riposte", (int) Math.max(0, riposteUntil - now));
         tag.putInt("frenzy", (int) Math.max(0, frenzyUntil - now));
-        tag.putInt("gCheckCd", (int) Math.max(0, huntCheckReadyAt - now));
-        tag.putInt("gBreakCd", (int) Math.max(0, breakReadyAt - now));
-        tag.putInt("gEraseCd", (int) Math.max(0, eraseReadyAt - now));
-        tag.putInt("gGlobalCd", (int) Math.max(0, genocideActGlobalAt - now));
+        long shared = Math.max(0, genocideActGlobalAt - now);
+        tag.putInt("gCheckCd", (int) Math.max(shared, huntCheckReadyAt - now));
+        tag.putInt("gBreakCd", (int) Math.max(shared, breakReadyAt - now));
+        tag.putInt("gEraseCd", (int) Math.max(shared, eraseReadyAt - now));
+        tag.putInt("gGlobalCd", (int) shared);
         tag.putInt("bellsLeft", Math.max(0, 2 - CharaMeta.bellCutsUsed(p.serverLevel())));
         tag.putBoolean("nearCorpse", nearCorpse);
         tag.putInt("loadLock", (int) Math.max(0, loadLockUntil - now));

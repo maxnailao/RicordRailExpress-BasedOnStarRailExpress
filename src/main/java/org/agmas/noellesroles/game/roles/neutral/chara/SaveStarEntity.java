@@ -96,12 +96,15 @@ public final class SaveStarEntity extends Entity implements GunTarget {
     private boolean shatter(ServerPlayer breaker) {
         var d = CharaRole.data(owner);
         if (d == null || d.star != this || isRemoved()) return false;
-        SREAbilityPlayerComponent.KEY.get(owner).setCooldown(1500);
+        var ability = SREAbilityPlayerComponent.KEY.get(owner);
+        ability.setCooldown(Math.max(1500, ability.getCooldown()));
+        d.restraint.broken(owner, d, breaker);
         owner.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.GLOWING, 100, 0));
         owner.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.MOVEMENT_SLOWDOWN, 100, 1));
         d.clearStar();
         CharaReplay.starCorrupt(owner, breaker);
-        CharaRole.tell(owner, "corrupt");
+        if (!org.agmas.noellesroles.content.item.HandCuffsItem.hasHandCuff(owner))
+            CharaRole.tell(owner, "corrupt");
         CharaRole.sound(owner, CharaSounds.SAVE_CORRUPTED);
         level().playSound(owner, getX(), getY(), getZ(), CharaSounds.SAVE_CORRUPTED, SoundSource.PLAYERS, .72F, 1F);
         if (breaker != null && breaker != owner && !breaker.hasDisconnected() && breaker.distanceToSqr(this) > 144)

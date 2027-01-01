@@ -491,7 +491,6 @@ public final class CharaCrossRole {
         if (data == null) return false;
         if (data.level == 1) {
             if (!CharaSave.canExternalRefuse(chara)) return false;
-            PelicanManager.releasePlayer(chara);
             return CharaSave.tryExternalRefuse(chara, knight, "digest");
         }
         if (data.hp * 2 <= data.maxHp && !isLv19Chara(chara)) return false;
@@ -1206,7 +1205,10 @@ public final class CharaCrossRole {
     }
 
     public static void onSwallowed(Player target) {
-        if (target instanceof ServerPlayer chara && CharaRole.fallen(chara)) CharaPackets.say(chara, "cross.pelican_swallowed");
+        if (target instanceof ServerPlayer chara) {
+            var data = CharaRole.data(chara);
+            if (data != null) data.restraint.update(chara, data, chara.level().getGameTime());
+        }
     }
 
     public static void onRouletteDuel(ServerPlayer demon, ServerPlayer opponent) {

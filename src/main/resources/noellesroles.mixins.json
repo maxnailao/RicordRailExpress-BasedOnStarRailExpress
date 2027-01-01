@@ -134,6 +134,7 @@
   },
   "client": [
     "client.roles.chara.CharaMinecraftMetaMixin",
+    "client.roles.chara.CharaKeyAccessor",
     "client.roles.chara.CharaBrokenSlotScreenMixin",
     "client.roles.chara.CharaDebugHudMixin",
     "client.roles.chara.CharaScreenshotMixin",

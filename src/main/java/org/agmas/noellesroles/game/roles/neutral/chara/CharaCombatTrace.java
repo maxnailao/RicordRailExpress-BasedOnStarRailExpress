@@ -2,12 +2,16 @@ package org.agmas.noellesroles.game.roles.neutral.chara;
 
 import io.wifi.starrailexpress.game.GameUtils;
 import io.wifi.starrailexpress.traindummy.TrainDummyEntity;
+import net.minecraft.core.Direction;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.agmas.noellesroles.content.entity.GhostPhantomEntity;
@@ -26,7 +30,13 @@ public final class CharaCombatTrace {
     private static final double SLASH_HEIGHT = .25;
     private static final double EDGE_STEP = .125;
     private static final int HISTORY = 4;
-    private record Sample(long tick, int id, Vec3 position, AABB bounds) {}
+    private record Sample(long tick, int id, Vec3 position, AABB bounds) {
+        Sample(long tick, Entity target) {
+            this(tick, target.getId(), target.position(), target.getBoundingBox());
+        }
+    }
+    private record Release(long tick, ResourceKey<Level> world, int ownerId, Vec3 position, Vec3 eye) {}
+    private @Nullable Release release;
     private final ArrayDeque<Sample> samples = new ArrayDeque<>();
 
     private static BlockHitResult blockHit(Entity source, Vec3 from, Vec3 to) {
@@ -71,7 +81,7 @@ public final class CharaCombatTrace {
     }
 
     // 中心线已在第一处方块截断。擦边时，入射点对应的身体部位可能被台沿挡住。
-    private static @Nullable Vec3 edgeContact(Entity source, AABB body, Vec3 from, Vec3 to,
+    private static @Nullable Vec3 edgeContact(Entity source, AABB body, Vec3 eye, Vec3 from, Vec3 to,
                                               double width, double height, boolean round) {
         var bounds = body.inflate(width, height, width);
         var entry = contact(bounds, from, to);
@@ -85,40 +95,59 @@ public final class CharaCombatTrace {
             if (exit == null) return null;
             entry = first;
         }
-        if (clear(source, from, nearest(body, entry))) return entry;
+        // 双斩侧移后的起点有时能绕过柱子，受击部位还必须从原出刀点可见。
+        Predicate<Vec3> exposed = p -> clear(source, from, p) && (from.equals(eye) || clear(source, eye, p));
+        if (exposed.test(nearest(body, entry))) return entry;
         // 只在斩线与容差箱重叠的区间取样，检查的点同时属于身体和当处的刀锋。
         int steps = Math.max(2, (int) Math.ceil(entry.distanceTo(exit) / EDGE_STEP));
         for (int i = 0; i <= steps; i++) {
             var point = entry.lerp(exit, (double) i / steps);
-            if (i != 0 && clear(source, from, nearest(body, point))) return point;
-            if (i != 0 && i != steps / 2 && i != steps) continue;
+            if (i != 0 && exposed.test(nearest(body, point))) return point;
             var slice = new AABB(point, point).inflate(width, height, width).intersect(body);
-            if (visibleSlice(source, from, slice, p -> !round
-                    || p.subtract(point).horizontalDistanceSqr() <= width * width)) return point;
+            if (visibleSlice(from, slice, p -> (!round || p.subtract(point).horizontalDistanceSqr() <= width * width)
+                    && exposed.test(p)) != null) return point;
         }
         return null;
     }
 
-    private static boolean visibleSlice(Entity source, Vec3 from, AABB slice, Predicate<Vec3> inside) {
+    private static @Nullable Vec3 visibleSlice(Vec3 from, AABB slice, Predicate<Vec3> exposed) {
         var center = slice.getCenter();
-        if (inside.test(center) && clear(source, from, center)) return true;
+        if (exposed.test(center)) return center;
         for (int corner = 0; corner < 8; corner++) {
             var point = new Vec3((corner & 1) == 0 ? slice.minX : slice.maxX,
                     (corner & 2) == 0 ? slice.minY : slice.maxY,
                     (corner & 4) == 0 ? slice.minZ : slice.maxZ);
-            if (inside.test(point) && clear(source, from, point)) return true;
+            if (exposed.test(point)) return point;
         }
-        return false;
+        // 窗缝可能只露出两个角之间的一小段。沿迎击面细分，不向身体或刀锋以外扩张。
+        var near = nearest(slice, from);
+        for (var axis : Direction.Axis.values()) {
+            double length = slice.max(axis) - slice.min(axis);
+            if (length < 1.0E-8) continue;
+            int steps = Math.max(2, (int) Math.ceil(length * 16));
+            for (int i = 1; i < steps; i++) {
+                var point = near.with(axis, slice.min(axis) + length * i / steps);
+                if (exposed.test(point)) return point;
+            }
+        }
+        return null;
+    }
+
+    static @Nullable Vec3 visiblePoint(Player source, Entity target) {
+        var eye = source.getEyePosition();
+        if (clear(source, eye, target.getEyePosition())) return target.getEyePosition();
+        return visibleSlice(eye, target.getBoundingBox(), p -> clear(source, eye, p));
     }
 
     static boolean visible(Player source, Entity target) {
-        return source.hasLineOfSight(target)
-                || visibleSlice(source, source.getEyePosition(), target.getBoundingBox(), p -> true);
+        return visiblePoint(source, target) != null;
     }
 
-    static boolean slashHits(Entity caster, AABB body, Vec3 from, Vec3 to) {
-        return from.distanceToSqr(to) >= 1.0E-8 && (contact(body, from, to) != null
-                || edgeContact(caster, body, from, to, SLASH_WIDTH, SLASH_HEIGHT, true) != null);
+    static boolean slashHits(Entity caster, AABB body, Vec3 eye, Vec3 from, Vec3 to) {
+        if (from.distanceToSqr(to) < 1.0E-8) return false;
+        var hit = contact(body, from, to);
+        return hit != null && (eye.equals(from) || clear(caster, eye, hit))
+                || edgeContact(caster, body, eye, from, to, SLASH_WIDTH, SLASH_HEIGHT, true) != null;
     }
 
     static double slashGapSq(AABB body, Vec3 point) {
@@ -129,7 +158,7 @@ public final class CharaCombatTrace {
     }
 
     private static @Nullable Vec3 knifeEdge(Player owner, AABB box, Vec3 eye, Vec3 end) {
-        return edgeContact(owner, box, eye, end, .2, .1, false);
+        return edgeContact(owner, box, eye, eye, end, .2, .1, false);
     }
 
     private static boolean targetable(Entity e) {
@@ -138,27 +167,33 @@ public final class CharaCombatTrace {
                 || e instanceof TrainDummyEntity dummy && dummy.canReceiveHits() || CuckooEggHandler.isEggInteraction(e);
     }
 
+    static double knifeRange(Entity target, boolean perfect) {
+        if (target instanceof Player) return perfect ? PERFECT : NORMAL;
+        return target instanceof TrainDummyEntity ? NORMAL : 4;
+    }
+
     public static @Nullable Entity pick(Player owner, Predicate<Entity> perfect) {
-        return pick(owner, CharaCombatTrace::targetable, e -> e instanceof Player ? (perfect.test(e) ? PERFECT : NORMAL)
-                : e instanceof TrainDummyEntity ? NORMAL : 4);
+        return pick(owner, CharaCombatTrace::targetable, e -> knifeRange(e, perfect.test(e)));
     }
 
     static @Nullable Entity pick(Player owner, Predicate<Entity> filter, ToDoubleFunction<Entity> range) {
-        return pick(owner, filter, range, PERFECT, true);
+        var hit = pick(owner, filter, range, PERFECT, true);
+        return hit == null ? null : hit.getEntity();
     }
 
-    static @Nullable Entity aim(Player owner, Predicate<Entity> filter, double range) {
+    static @Nullable EntityHitResult aim(Player owner, Predicate<Entity> filter, double range) {
         return pick(owner, filter, e -> range, range, false);
     }
 
-    private static @Nullable Entity pick(Player owner, Predicate<Entity> filter, ToDoubleFunction<Entity> range,
-                                         double maxReach, boolean knife) {
+    private static @Nullable EntityHitResult pick(Player owner, Predicate<Entity> filter, ToDoubleFunction<Entity> range,
+                                                  double maxReach, boolean knife) {
         var eye = owner.getEyePosition();
         var look = owner.getLookAngle();
         var tip = clip(owner, eye, eye.add(look.scale(maxReach)));
         double tipDistanceSq = eye.distanceToSqr(tip);
+        if (tipDistanceSq < 1.0E-8) return null;
         var area = owner.getBoundingBox().expandTowards(tip.subtract(eye)).inflate(1);
-        Entity best = null;
+        EntityHitResult best = null;
         double closest = Double.POSITIVE_INFINITY;
         for (var entity : owner.level().getEntities(owner, area, filter)) {
             double reach = range.applyAsDouble(entity);
@@ -171,8 +206,9 @@ public final class CharaCombatTrace {
             if (hit == null) continue;
             // 准星直指的目标优先于只擦到容差边缘的旁人。
             double score = eye.distanceToSqr(hit) + (direct ? 0 : maxReach * maxReach + 1);
-            if (score < closest) {
-                best = entity;
+            if (score < closest || score == closest && best != null
+                    && entity.getUUID().compareTo(best.getEntity().getUUID()) < 0) {
+                best = new EntityHitResult(entity, hit);
                 closest = score;
             }
         }
@@ -181,6 +217,7 @@ public final class CharaCombatTrace {
 
     void clearHistory() {
         samples.clear();
+        release = null;
     }
 
     void remember(ServerPlayer owner, long now) {
@@ -188,28 +225,46 @@ public final class CharaCombatTrace {
         if (owner.connection.latency() <= 0) return;
         CharaRole.each(owner.serverLevel(), p -> {
             if (p != owner && owner.distanceToSqr(p) <= 36 && GameUtils.isPlayerAliveAndSurvival(p))
-                samples.addLast(new Sample(now, p.getId(), p.position(), p.getBoundingBox()));
+                samples.addLast(new Sample(now, p));
         });
     }
 
-    boolean accepts(ServerPlayer owner, ServerPlayer target, Vec3 look, double reach, long released) {
-        var eye = owner.getEyePosition();
-        var end = clip(owner, eye, eye.add(look.scale(reach)));
-        if (inReach(owner, eye, end, target.position(), target.getBoundingBox(), reach)) return true;
+    void release(ServerPlayer owner, long now) {
+        // 松手与刺击分属两个包。零延迟也要记录双方位置，同刻的蓄力采样不能取代松手。
         int ticks = Math.clamp((owner.connection.latency() + 49) / 50, 0, HISTORY);
-        if (ticks == 0) return false;
-        for (var sample : samples) {
-            long age = released - sample.tick;
-            if (sample.id != target.getId() || age < 0 || age > ticks
-                    || sample.position.distanceToSqr(target.position()) > 4) continue;
-            if (inReach(owner, eye, end, sample.position, sample.bounds, reach))
-                return visible(owner, target);
-        }
-        return false;
+        release = new Release(now, owner.level().dimension(), owner.getId(), owner.position(), owner.getEyePosition());
+        samples.removeIf(sample -> sample.tick >= now || sample.tick < now - ticks);
+        CharaRole.each(owner.serverLevel(), p -> {
+            if (p != owner && owner.distanceToSqr(p) <= 36 && targetable(p)) samples.addFirst(new Sample(now, p));
+        });
+        for (var e : owner.level().getEntities(owner, owner.getBoundingBox().inflate(4),
+                e -> !(e instanceof Player) && targetable(e))) samples.addFirst(new Sample(now, e));
     }
 
-    private static boolean inReach(Player owner, Vec3 eye, Vec3 end, Vec3 position, AABB box, double reach) {
-        if (owner.position().distanceToSqr(position) > reach * reach) return false;
-        return contact(box, eye, end) != null || knifeEdge(owner, box, eye, end) != null;
+    boolean accepts(ServerPlayer owner, Entity target, Vec3 look, double reach, long released) {
+        var swing = release;
+        if (swing == null || swing.tick != released || owner.getId() != swing.ownerId
+                || owner.level().dimension() != swing.world || target.level() != owner.level() || !targetable(target)
+                || swing.position.distanceToSqr(owner.position()) > 4) return false;
+        var eye = swing.eye;
+        var end = clip(owner, eye, eye.add(look.scale(reach)));
+        if (eye.distanceToSqr(end) < 1.0E-8) return false;
+        // 松手快照放在队首，不能只凭转场或传送前的蓄力记录命中。
+        Vec3 atRelease = null;
+        for (var sample : samples) {
+            if (sample.id != target.getId()) continue;
+            if (sample.tick == released) {
+                atRelease = sample.position;
+                if (atRelease.distanceToSqr(target.position()) > 4) return false;
+            }
+            if (atRelease == null || sample.position.distanceToSqr(atRelease) > 4
+                    || swing.position.distanceToSqr(sample.position) > reach * reach
+                    || sample.position.distanceToSqr(target.position()) > 4) continue;
+            if (contact(sample.bounds, eye, end) != null
+                    || target instanceof Player && knifeEdge(owner, sample.bounds, eye, end) != null)
+                return sample.bounds.equals(target.getBoundingBox()) && eye.equals(owner.getEyePosition())
+                        || visible(owner, target);
+        }
+        return false;
     }
 }

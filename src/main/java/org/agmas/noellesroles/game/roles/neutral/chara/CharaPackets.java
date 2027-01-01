@@ -312,7 +312,20 @@ public final class CharaPackets {
         @Override public Type<HeartbeatPreference> type() { return ID; }
     }
 
+    public record EscapeHold(int action) implements CustomPacketPayload {
+        public static final Type<EscapeHold> ID = new Type<>(Noellesroles.id("chara_escape_hold"));
+        static final StreamCodec<FriendlyByteBuf, EscapeHold> CODEC = StreamCodec.composite(
+                ByteBufCodecs.VAR_INT, EscapeHold::action, EscapeHold::new);
+        @Override public Type<EscapeHold> type() { return ID; }
+    }
+
     public static void register() {
+        PayloadTypeRegistry.playC2S().register(EscapeHold.ID, EscapeHold.CODEC);
+        ServerPlayNetworking.registerGlobalReceiver(EscapeHold.ID, (msg, ctx) -> {
+            var player = ctx.player();
+            var data = CharaRole.data(player);
+            if (data != null) data.restraint.input(player, data, msg.action());
+        });
         PayloadTypeRegistry.playC2S().register(InstinctState.ID, InstinctState.CODEC);
         ServerPlayNetworking.registerGlobalReceiver(InstinctState.ID, (msg, ctx) ->
                 CharaKillerAlerts.setInstinct(ctx.player(), msg.enabled()));
