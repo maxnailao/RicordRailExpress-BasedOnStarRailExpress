@@ -277,7 +277,8 @@ public final class CharaHud {
         CharaMeta.setLocalBrokenSlotProbe(CharaEffects::isLocalSlotBroken, CharaEffects::rejectBrokenSlot);
         CharaMeta.setLocalSpeedProbe(CharaEffects::localMovementSpeedMultiplier);
         CharaMeta.setLocalGenocideOwnerProbe(player -> CharaEffects.isGenocideOwner(player.getUUID()));
-        CharaItems.setLocalKnifeProbes(p -> {
+        CharaItems.setLocalKnifeProbes(p -> p == Minecraft.getInstance().player
+                && (state.getInt("guard") > 0 || state.getInt("stagger") > 0), p -> {
             if (p != Minecraft.getInstance().player || state.getInt("riposte") <= 0) return false;
             state.putInt("riposte", 0);
             wasChargingKnife = false;
@@ -808,7 +809,10 @@ public final class CharaHud {
     }
 
     private static String timer(String field) {
-        int ticks = state.getInt(field);
+        return timer(state.getInt(field));
+    }
+
+    private static String timer(int ticks) {
         return ticks > 0 ? label("card.seconds", seconds(ticks)) : label("card.ready");
     }
 
@@ -862,11 +866,15 @@ public final class CharaHud {
         boolean erase = heldItem.is(CharaItems.CUT) && level >= 13 && genocideMode() == CharaPackets.GenocideChoice.ERASE;
         int color = isHuman() ? GOLD : CRIMSON;
         String hint;
-        if (heldItem.is(CharaItems.KNIFE) && state.getInt("riposte") > 0) {
-            hint = label("guide.knife_riposte", use);
+        int attackTicks = remaining(CharaItems.KNIFE);
+        if (heldItem.is(CharaItems.KNIFE) && state.getInt("guard") > 0) {
+            hint = label("guard");
+            color = GOLD;
+        } else if (heldItem.is(CharaItems.KNIFE) && state.getInt("riposte") > 0) {
+            hint = label("guide.knife_riposte", use, shift, use, timer("block"));
             color = GOLD;
         } else if (heldItem.is(CharaItems.KNIFE) && state.getInt("frenzy") > 0) {
-            hint = label("knife_frenzy") + "  " + label("guide.knife", use, shift, use, timer("block"));
+            hint = label("knife_frenzy") + "  " + knifeGuide(attackTicks, shift, use);
             color = 0xFFFF2436 + (int) (32 + 32 * Math.sin(now * .018)) * 0x101;
         } else if (!erase && level > 1 && level < 19 && state.getBoolean("nearCorpse")) {
             hint = label("guide.absorb", shift, use);
@@ -875,8 +883,7 @@ public final class CharaHud {
             hint = label("guide.confirm", seconds(state.getInt("confirmTicks")));
             color = 0xFFED2539 + (int) (32 + 32 * Math.sin(now * .012)) * 0x101;
         } else if (heldItem.is(CharaItems.KNIFE)) {
-            hint = isHuman() ? label("guide.draw", use)
-                    : label("guide.knife", use, shift, use, timer("block"));
+            hint = isHuman() ? label("guide.draw", use) : knifeGuide(attackTicks, shift, use);
         } else if (isHuman() && heldItem.is(CharaItems.ACT)) {
             hint = stage < 2 ? label("guide.check", mode, use)
                     : label("guide.act", mode, use, shift, use, inventory);
@@ -942,12 +949,17 @@ public final class CharaHud {
             if (level >= 7) cut += " · " + label(state.getBoolean("bellArmed") ? "card.gact_bells_armed" : "card.gact_bells", bells);
             boolean guarding = state.getInt("guard") > 0;
             card(g, x, y + 28, width, guarding ? GOLD : CRIMSON,
-                    guarding ? label("guard") : label("card.block", timer("block")), cut);
+                    guarding ? label("guard") : label("card.block", timer(attackTicks), timer("block")), cut);
             int coins = SREPlayerShopComponent.KEY.get(client.player).balance;
             String food = state.getInt("healsLeft") > 0 && state.getInt("healCd") > 0
                     ? label("card.cooldown", timer("healCd")) : label("card.food", state.getInt("healsLeft"));
             card(g, x, y + 56, width, -1, label("card.shop", inventory, coins), food);
         }
+    }
+
+    private static String knifeGuide(int attackTicks, String shift, String use) {
+        return attackTicks > 0 ? label("guide.knife_cd", timer(attackTicks), shift, use, timer("block"))
+                : label("guide.knife", use, shift, use, timer("block"));
     }
 
     private static void slot(GuiGraphics graphics, int index, int middle, int preview) {

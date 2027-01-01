@@ -630,7 +630,12 @@ public final class CharaMeta {
         });
         UseItemCallback.EVENT.register((p, level, hand) -> {
             var stack = p.getItemInHand(hand);
-            return blockedTool(p, stack) ? InteractionResultHolder.fail(stack) : InteractionResultHolder.pass(stack);
+            if (blockedTool(p, stack)) return InteractionResultHolder.fail(stack);
+            // 原版在 Item.use 前拦截整件物品的冷却。只让真刀的潜行弹反提前进入原有分支。
+            if (hand == InteractionHand.MAIN_HAND && p.isShiftKeyDown() && stack.is(CharaItems.KNIFE)
+                    && CharaItems.awakened(stack) && p.getCooldowns().isOnCooldown(CharaItems.KNIFE))
+                return stack.use(level, p, hand);
+            return InteractionResultHolder.pass(stack);
         });
         UseBlockCallback.EVENT.register((p, level, hand, hit) ->
                 blockedTool(p, p.getItemInHand(hand)) ? InteractionResult.FAIL : InteractionResult.PASS);
@@ -1559,8 +1564,6 @@ public final class CharaMeta {
         var round = round(player.serverLevel());
         long now = player.level().getGameTime();
         round.vision.parried.put(attacker.getUUID(), now + 60);
-        d.knifeAt = 0;
-        player.getCooldowns().removeCooldown(CharaItems.KNIFE);
         if (!isGenocideOwner(player)) {
             markVulnerable(player.serverLevel(), attacker.getUUID(), now + 80);
             return false;

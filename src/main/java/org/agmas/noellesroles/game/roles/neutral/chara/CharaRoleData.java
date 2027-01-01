@@ -426,6 +426,14 @@ public final class CharaRoleData extends SimpleRoleData {
         riposteActive = false;
     }
 
+    void finishWhiff(ServerPlayer owner) {
+        stabUntil = 0;
+        perfectStreak = 0;
+        whiffStreak++;
+        String taunt = whiffStreak >= 2 ? "whiff_streak" : "whiff";
+        later(10, () -> CharaPackets.say(owner, taunt));
+    }
+
     void cancelCharge(ServerPlayer owner, long now) {
         chargeStartTick = -1;
         CharaPackets.knifeAction(owner, "clear", 0);
@@ -649,21 +657,12 @@ public final class CharaRoleData extends SimpleRoleData {
             CharaPackets.knifeAction(p, "clear", 0);
             guardUntil = 0;
             staggerUntil = now + 14;
-            if (knifeAt < staggerUntil) {
-                knifeAt = staggerUntil;
-                p.getCooldowns().addCooldown(CharaItems.KNIFE, 14);
-            }
+            CharaRole.ensureKnifeCooldown(p, this, 14);
             parryStreak = 0;
             later(6, () -> CharaPackets.say(p, "guard_whiff"));
             publish();
         }
-        if (stabUntil != 0 && now >= stabUntil) {
-            stabUntil = 0;
-            perfectStreak = 0;
-            whiffStreak++;
-            String taunt = whiffStreak >= 2 ? "whiff_streak" : "whiff";
-            later(10, () -> CharaPackets.say(p, taunt));
-        }
+        if (stabUntil != 0 && now >= stabUntil) finishWhiff(p);
         if (CharaRole.blocked(p)) {
             cancelAbsorb(p);
             if (nearCorpse) {

@@ -361,17 +361,24 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
 
     static void guard(ServerPlayer player) {
         var data = data(player);
-        if (data == null || data.level < 2 || data.stabUntil != 0 || CharaMeta.disarmed(player) || !active(player)) return;
         long now = player.level().getGameTime();
+        if (data == null || data.level < 2 || !active(player) || CharaMeta.fireBlocked(player)
+                || player.isUsingItem() || data.chargeStartTick >= 0 || data.staggerUntil > now || data.guardUntil > now
+                || data.releaseAt >= 0 && now - data.releaseAt < 5) return;
         if (data.guardReady > now) {
             player.displayClientMessage(Component.translatable("hud.noellesroles.chara.block", (data.guardReady - now + 19) / 20)
                     .withStyle(style -> style.withFont(Noellesroles.id("ut_pixel"))), true);
             return;
         }
+        // 选择弹反就放弃追刀。按错过追刀的规则结算，成功格挡仍可刷新。
+        if (data.riposteActive) {
+            ensureKnifeCooldown(player, data, data.ripostePendingCd);
+            data.clearRiposte();
+        }
+        if (data.stabUntil != 0) data.finishWhiff(player);
         data.guardUntil = now + GUARD_TICKS;
         CharaPackets.knifeAction(player, "guard", GUARD_TICKS);
         data.guardReady = now + (CharaMeta.isGenocideOwner(player) ? 200 : 360);
-        data.stabUntil = 0;
         data.publish();
         tell(player, "guard");
     }
@@ -388,6 +395,9 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
         if (data == null || data.guardUntil <= player.level().getGameTime() || !active(player)
                 || !player.getMainHandItem().is(CharaItems.KNIFE) || !CharaItems.awakened(player.getMainHandItem())) return false;
         data.guardUntil = 0;
+        // 无来源爆炸也能成功格挡，只是没有可被反击的攻击者。
+        data.knifeAt = 0;
+        player.getCooldowns().removeCooldown(CharaItems.KNIFE);
         boolean shot = canCounter && (CharaItems.gun(attacker.getMainHandItem()) || CharaItems.gun(attacker.getOffhandItem()));
         CharaPackets.knifeAction(player, shot ? "deflect" : "parry", 10);
         if (canCounter) repel(player, attacker, 40);
@@ -560,6 +570,16 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
         owner.getCooldowns().addCooldown(CharaItems.KNIFE, ticks);
     }
 
+    static void ensureKnifeCooldown(ServerPlayer owner, CharaRoleData data, int minimum) {
+        // 松手后先写物品冷却，刺击包未到时职业计时可能仍为零。失手不能缩短任何一边。
+        var cooldowns = owner.getCooldowns();
+        var entry = cooldowns.cooldowns.get(CharaItems.KNIFE);
+        int remaining = entry == null ? 0 : entry.endTime - cooldowns.tickCount;
+        long now = owner.level().getGameTime();
+        data.knifeAt = Math.max(data.knifeAt, now + Math.max(minimum, remaining));
+        if (data.knifeAt > now + remaining) cooldowns.addCooldown(CharaItems.KNIFE, (int) (data.knifeAt - now));
+    }
+
     public static boolean isRiposteImpact(Player attacker, Player victim) {
         var data = data(attacker);
         return data != null && data.lastHitRiposte && data.hitTick == attacker.level().getGameTime()
@@ -600,7 +620,8 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
             if (data.level >= 7 && target instanceof ServerPlayer victim) {
                 // 破盾与拒死都可能发生在伤害链后段，下一刻才知道是否能追刀。
                 data.later(1, () -> {
-                    if (data.hitTick == now && !data.lastHitRiposte && victim.level() == owner.level()
+                    if (data.hitTick == now && !data.lastHitRiposte && data.knifeAt > now
+                            && victim.level() == owner.level()
                             && GameUtils.isPlayerAliveAndSurvival(owner) && GameUtils.isPlayerAliveAndSurvival(victim)
                             && !victim.hasDisconnected())
                         armRiposte(owner, data, victim, CharaMeta.isGenocideOwner(owner) ? 40 : 60);
@@ -624,7 +645,8 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
     }
 
     private static void armRiposte(ServerPlayer owner, CharaRoleData data, ServerPlayer victim, int fallbackCd) {
-        if (data.level < 7 || !active(owner) || CharaMeta.disarmed(owner)) return;
+        if (data.level < 7 || data.guardUntil != 0 || data.staggerUntil > owner.level().getGameTime()
+                || !active(owner) || CharaMeta.disarmed(owner)) return;
         data.riposteUntil = owner.level().getGameTime() + 24;
         data.riposteTarget = victim.getUUID();
         data.ripostePendingCd = fallbackCd;

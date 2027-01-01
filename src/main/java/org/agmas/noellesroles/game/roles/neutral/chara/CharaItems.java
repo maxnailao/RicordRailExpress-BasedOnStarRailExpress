@@ -57,11 +57,14 @@ public final class CharaItems {
         return widened ? pos >= 8F && pos <= 17F : Math.abs(pos - 12F) <= 2.5F;
     }
 
+    private static Predicate<Player> localAttackBlocked = p -> false;
     private static Predicate<Player> localRiposte = p -> false;
 
     private static ObjIntConsumer<Player> localRelease = (p, ticks) -> {};
 
-    public static void setLocalKnifeProbes(Predicate<Player> riposte, ObjIntConsumer<Player> release) {
+    public static void setLocalKnifeProbes(Predicate<Player> attackBlocked, Predicate<Player> riposte,
+                                           ObjIntConsumer<Player> release) {
+        localAttackBlocked = attackBlocked;
         localRelease = release;
         localRiposte = riposte;
     }
@@ -377,7 +380,7 @@ public final class CharaItems {
 
         @Override public boolean canStartKnifeCharge(Level world, Player user, InteractionHand hand, ItemStack stack) {
             if (hand != InteractionHand.MAIN_HAND || user.getCooldowns().isOnCooldown(this)) return false;
-            if (!(user instanceof ServerPlayer player)) return true;
+            if (!(user instanceof ServerPlayer player)) return !localAttackBlocked.test(user);
             var data = CharaRole.data(player);
             return data != null && CharaRole.active(player) && (data.level > 1) == awakened(stack)
                     && !CharaMeta.disarmed(player) && data.staggerUntil <= world.getGameTime() && data.stabUntil == 0
