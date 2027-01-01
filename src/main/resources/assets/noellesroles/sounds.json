@@ -5,5 +5,54 @@
   "penguin.hey":   { "sounds": ["noellesroles:penguin/hey"] },
   "penguin.gugu":  { "sounds": ["noellesroles:penguin/gugu"] },
   "penguin.cry":   { "sounds": ["noellesroles:penguin/cry"] },
-  "penguin.death": { "sounds": ["noellesroles:penguin/death"] }
+  "penguin.death": { "sounds": ["noellesroles:penguin/death"] },
+  "sniper.flyby": {
+    "sounds": [
+      "noellesroles:sniper/flyby_1",
+      "noellesroles:sniper/flyby_2",
+      "noellesroles:sniper/flyby_3"
+    ]
+  },
+  "sniper.impact.snow": {
+    "sounds": [
+      "noellesroles:sniper/impact_snow_1",
+      "noellesroles:sniper/impact_snow_2",
+      "noellesroles:sniper/impact_snow_3"
+    ]
+  },
+  "sniper.impact.ground": {
+    "sounds": [
+      "noellesroles:sniper/impact_ground_1",
+      "noellesroles:sniper/impact_ground_2",
+      "noellesroles:sniper/impact_ground_3"
+    ]
+  },
+  "sniper.impact.wood": {
+    "sounds": [
+      "noellesroles:sniper/impact_wood_1",
+      "noellesroles:sniper/impact_wood_2",
+      "noellesroles:sniper/impact_wood_3"
+    ]
+  },
+  "sniper.impact.wall": {
+    "sounds": [
+      "noellesroles:sniper/impact_wall_1",
+      "noellesroles:sniper/impact_wall_2",
+      "noellesroles:sniper/impact_wall_3"
+    ]
+  },
+  "sniper.impact.metal": {
+    "sounds": [
+      "noellesroles:sniper/impact_metal_1",
+      "noellesroles:sniper/impact_metal_2",
+      "noellesroles:sniper/impact_metal_3"
+    ]
+  },
+  "sniper.impact.glass": {
+    "sounds": [
+      "noellesroles:sniper/impact_glass_1",
+      "noellesroles:sniper/impact_glass_2",
+      "noellesroles:sniper/impact_glass_3"
+    ]
+  }
 }

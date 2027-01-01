@@ -100,6 +100,7 @@ public final class RoundSettlementScreen extends Screen {
     private final FrameClock clock = new FrameClock();
     private final Spring pennantDropSpring = new Spring(0.0F, 210.0F, 18.0F);
     private final Spring sealImpactSpring = new Spring(0.0F, 320.0F, 17.0F);
+    private final SnowHunterSettlementAnim snowHunterAnim = new SnowHunterSettlementAnim();
 
     private float timeline;
     private float ambientTime;
@@ -270,6 +271,7 @@ public final class RoundSettlementScreen extends Screen {
         }
 
         // 3. 交互式午夜侦探案卷桌
+        snowHunterAnim.tick(dt, !closing && deskT * exitVis >= 0.88F && activeTab == Tab.CAST);
         hoveredPlayer = null;
         hoveredTimelineIndex = -1;
         if (deskT * exitVis > 0.02F) {
@@ -620,8 +622,13 @@ public final class RoundSettlementScreen extends Screen {
         if (!L.wide && deskT > 0.55F) {
             // 极窄屏停靠紧凑单行条布局（绝不挤爆！）
             int av = Math.max(24, ih - 14);
-            UiSurface.drawPlayerAvatarTexture(g, RoundSettlementClient.resolveAvatarSkin(mvpEntry.uuid()),
-                    x + 8, y + (ih - av) / 2, av, mvpInT, false);
+            if (mvpEntry.dead() && mvpEntry.killedBySnowHunter()) {
+                snowHunterAnim.renderVictimAvatar(g, RoundSettlementClient.resolveAvatarSkin(mvpEntry.uuid()),
+                        mvpEntry.uuid(), x + 8, y + (ih - av) / 2, av, mvpInT, false);
+            } else {
+                UiSurface.drawPlayerAvatarTexture(g, RoundSettlementClient.resolveAvatarSkin(mvpEntry.uuid()),
+                        x + 8, y + (ih - av) / 2, av, mvpInT, false);
+            }
             int tx = x + 14 + av;
             int avail = Math.max(40, iw - (tx - x) - 34);
             g.drawString(font, MapUiGraphics.clip(font, "ROUND MVP · " + mvpEntry.name(), avail),
@@ -645,8 +652,13 @@ public final class RoundSettlementScreen extends Screen {
             CinemaSculptAssets.draw(g, CinemaSculptAssets.Art.MVP_PORTRAIT_FRAME,
                     frameX, frameY, frameSize, frameSize, SRETheme.withAlpha(0xFFFFFFFF, mvpInT));
             int padAv = Math.max(6, Math.round(frameSize * 0.14F));
-            UiSurface.drawPlayerAvatarTexture(g, RoundSettlementClient.resolveAvatarSkin(mvpEntry.uuid()),
-                    frameX + padAv, frameY + padAv, frameSize - padAv * 2, mvpInT, mvpEntry.dead());
+            if (mvpEntry.dead() && mvpEntry.killedBySnowHunter()) {
+                snowHunterAnim.renderVictimAvatar(g, RoundSettlementClient.resolveAvatarSkin(mvpEntry.uuid()),
+                        mvpEntry.uuid(), frameX + padAv, frameY + padAv, frameSize - padAv * 2, mvpInT, false);
+            } else {
+                UiSurface.drawPlayerAvatarTexture(g, RoundSettlementClient.resolveAvatarSkin(mvpEntry.uuid()),
+                        frameX + padAv, frameY + padAv, frameSize - padAv * 2, mvpInT, mvpEntry.dead());
+            }
 
             // 右上角：真实黄铜回形针别住的风动 MVP 职业丝绒挂旗！（仅在有充足横向空间时展开，绝不撞文字！）
             int flagScale = (deskT < 0.45F && ih >= 140) ? 2 : 1;
@@ -901,12 +913,18 @@ public final class RoundSettlementScreen extends Screen {
         }
         UiSurface.controlCard(g, x, y, w, h, hovered ? 1.0F : 0.0F, p.winner() || isSelf, true, accent, alpha * 0.94F);
 
-        // 左侧复古肖像框（阵亡=银盐冷灰旧照 + 猩红斜划痕）
+        // 左侧复古肖像框（被雪原猎手击杀时播放「瞄准镜锁定 → 狙击枪射击弹孔 → 红 X」专属处决动画）
         int avSize = Math.min(30, h - 14);
         int avX = x + 6;
         int avY = y + (h - avSize) / 2;
-        UiSurface.drawPlayerAvatarTexture(g, RoundSettlementClient.resolveAvatarSkin(p.uuid()),
-                avX, avY, avSize, alpha, p.dead());
+        boolean snowHunterVictim = p.dead() && p.killedBySnowHunter();
+        if (snowHunterVictim) {
+            snowHunterAnim.renderVictimAvatarBase(g, RoundSettlementClient.resolveAvatarSkin(p.uuid()),
+                    p.uuid(), avX, avY, avSize, alpha);
+        } else {
+            UiSurface.drawPlayerAvatarTexture(g, RoundSettlementClient.resolveAvatarSkin(p.uuid()),
+                    avX, avY, avSize, alpha, p.dead());
+        }
 
         // 右侧 2× 锐利角色专属旗帜（严格按卡片高度防溢出）
         int flagScale = h >= 48 && w >= 140 ? 2 : 1;
@@ -943,6 +961,9 @@ public final class RoundSettlementScreen extends Screen {
         g.drawString(font, MapUiGraphics.clip(font, buildPlayerMicroStats(p), avail),
                 tx, y + h - 13, SRETheme.withAlpha(p.dead() ? 0xFFA36A6E : SRETheme.GOLD_DIM, alpha), false);
         CharaUiMeta.scar(g, avX, avY, avSize, isSelf, timeline >= deskEndTime() && peace == null);
+        if (snowHunterVictim) {
+            snowHunterAnim.renderVictimOverlay(g, p.uuid(), avX, avY, avSize, alpha, true);
+        }
         if (overwritten && charaSlashTime >= 1.10F) {
             float cover = smoothRange(charaSlashTime, 1.10F, 1.40F) * (1.0F - smoothRange(charaSlashTime, 1.40F, 1.70F));
             CharaPeace.cross(g, x + 4, y + 3, w - 8, h - 6);

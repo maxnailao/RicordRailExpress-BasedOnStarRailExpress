@@ -126,6 +126,41 @@ public final class SnowHunterRadarHud {
         }
     }
 
+    public static boolean isSelfLockActive() {
+        return active && selfMode;
+    }
+
+    public static float getSelfLockRemainingSec() {
+        if (!active || !selfMode || durationMs <= 0L) {
+            return 0.0f;
+        }
+        long elapsed = Math.max(0L, Util.getMillis() - startMs);
+        return Math.max(0.0f, (durationMs - elapsed) / 1000.0f);
+    }
+
+    public static float getSelfLockRemainingFrac() {
+        if (!active || !selfMode || durationMs <= 0L) {
+            return 0.0f;
+        }
+        long elapsed = Math.max(0L, Util.getMillis() - startMs);
+        return Mth.clamp(1.0f - (elapsed / (float) durationMs), 0.0f, 1.0f);
+    }
+
+    public static float getSelfLockSweepPhase() {
+        if (!active || !selfMode) {
+            return 0.0f;
+        }
+        long elapsed = Math.max(0L, Util.getMillis() - startMs);
+        return (elapsed % SWEEP_PERIOD_MS) / (float) SWEEP_PERIOD_MS;
+    }
+
+    public static long getSelfLockElapsedMs() {
+        if (!active || !selfMode) {
+            return 0L;
+        }
+        return Math.max(0L, Util.getMillis() - startMs);
+    }
+
     public static void clear() {
         active = false;
         selfMode = false;
@@ -200,6 +235,15 @@ public final class SnowHunterRadarHud {
             clear();
             return;
         }
+        // 雪原猎手本人若雷达已拆毁或被黑客黑入，立即中断本地雷达锁定音效与状态
+        if (selfMode) {
+            var comp = org.agmas.noellesroles.component.ModComponents.SNOW_HUNTER.maybeGet(mc.player).orElse(null);
+            if (comp == null || !comp.isRadarDeployed()
+                    || org.agmas.noellesroles.game.roles.innocence.blackke.BlackkePlayerComponent.isHacked(mc.player)) {
+                clear();
+                return;
+            }
+        }
 
         long now = Util.getMillis();
         float alpha;
@@ -263,6 +307,12 @@ public final class SnowHunterRadarHud {
             elapsed = fadeElapsed;
         }
 
+        // 雪原猎手本人的雷达锁定动画已整合到左下角圆形战术雷达联动，不再绘制顶部雷达与边缘特效；
+        // 其他玩家视角保持顶部中央雷达提示完全不变。
+        if (selfMode) {
+            return;
+        }
+
         if (alpha <= 0.01f) {
             return;
         }
@@ -274,11 +324,6 @@ public final class SnowHunterRadarHud {
         float warnT = active ? Mth.clamp((2.5f - remainingSec) / 2.5f, 0.0f, 1.0f) : 0.0f;
         float pingBurst = Math.max(0.0f, 1.0f - (sweepPhase / 0.22f));
         pingBurst = pingBurst * pingBurst;
-
-        // 1. 全屏压迫氛围层：仅雪原猎手本人视角保留边缘暗角/红框/扫描线特效，其他玩家仅看顶部中央雷达
-        if (selfMode) {
-            renderOppressiveScreenOverlay(g, screenW, screenH, alpha, sweepPhase, pingBurst, warnT, elapsed);
-        }
 
         // 2. 顶部中央雷达仪位置（已移除上方雷达广播后整体上移，仍自动避让可能并存的广播栏或状态栏）
         int broadcastBottom = BroadcasterHud.getOccupiedBottomY();
@@ -441,8 +486,8 @@ public final class SnowHunterRadarHud {
             int labelAlpha = Math.round(240 * alpha);
             if (labelAlpha > 8) {
                 String text = selfMode
-                        ? String.format(Locale.ROOT, "雷达锁定扫描中 · %.1fs", remainingSec)
-                        : "雪原猎手雷达扫描中";
+                        ? String.format(Locale.ROOT, "雷达锁定 · %.1fs", remainingSec)
+                        : "雪原猎手雷达锁定中";
                 int textW = mc.font.width(text);
                 int pillW = textW + 24;
                 int pillH = 13;

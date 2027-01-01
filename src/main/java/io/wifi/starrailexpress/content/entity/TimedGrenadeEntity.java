@@ -152,6 +152,10 @@ public class TimedGrenadeEntity extends NoHeavyWaterInfluencedThrowableItemProje
             if (entity instanceof PuppeteerBodyEntity pbe) {
                 pbe.playerHurt(attacker, GameConstants.DeathReasons.GRENADE);
             }
+            if (entity instanceof org.agmas.noellesroles.game.roles.killer.snow_hunter.RadioRadarEntity radar) {
+                radar.destroyByAttack(attacker);
+                continue;
+            }
             count++;
             if (count >= MAX_KILL_PLAYER_COUNT) break;
         }

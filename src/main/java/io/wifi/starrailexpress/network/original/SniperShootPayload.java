@@ -123,24 +123,25 @@ public record SniperShootPayload(Action action, int targetOrShooterId, @Nullable
                         PacketTracker.sendToClient(tracking, new ShootMuzzleS2CPayload(player.getId()));
 
                     Entity hitEntity = player.serverLevel().getEntity(payload.targetOrShooterId());
+                    org.agmas.noellesroles.gunfx.GunTracers.broadcastSniper(player, hitEntity);
+                    var shootGame = SREGameWorldComponent.KEY.get(player.level());
+                    boolean isSnowHunter = shootGame.isRole(player, ModRoles.SNOW_HUNTER);
+                    boolean snowHunterKilledPlayer = false;
                     SculptorStatueEntity.destroyByGun(hitEntity, player, 200);
                     if (UndeadEntity.destroyByGun(hitEntity, player, 200)) {
                         // 客户端开枪时预先显示了冷却。
                         player.getCooldowns().removeCooldown(mainHandStack.getItem());
                     } else if (!player.isCreative()) {
-                        player.getCooldowns().addCooldown(mainHandStack.getItem(),
-                                CharaMeta.gunCooldown(player, GameConstants.ITEM_COOLDOWNS.getOrDefault(mainHandStack.getItem(), 0)));
-                        var game = SREGameWorldComponent.KEY.get(player.level());
-                        if (game.isRole(player, ModRoles.SNOW_HUNTER)) {
-                            var snowComp = org.agmas.noellesroles.component.ModComponents.SNOW_HUNTER.get(player);
-                            int sniperCooldown = (snowComp != null && snowComp.isSniperStance())
-                                    ? org.agmas.noellesroles.game.roles.killer.snow_hunter.SnowHunterPlayerComponent.SNIPER_STANCE_COOLDOWN_TICKS
-                                    : org.agmas.noellesroles.game.roles.killer.snow_hunter.SnowHunterPlayerComponent.NORMAL_SNIPER_COOLDOWN_TICKS;
-                            player.getCooldowns().addCooldown(mainHandStack.getItem(), CharaMeta.gunCooldown(player, sniperCooldown));// 狙击姿态20s，常规30s
-                        }
-                        // 清算者射击冷却：未击杀1秒，击杀后3秒（先设置1秒，击杀后再覆盖）
-                        if (game.isRole(player, ModRoles.LIQUIDATOR_LOOSE_END)) {
-                            player.getCooldowns().addCooldown(mainHandStack.getItem(), CharaMeta.gunCooldown(player, 20)); // 1s冷却
+                        if (isSnowHunter) {
+                            // 雪原猎手：仅在真正击杀目标玩家时才进入狙击枪冷却；先清除客户端预加的冷却，待击杀判定后再决定是否上冷却
+                            player.getCooldowns().removeCooldown(mainHandStack.getItem());
+                        } else {
+                            player.getCooldowns().addCooldown(mainHandStack.getItem(),
+                                    CharaMeta.gunCooldown(player, GameConstants.ITEM_COOLDOWNS.getOrDefault(mainHandStack.getItem(), 0)));
+                            // 清算者射击冷却：未击杀1秒，击杀后3秒（先设置1秒，击杀后再覆盖）
+                            if (shootGame.isRole(player, ModRoles.LIQUIDATOR_LOOSE_END)) {
+                                player.getCooldowns().addCooldown(mainHandStack.getItem(), CharaMeta.gunCooldown(player, 20)); // 1s冷却
+                            }
                         }
                     }
 
@@ -186,6 +187,7 @@ public record SniperShootPayload(Action action, int targetOrShooterId, @Nullable
                         }
 
                         if (org.agmas.noellesroles.game.roles.neutral.chara.CharaRole.parry(target, player)) return;
+                        boolean targetWasAlive = GameUtils.isPlayerAliveAndSurvival(target);
                         double distance = player.distanceTo(target);
                         boolean longRangeKill = distance >= 50.0;
 
@@ -215,6 +217,16 @@ public record SniperShootPayload(Action action, int targetOrShooterId, @Nullable
                         }
 
                         GameUtils.killPlayer(target, true, player, GameConstants.DeathReasons.SNIPER_RIFLE);
+                        snowHunterKilledPlayer = targetWasAlive && !GameUtils.isPlayerAliveAndSurvival(target);
+
+                        // 雪原猎手：仅当目标确实死亡时才进入狙击枪冷却（打到护盾/被算命保护/免疫等未死亡则不进入冷却）
+                        if (!player.isCreative() && isSnowHunter && snowHunterKilledPlayer) {
+                            var snowComp = org.agmas.noellesroles.component.ModComponents.SNOW_HUNTER.get(player);
+                            int sniperCooldown = (snowComp != null && snowComp.isSniperStance())
+                                    ? org.agmas.noellesroles.game.roles.killer.snow_hunter.SnowHunterPlayerComponent.SNIPER_STANCE_COOLDOWN_TICKS
+                                    : org.agmas.noellesroles.game.roles.killer.snow_hunter.SnowHunterPlayerComponent.NORMAL_SNIPER_COOLDOWN_TICKS;
+                            player.getCooldowns().addCooldown(mainHandStack.getItem(), CharaMeta.gunCooldown(player, sniperCooldown));
+                        }
 
                         // 清算者击杀后覆盖冷却为3秒
                         if (!player.isCreative()) {

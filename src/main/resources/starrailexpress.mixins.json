@@ -58,7 +58,8 @@
     "server.SecurityCameraChunkMapMixin",
     "server.SecurityCameraTrackedEntityMixin",
     "world.SceneAssetDirtyMixin",
-    "compat.handheldmoon.HandheldMoonTaczCompatMixin"
+    "compat.handheldmoon.HandheldMoonTaczCompatMixin",
+    "compat.tacz.TaczLivingEntityShootMixin"
   ],
   "injectors": {
     "defaultRequire": 1
@@ -158,6 +159,8 @@
     "compat.sodium_extra.SodiumExtraLoadedMixin",
     "compat.tacz.TaczKeyMappingConflictMixin",
     "compat.tacz.TaczRevolverGunshotMixin",
+    "compat.tacz.TaczCrosshairHideMixin",
+    "compat.tacz.TaczScopeReticleMixin",
     "compat.carpet.FixClientReturnCrash",
     "entity.player.LocalPlayerMixin",
     "gui.ScreenDrawableGetMixin",

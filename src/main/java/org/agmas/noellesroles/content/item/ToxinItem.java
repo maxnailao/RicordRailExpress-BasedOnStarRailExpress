@@ -115,8 +115,9 @@ public class ToxinItem extends Item {
                     return true;
                 }
             }
-            // 密客无人机：毒针可以瞄准并击落
-            if (entity instanceof org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity) {
+            // 密客无人机 / 雪原猎手无线电雷达：毒针可以瞄准并摧毁
+            if (entity instanceof org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity
+                    || entity instanceof org.agmas.noellesroles.game.roles.killer.snow_hunter.RadioRadarEntity) {
                 return true;
             }
             return false;

@@ -141,6 +141,10 @@ public class GrenadeEntity extends NoHeavyWaterInfluencedThrowableItemProjectile
                     io.wifi.starrailexpress.traindummy.TrainDummyCombat.applyLethal(dummy, attacker,
                             GameConstants.DeathReasons.GRENADE);
                 }
+                if (entity instanceof org.agmas.noellesroles.game.roles.killer.snow_hunter.RadioRadarEntity radar) {
+                    radar.destroyByAttack(attacker);
+                    continue;
+                }
                 count++;
                 if (count >= MAX_KILL_PLAYER_COUNT)
                     break;
@@ -269,6 +273,17 @@ public class GrenadeEntity extends NoHeavyWaterInfluencedThrowableItemProjectile
                 if (visibility < MIN_VISIBILITY_THRESHOLD)
                     continue;
                 affected.add(dummy);
+            }
+            if (entity instanceof org.agmas.noellesroles.game.roles.killer.snow_hunter.RadioRadarEntity radar
+                    && !radar.isRemoved()) {
+                double distance = Math.sqrt(radar.distanceToSqr(center));
+                double v = distance / diameter;
+                if (v > 1.0)
+                    continue;
+                double visibility = computeSpatialVisibility(level, center, radar);
+                if (visibility < MIN_VISIBILITY_THRESHOLD)
+                    continue;
+                affected.add(radar);
             }
         }
 

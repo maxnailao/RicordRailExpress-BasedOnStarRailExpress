@@ -364,6 +364,8 @@ public class GameManagementScreen extends Screen {
                         }))
                 .add(Entry.openScreen(Component.literal("⚙ 每日卡片使用上限配置 (GUI)"), 0xFF44BB88,
                         parent -> openCardLimitGui(parent)))
+                .add(Entry.openScreen(Component.literal("👤 玩家独立用卡次数设置 (GUI)"), 0xFFE8B44C,
+                        parent -> openPlayerCardLimitGui(parent)))
                 .add(Entry.openScreen("gui.sre.voice_group.menu_entry", 0xFFAA44CC,
                         parent -> openVoiceGroupGui(parent)));
         categories.add(admin);
@@ -382,6 +384,19 @@ public class GameManagementScreen extends Screen {
             return parent;
         }
         return new io.wifi.starrailexpress.client.gui.screen.ingame.CardLimitConfigScreen(parent);
+    }
+
+    private static Screen openPlayerCardLimitGui(Screen parent) {
+        var mc = net.minecraft.client.Minecraft.getInstance();
+        if (mc.player == null || !mc.player.hasPermissions(2)) {
+            if (mc.player != null) {
+                mc.player.displayClientMessage(
+                        Component.literal("需要管理权限才能设置玩家独立用卡次数")
+                                .withStyle(ChatFormatting.RED), false);
+            }
+            return parent;
+        }
+        return new io.wifi.starrailexpress.client.gui.screen.ingame.PlayerCardLimitScreen(parent);
     }
 
     private static Screen openVoiceGroupGui(Screen parent) {

@@ -73,6 +73,10 @@ public class HammerItem extends Item implements ChargeableItem {
                     .withStyle(ChatFormatting.GREEN), true);
             target.displayClientMessage(Component.translatable("message.noellesroles.hammer.hit_by", player.getName())
                     .withStyle(ChatFormatting.RED), true);
+        } else if (hit instanceof org.agmas.noellesroles.game.roles.killer.snow_hunter.RadioRadarEntity radar) {
+            if (!radar.destroyByAttack(player)) {
+                return;
+            }
         } else if (!(hit instanceof CipherDroneEntity drone) || !drone.destroyByPlayer(player)) {
             return;
         }
@@ -119,7 +123,9 @@ public class HammerItem extends Item implements ChargeableItem {
     }
 
     private static boolean canHit(Entity entity) {
-        return (entity instanceof Player || entity instanceof CipherDroneEntity)
+        return (entity instanceof Player
+                || entity instanceof CipherDroneEntity
+                || entity instanceof org.agmas.noellesroles.game.roles.killer.snow_hunter.RadioRadarEntity)
                 && entity.isAlive() && !entity.isSpectator() && entity.isPickable();
     }
 

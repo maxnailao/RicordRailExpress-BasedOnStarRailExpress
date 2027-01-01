@@ -19,6 +19,7 @@ import com.mojang.blaze3d.platform.GlStateManager.DestFactor;
 import com.mojang.blaze3d.platform.GlStateManager.SourceFactor;
 import com.mojang.blaze3d.systems.RenderSystem;
 import io.wifi.starrailexpress.SRE;
+import io.wifi.starrailexpress.compat.tacz.TaczXm20Compat;
 import net.minecraft.client.AttackIndicatorStatus;
 // import io.wifi.starrailexpress.index.TMMItems;
 import net.minecraft.client.DeltaTracker;
@@ -53,6 +54,8 @@ public class CrosshairRenderer {
         if (!client.options.getCameraType().isFirstPerson())
             return;
         if (ScopeOverlayRenderer.shouldHideCrosshair())
+            return;
+        if (TaczXm20Compat.isXm20Any(player.getMainHandItem()))
             return;
         RenderSystem.enableBlend();
 

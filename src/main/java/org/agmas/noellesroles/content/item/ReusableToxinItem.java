@@ -73,6 +73,12 @@ public class ReusableToxinItem extends Item {
                                 player.swing(InteractionHand.MAIN_HAND);
                                 player.getCooldowns().addCooldown(this, COOLDOWN_SECONDS * 20);
                             }
+                        } else if (target1 instanceof org.agmas.noellesroles.game.roles.killer.snow_hunter.RadioRadarEntity radar) {
+                            if (radar.destroyByAttack(player)) {
+                                player.playSound(NRSounds.SYRINGE_STAB, 0.15F, 1.0F);
+                                player.swing(InteractionHand.MAIN_HAND);
+                                player.getCooldowns().addCooldown(this, COOLDOWN_SECONDS * 20);
+                            }
                         } else if (target1 instanceof Player target) {
                             // 给目标施加中毒效果
                             ((SREPlayerPoisonComponent) SREPlayerPoisonComponent.KEY.get(target))
@@ -115,8 +121,9 @@ public class ReusableToxinItem extends Item {
                     return var10000;
                 }
             }
-            // 密客无人机：毒针可以瞄准并击落
-            if (entity instanceof org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity) {
+            // 密客无人机 / 雪原猎手无线电雷达：毒针可以瞄准并摧毁
+            if (entity instanceof org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity
+                    || entity instanceof org.agmas.noellesroles.game.roles.killer.snow_hunter.RadioRadarEntity) {
                 return true;
             }
             var10000 = false;

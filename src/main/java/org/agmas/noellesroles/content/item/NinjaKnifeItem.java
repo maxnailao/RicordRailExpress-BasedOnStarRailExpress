@@ -62,6 +62,17 @@ public class NinjaKnifeItem extends KnifeItem {
                 }
                 return InteractionResultHolder.pass(stack);
             }
+            // 雪原猎手无线电雷达：忍者刀一击摧毁
+            if (target instanceof org.agmas.noellesroles.game.roles.killer.snow_hunter.RadioRadarEntity radar) {
+                if (radar.distanceTo(attacker) <= 4.0 && radar.destroyByAttack(attacker)) {
+                    target.playSound(TMMSounds.ITEM_KNIFE_STAB, 1.0f, 1.0f);
+                    attacker.swing(InteractionHand.MAIN_HAND);
+                    stack.shrink(1);
+                    attacker.getCooldowns().addCooldown(ModItems.NINJA_KNIFE, 30 * 20);
+                    return InteractionResultHolder.consume(stack);
+                }
+                return InteractionResultHolder.pass(stack);
+            }
             if (target instanceof Player victim) {
                 GameUtils.killPlayer(victim, true, attacker, Noellesroles.id("ninja_knife_kill"));
                 stack.shrink(1);

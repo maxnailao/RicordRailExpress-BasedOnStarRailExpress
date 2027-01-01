@@ -58,8 +58,12 @@ public class SREGameRoundEndComponent implements AutoSyncedComponent {
         if (CharaMeta.locked(world)) return;
         this.players.clear();
         for (ServerPlayer player : players) {
+            boolean wasDead = !io.wifi.starrailexpress.game.GameUtils.isPlayerAliveAndSurvival(player);
+            boolean killedBySnowHunter = wasDead
+                    && org.agmas.noellesroles.game.roles.killer.snow_hunter.SnowHunterSettlementTracker
+                            .wasKilledBySnowHunterThisRound(player.getUUID());
             this.players.add(new RoundEndData(player.getGameProfile(),
-                    !io.wifi.starrailexpress.game.GameUtils.isPlayerAliveAndSurvival(player), false));
+                    wasDead, false, killedBySnowHunter));
         }
         this.winStatus = winStatus;
         this.sync();
@@ -187,6 +191,7 @@ public class SREGameRoundEndComponent implements AutoSyncedComponent {
         public GameProfile player;
         public boolean wasDead;
         public boolean hasWin;
+        public boolean killedBySnowHunter;
 
         public boolean hasWin() {
             return this.hasWin;
@@ -194,6 +199,10 @@ public class SREGameRoundEndComponent implements AutoSyncedComponent {
 
         public boolean wasDead() {
             return this.wasDead;
+        }
+
+        public boolean killedBySnowHunter() {
+            return this.killedBySnowHunter;
         }
 
         public GameProfile player() {
@@ -207,15 +216,22 @@ public class SREGameRoundEndComponent implements AutoSyncedComponent {
 
         public RoundEndData(GameProfile player, boolean wasDead,
                 boolean hasWin) {
+            this(player, wasDead, hasWin, false);
+        }
+
+        public RoundEndData(GameProfile player, boolean wasDead,
+                boolean hasWin, boolean killedBySnowHunter) {
             this.player = player;
             this.wasDead = wasDead;
             this.hasWin = hasWin;
+            this.killedBySnowHunter = killedBySnowHunter;
         }
 
         public RoundEndData(@NotNull CompoundTag tag) {
             this(new GameProfile(tag.getUUID("uuid"), tag.getString("name")),
                     tag.getBoolean("wasDead"),
-                    tag.getBoolean("hasWin"));
+                    tag.getBoolean("hasWin"),
+                    tag.getBoolean("killedBySnowHunter"));
         }
 
         public @NotNull CompoundTag writeToNbt() {
@@ -224,6 +240,7 @@ public class SREGameRoundEndComponent implements AutoSyncedComponent {
             tag.putString("name", this.player.getName());
             tag.putBoolean("wasDead", this.wasDead);
             tag.putBoolean("hasWin", this.hasWin);
+            tag.putBoolean("killedBySnowHunter", this.killedBySnowHunter);
             return tag;
         }
     }

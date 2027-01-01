@@ -314,6 +314,102 @@ public final class BackpackManager {
         return count;
     }
 
+    /** 获取指定玩家自选卡当前实际生效的每日上限（-1=不限，0=禁用，>0=每日N次）。 */
+    public static int getEffectiveSelfSelectLimit(ServerPlayer player) {
+        if (player == null) {
+            return DailyCardUsage.getSelfSelectLimit();
+        }
+        return DailyCardUsage.getEffectiveSelfSelectLimit(getEntry(player.getUUID()).state);
+    }
+
+    /** 管理员独立设置单个玩家某类卡的每日使用上限覆盖值（{@code type == null} 表示自选卡）。 */
+    public static void setDailyCardLimitOverride(ServerPlayer player, FactionCardType type, int override) {
+        if (player == null) {
+            return;
+        }
+        Entry entry = getEntry(player.getUUID());
+        if (type == null || type == FactionCardType.NONE) {
+            DailyCardUsage.setSelfSelectLimitOverride(entry.state, override);
+        } else {
+            DailyCardUsage.setFactionLimitOverride(entry.state, type, override);
+        }
+        markDirty(player, entry);
+    }
+
+    /** 管理员独立设置单个玩家某类卡今日已用次数（{@code type == null} 表示自选卡）。 */
+    public static void setDailyCardUsed(ServerPlayer player, FactionCardType type, int used) {
+        if (player == null) {
+            return;
+        }
+        Entry entry = getEntry(player.getUUID());
+        if (type == null || type == FactionCardType.NONE) {
+            DailyCardUsage.setSelfSelectUsed(entry.state, used);
+        } else {
+            DailyCardUsage.setFactionUsed(entry.state, type, used);
+        }
+        markDirty(player, entry);
+    }
+
+    /** 管理员清除单个玩家的全部个人每日上限覆盖值（恢复跟随全服配置）。 */
+    public static void clearDailyCardLimitOverrides(ServerPlayer player) {
+        if (player == null) {
+            return;
+        }
+        Entry entry = getEntry(player.getUUID());
+        DailyCardUsage.clearLimitOverrides(entry.state);
+        markDirty(player, entry);
+    }
+
+    /** 管理员批量写入单个玩家全部 5 种卡的今日已用次数与独立每日上限（顺序：自选/平民/杀手/中立/杀中）。 */
+    public static void applyPlayerCardQuota(ServerPlayer player, int[] used, int[] limitOverrides) {
+        if (player == null || used == null || limitOverrides == null || used.length < 5 || limitOverrides.length < 5) {
+            return;
+        }
+        Entry entry = getEntry(player.getUUID());
+        DailyCardUsage.rolloverIfNeeded(entry.state);
+        DailyCardUsage.setSelfSelectUsed(entry.state, used[0]);
+        DailyCardUsage.setSelfSelectLimitOverride(entry.state, limitOverrides[0]);
+        FactionCardType[] order = {
+                FactionCardType.CIVILIAN,
+                FactionCardType.KILLER,
+                FactionCardType.NEUTRAL,
+                FactionCardType.NEUTRAL_FOR_KILLER
+        };
+        for (int i = 0; i < order.length; i++) {
+            DailyCardUsage.setFactionUsed(entry.state, order[i], used[i + 1]);
+            DailyCardUsage.setFactionLimitOverride(entry.state, order[i], limitOverrides[i + 1]);
+        }
+        markDirty(player, entry);
+    }
+
+    /** 构建管理员 GUI 所需的在线玩家用卡次数快照条目。 */
+    public static io.wifi.starrailexpress.network.PlayerCardQuotaSnapshotS2CPayload.PlayerQuota buildPlayerQuotaSnapshot(
+            ServerPlayer player) {
+        Entry entry = getEntry(player.getUUID());
+        if (DailyCardUsage.rolloverIfNeeded(entry.state)) {
+            markDirty(player, entry);
+        }
+        int[] owned = new int[5];
+        int[] used = new int[5];
+        int[] overrides = new int[5];
+        owned[0] = Math.max(0, entry.state.selfSelectCards);
+        used[0] = DailyCardUsage.usedSelfSelect(entry.state);
+        overrides[0] = DailyCardUsage.getSelfSelectLimitOverride(entry.state);
+        FactionCardType[] order = {
+                FactionCardType.CIVILIAN,
+                FactionCardType.KILLER,
+                FactionCardType.NEUTRAL,
+                FactionCardType.NEUTRAL_FOR_KILLER
+        };
+        for (int i = 0; i < order.length; i++) {
+            owned[i + 1] = Math.max(0, entry.state.cards.getOrDefault(order[i], 0));
+            used[i + 1] = DailyCardUsage.usedFaction(entry.state, order[i]);
+            overrides[i + 1] = DailyCardUsage.getFactionLimitOverride(entry.state, order[i]);
+        }
+        return new io.wifi.starrailexpress.network.PlayerCardQuotaSnapshotS2CPayload.PlayerQuota(
+                player.getUUID(), player.getName().getString(), owned, used, overrides);
+    }
+
     // ====================== 局数冷却（卡片生效后才开始计时） ======================
 
     /** 该职业卡还差几局才能再次使用；{@code 0} 表示可用。 */

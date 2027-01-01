@@ -2,7 +2,7 @@
   "model": "tacz:ammo/338",
   "texture": "tacz:ammo/uv/338",
   "slot": "starrailexpress:ammo/slot/magnum_bullet",
-  "tracer_color": "#88E8FF",
+  "tracer_color": "#FFC84A",
   "shell": {
     "model": "tacz:shell/30_06_shell",
     "texture": "tacz:shell/30_06_shell"

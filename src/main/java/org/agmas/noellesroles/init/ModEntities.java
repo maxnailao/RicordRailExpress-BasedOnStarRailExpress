@@ -615,6 +615,22 @@ public class ModEntities {
                     .build("sculptor_statue"));
 
     /**
+     * 雪原猎手部署的「无线电雷达」地面实体（占地 0.8×0.8，高 1.35，可被致死攻击摧毁）。
+     */
+    public static final EntityType<org.agmas.noellesroles.game.roles.killer.snow_hunter.RadioRadarEntity> RADIO_RADAR = Registry.register(
+            BuiltInRegistries.ENTITY_TYPE,
+            Noellesroles.id("radio_radar"),
+            EntityType.Builder
+                    .<org.agmas.noellesroles.game.roles.killer.snow_hunter.RadioRadarEntity>of(
+                            org.agmas.noellesroles.game.roles.killer.snow_hunter.RadioRadarEntity::new,
+                            MobCategory.MISC)
+                    .sized(0.8F, 1.35F)
+                    .clientTrackingRange(96)
+                    .updateInterval(2)
+                    .noSave()
+                    .build("radio_radar"));
+
+    /**
      * 密客侦察无人机 - 无重力飞行，本体留原地、画面靠 setCameraEntity 切到本机。
      * clientTrackingRange(32) 保证控制端在最多 32 区块内始终追踪到该实体（远程相机不丢失）。
      */

@@ -91,9 +91,12 @@ public class ServerPlayerEntityMixin {
             if (target instanceof ServerPlayer playerTarget) {
                 GameUtils.killPlayer(playerTarget, true, self, GameConstants.DeathReasons.BAT);
             }
-            // 密客无人机：球棒一击击落
+            // 密客无人机与雪原猎手无线电雷达：球棒一击摧毁
             if (target instanceof org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity drone) {
                 drone.destroyByPlayer(self);
+            }
+            if (target instanceof org.agmas.noellesroles.game.roles.killer.snow_hunter.RadioRadarEntity radar) {
+                radar.destroyByAttack(self);
             }
             if (target instanceof PuppeteerBodyEntity puppeteerBodyEntity) {
                 puppeteerBodyEntity.playerHurt(self, GameConstants.DeathReasons.BAT);
@@ -131,6 +134,9 @@ public class ServerPlayerEntityMixin {
             if (target instanceof org.agmas.noellesroles.content.entity.GhostPhantomEntity ghostPhantomEntity) {
                 ghostPhantomEntity.playerHurt(self, SkinUtils.getItemTypeResourceLocation(mainhandItem));
             }
+            if (target instanceof org.agmas.noellesroles.game.roles.killer.snow_hunter.RadioRadarEntity radar) {
+                radar.destroyByAttack(self);
+            }
             // self.level().playSound(null, self.blockPosition(), TMMSounds.ITEM_BAT_HIT,
             // SoundSource.PLAYERS, 3f, 1f);
             CrosshairaddonsCompat.onAttack(target);
@@ -141,6 +147,13 @@ public class ServerPlayerEntityMixin {
         }
 
         // 双节棍左键和Shift+左键攻击处理
+        if (mainhandItem.is(TMMItems.NUNCHUCK)
+                && target instanceof org.agmas.noellesroles.game.roles.killer.snow_hunter.RadioRadarEntity radar) {
+            radar.destroyByAttack(self);
+            CrosshairaddonsCompat.onAttack(target);
+            ci.cancel();
+            return;
+        }
         if (mainhandItem.is(TMMItems.NUNCHUCK) && target instanceof ServerPlayer playerTarget
                 && GameUtils.isPlayerAliveAndSurvivalIgnoreShitSplit(playerTarget)
                 && self instanceof ServerPlayer spself) {

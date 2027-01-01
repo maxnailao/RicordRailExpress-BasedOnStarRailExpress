@@ -238,6 +238,8 @@ public class RoleIntroduceScreen extends Screen {
         }
     }
     private final CharaIntroDialogue charaDialogue = new CharaIntroDialogue();
+    private final SnowHunterIntroWidget snowHunterIntro = new SnowHunterIntroWidget();
+    private Object lastPlayedIntroRole = null;
     public boolean isVoidAmbienceActive() {
         return selectedRole == ModRoles.CHARA && charaDialogue.isVoidAmbienceActive();
     }
@@ -1408,6 +1410,8 @@ public class RoleIntroduceScreen extends Screen {
 
         // 简介
         tabs.add(new AbstractTextTab() {
+            private int snowHunterDividerLine = 6;
+
             @Override
             public Component getTitle() {
                 return Component.translatable("screen.roleintroduce.detail.intro");
@@ -1419,10 +1423,41 @@ public class RoleIntroduceScreen extends Screen {
             }
 
             @Override
+            public void render(GuiGraphics g, int x, int y, int w, int h, int mouseX, int mouseY, float partialTick) {
+                super.render(g, x, y, w, h, mouseX, mouseY, partialTick);
+                if (selectedRole == ModRoles.SNOW_HUNTER) {
+                    int boxW = SnowHunterIntroWidget.computeBoxWidth(w);
+                    int boxX = x + w - boxW - 2;
+                    int lineH = getLineHeight();
+                    int topAnchor = y - scrollOffset + lineH + 1;
+                    int bottomAnchor = y - scrollOffset + snowHunterDividerLine * lineH - 2;
+                    int boxH = Mth.clamp(bottomAnchor - topAnchor, 48, 60);
+                    int boxY = topAnchor + Math.max(0, (bottomAnchor - topAnchor - boxH) / 2);
+                    g.enableScissor(x, y, x + w, y + h);
+                    snowHunterIntro.renderShowcaseBox(g, font, boxX, boxY, boxW, boxH, mouseX, mouseY);
+                    g.disableScissor();
+                }
+            }
+
+            @Override
+            public boolean mouseClicked(double mouseX, double mouseY, int button,
+                    int contentX, int contentY, int contentW, int contentH) {
+                if (selectedRole == ModRoles.SNOW_HUNTER
+                        && snowHunterIntro.mouseClicked(mouseX, mouseY, button)) {
+                    return true;
+                }
+                return super.mouseClicked(mouseX, mouseY, button, contentX, contentY, contentW, contentH);
+            }
+
+            @Override
             protected void prepareLines() {
                 lines.clear();
                 int dashCount = textW / Math.max(1, font.width("─"));
                 String dashes = "─".repeat(dashCount);
+                boolean isSnowHunter = selectedRole == ModRoles.SNOW_HUNTER;
+                int headerWrapW = isSnowHunter
+                        ? Math.max(96, textW - SnowHunterIntroWidget.computeBoxWidth(textW) - 10)
+                        : textW;
 
                 // 名称 + ID
                 Component nameComp = RoleUtils.getRoleOrModifierOrItemNameWithColor(selectedRole).copy()
@@ -1436,10 +1471,10 @@ public class RoleIntroduceScreen extends Screen {
                 lines.add(FormattedCharSequence.EMPTY);
                 if (selectedRole instanceof SRERole role) {
                     if (role == ModRoles.CHARA) appendCharaText(role.getSimpleDescription(), textW, 1);
-                    else lines.addAll(font.split(role.getGoal(), textW));
+                    else lines.addAll(font.split(role.getGoal(), headerWrapW));
                     if (!role.canBeRandomed()) {
                         lines.addAll(font.split(Component.translatable("screen.roleintroduce.role.cant_be_randomed")
-                                .withStyle(ChatFormatting.RED), textW));
+                                .withStyle(ChatFormatting.RED), headerWrapW));
                     }
                 } else if (selectedRole instanceof Item it) {
                     lines.addAll(font.split(it.getDescription(), textW));
@@ -1449,9 +1484,17 @@ public class RoleIntroduceScreen extends Screen {
 
                 // 分割线 + 标签
                 if (selectedRole != ModRoles.CHARA && selectedRole instanceof SREAbstractInfoClass flagInfoable) {
-                    lines.add(FormattedCharSequence.EMPTY);
+                    if (isSnowHunter) {
+                        // 为右侧 XM-20 展示框预留优雅的垂直对齐空间（确保严格在分割线上方）
+                        while (lines.size() < 5) {
+                            lines.add(FormattedCharSequence.EMPTY);
+                        }
+                    } else {
+                        lines.add(FormattedCharSequence.EMPTY);
+                    }
                     lines.addAll(font.split(Component.translatable("screen.roleintroduce.detail.simple_description")
-                            .withStyle(ChatFormatting.GREEN, ChatFormatting.BOLD), textW));
+                            .withStyle(ChatFormatting.GREEN, ChatFormatting.BOLD), headerWrapW));
+                    snowHunterDividerLine = lines.size();
                     lines.addAll(font.split(Component.literal(dashes).withStyle(ChatFormatting.DARK_GRAY), textW));
                     if (selectedRole == SEModifiers.REFUGEE) appendRefugeeText(flagInfoable.getSimpleDescription(), textW);
                     else lines.addAll(font.split(flagInfoable.getSimpleDescription().copy().withStyle(ChatFormatting.WHITE), textW));
@@ -1626,6 +1669,13 @@ public class RoleIntroduceScreen extends Screen {
     }
 
     private void onSelectionChanged(int tab) {
+        if (selectedRole == ModRoles.SNOW_HUNTER && lastPlayedIntroRole != ModRoles.SNOW_HUNTER) {
+            SnowHunterIntroWidget.playEntryRadarPing();
+            snowHunterIntro.reset();
+        } else if (selectedRole != ModRoles.SNOW_HUNTER) {
+            snowHunterIntro.reset();
+        }
+        lastPlayedIntroRole = selectedRole;
         buildTabs();
         activeTabIndex = tabs.isEmpty() ? 0 : Mth.clamp(tab, 0, tabs.size() - 1);
         if (!tabs.isEmpty())
@@ -1918,6 +1968,20 @@ public class RoleIntroduceScreen extends Screen {
                     nameY + font.lineHeight + 1, subColor, false);
         }
 
+        // 雪原猎手卡片右侧居中光学狙击镜徽章
+        if (role == ModRoles.SNOW_HUNTER) {
+            int nameW = font.width(RoleUtils.getRoleOrModifierOrItemName(role));
+            int subW = subText != null ? font.width(subText.getString()) : 0;
+            int textRight = textX + Math.max(nameW, subW);
+            int availRight = x + w - 8 - (selected ? 3 : 0);
+            if (availRight - textRight >= 20) {
+                float scopeCx = textRight + Math.min(18.0F, (availRight - textRight) * 0.46F);
+                float scopeCy = y + h * 0.5F;
+                SnowHunterIntroWidget.drawScopeBadge(g, scopeCx, scopeCy, 8.2F,
+                        selected ? 1.0F : Math.max(0.25F, hover));
+            }
+        }
+
         if (selected) {
             int indX = x + w - 4;
             g.fill(indX, y + 3, indX + 3, y + h - 3, blendColors(roleColor, SRETheme.GILT, 0.55f));
@@ -2052,6 +2116,13 @@ public class RoleIntroduceScreen extends Screen {
             if (isItemDisabled(selectedRole)) {
                 g.drawString(font, Component.translatable("screen.roleintroduce.disabled").withStyle(ChatFormatting.RED),
                         nameX + font.width(nameLine) + 5, nameY, 0xFFFFFF, true);
+            } else if (selectedRole == ModRoles.SNOW_HUNTER) {
+                // 雪原猎手标题栏文字旁居中光学狙击镜徽章
+                float scopeCx = nameX + font.width(nameLine) + 14.0F;
+                float scopeCy = panelY + BANNER_H * 0.5F;
+                if (scopeCx + 10.0F < badgeRight - badgeWidth) {
+                    SnowHunterIntroWidget.drawScopeBadge(g, scopeCx, scopeCy, 7.6F, 1.0F);
+                }
             }
         } finally {
             g.disableScissor();
@@ -2261,11 +2332,15 @@ public class RoleIntroduceScreen extends Screen {
                 for (int i = 0; i < filteredItems.size(); i++) {
                     int cardY = areaY + i * (CARD_H + CARD_SPACING) - listScrollOffset;
                     if (isInRect((int) mx, (int) my, areaX, cardY, areaW, CARD_H)) {
-                        selectedRole = filteredItems.get(i);
+                        Object clicked = filteredItems.get(i);
+                        boolean switchedToSnowHunter = clicked == ModRoles.SNOW_HUNTER && selectedRole != ModRoles.SNOW_HUNTER;
+                        selectedRole = clicked;
                         clearPrevStatus();
                         onSelectionChanged();
-                        this.minecraft.getSoundManager()
-                                .play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1f));
+                        if (!switchedToSnowHunter) {
+                            this.minecraft.getSoundManager()
+                                    .play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1f));
+                        }
                         setFocusArea(FocusArea.LEFT_LIST);
                         return true;
                     }

@@ -452,6 +452,28 @@ public class LimitedInventoryScreen extends LimitedHandledScreen<InventoryMenu> 
         return shopWidgets.isEmpty() ? this.y - 5 : shopGridStartY - 12;
     }
 
+    public boolean hasVisibleShopWidgets() {
+        if (utShop || shopWidgets.isEmpty()) return false;
+        for (var w : shopWidgets) {
+            if (w.visible) return true;
+        }
+        return false;
+    }
+
+    public int getShopVisualTopY() {
+        return shopGridStartY - 26;
+    }
+
+    public int getShopVisualLeftX() {
+        int minX = this.width;
+        for (var w : shopWidgets) {
+            if (w.visible && w.getX() < minX) {
+                minX = w.getX();
+            }
+        }
+        return minX - 16;
+    }
+
     private void refreshShopLayout() {
         utShop = CharaHud.useUtShop();
         if (utShop) {
@@ -888,38 +910,42 @@ public class LimitedInventoryScreen extends LimitedHandledScreen<InventoryMenu> 
         @Override
         protected void renderWidget(GuiGraphics context, int mouseX, int mouseY, float delta) {
             super.renderWidget(context, mouseX, mouseY, delta);
-            context.blitSprite(entry.type().getTexture(), this.getX() - 7, this.getY() - 7, 30, 30);
-
-            context.renderItem(this.entry.stack(), this.getX(), this.getY());
-            CharaEffects.renderSealedSlots(context, this.entry.stack(), getX(), getY(), true);
-            if (this.isHovered()) {
-                this.screen.renderLimitedInventoryTooltip(context, this.entry.stack());
-                drawShopSlotHighlight(context, this.getX(), this.getY(), 0);
-            }
-            // \u663E\u793A\u52A8\u6001\u4EF7\u683C\uFF1A\u82E5\u88AB DynamicShopComponent
-            // \u6253\u6298\uFF0C\u5219\u7528\u7EFF\u8272\u5C55\u793A\u6298\u540E\u4EF7\u3002
-            // Show the dynamic price: if discounted by DynamicShopComponent, render the
-            // reduced price in green.
-            // 取实时（已同步）的商店条目，使显示的基础价/折后价与服务端实际扣费价一致；
-            // 开屏后若基础价被调整（如 /sre config reload 重建商店），快照价会过期，这里改读实时条目。
             ShopEntry liveEntry = this.entry;
             List<ShopEntry> liveEntries = this.screen.getShopEntries();
             if (this.index >= 0 && this.index < liveEntries.size()) {
                 liveEntry = liveEntries.get(this.index);
             }
-            int basePrice = liveEntry.price();
-            // 用服务端同步来的价格覆盖显示用基础价（按下标 + itemId 校验），保证显示价与服务端实际扣费一致。
-            basePrice = io.wifi.starrailexpress.shop.client.ShopPriceClientCache.overrideBasePrice(this.index,
-                    liveEntry.stack(), basePrice);
-            int effectivePrice = basePrice;
             final var clientPlayer = Minecraft.getInstance().player;
-            if (clientPlayer != null) {
+            ItemStack renderStack = clientPlayer != null ? liveEntry.displayStack(clientPlayer) : liveEntry.stack();
+
+            context.blitSprite(liveEntry.type().getTexture(), this.getX() - 7, this.getY() - 7, 30, 30);
+
+            context.renderItem(renderStack, this.getX(), this.getY());
+            CharaEffects.renderSealedSlots(context, renderStack, getX(), getY(), true);
+            if (this.isHovered()) {
+                this.screen.renderLimitedInventoryTooltip(context, renderStack);
+                drawShopSlotHighlight(context, this.getX(), this.getY(), 0);
+            }
+            // 显示动态价格：支持按玩家动态定价的商店条目，以及 DynamicShopComponent 折扣。
+            int basePrice;
+            if (liveEntry.usesDynamicPrice() && clientPlayer != null) {
+                basePrice = liveEntry.dynamicPrice(clientPlayer);
+            } else {
+                // 用服务端同步来的价格覆盖显示用基础价（按下标 + itemId 校验），保证显示价与服务端实际扣费一致。
+                basePrice = io.wifi.starrailexpress.shop.client.ShopPriceClientCache.overrideBasePrice(this.index,
+                        liveEntry.stack(), liveEntry.price());
+            }
+            int effectivePrice = basePrice;
+            boolean freeDynamic = liveEntry.usesDynamicPrice() && basePrice <= 0;
+            if (clientPlayer != null && !freeDynamic) {
                 effectivePrice = DynamicShopComponent.KEY.get(clientPlayer).effectivePrice(
                         DynamicShopComponent.itemId(liveEntry.stack()),
                         basePrice);
             }
             int ordinary = effectivePrice;
-            effectivePrice = org.agmas.noellesroles.game.apocalypse.TrumpetOmenManager.price(ordinary, org.agmas.noellesroles.game.apocalypse.client.DualityHud.bitterness());
+            if (!freeDynamic) {
+                effectivePrice = org.agmas.noellesroles.game.apocalypse.TrumpetOmenManager.price(ordinary, org.agmas.noellesroles.game.apocalypse.client.DualityHud.bitterness());
+            }
             MutableComponent price = Component.literal(effectivePrice + "\uE781");
             int displayX = this.getX() - 4 - this.screen.font.width(price) / 2;
             int displayY = this.getY() - 9;

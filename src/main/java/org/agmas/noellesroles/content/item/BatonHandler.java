@@ -44,6 +44,17 @@ public class BatonHandler {
             return InteractionResult.SUCCESS;
         }
 
+        // 雪原猎手无线电雷达：警棍直接一击拆毁
+        if (entity instanceof org.agmas.noellesroles.game.roles.killer.snow_hunter.RadioRadarEntity radar) {
+            ItemStack batonStack = attacker.getItemInHand(hand);
+            if (!batonStack.is(ModItems.BATON)) return InteractionResult.PASS;
+            if (attacker.getCooldowns().isOnCooldown(ModItems.BATON)) return InteractionResult.FAIL;
+            if (entity.distanceTo(attacker) > 4.0) return InteractionResult.FAIL;
+            radar.destroyByAttack(attacker);
+            attacker.swing(hand, true);
+            return InteractionResult.SUCCESS;
+        }
+
         if (!(entity instanceof Player victim)) return InteractionResult.PASS;
         if (!GameUtils.isPlayerAliveAndSurvival(attacker) || !GameUtils.isPlayerAliveAndSurvival(victim)) return InteractionResult.PASS;
 

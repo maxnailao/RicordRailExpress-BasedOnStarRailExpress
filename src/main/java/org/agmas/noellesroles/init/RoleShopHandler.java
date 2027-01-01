@@ -3719,10 +3719,14 @@ public class RoleShopHandler {
         {
             var SNOW_HUNTER_SHOP = new ArrayList<ShopEntry>();
             SNOW_HUNTER_SHOP.add(new ShopEntry(io.wifi.starrailexpress.compat.tacz.TaczXm20Compat.createXm20Stack(), 100, ShopEntry.Type.WEAPON));
-            SNOW_HUNTER_SHOP.add(new ShopEntry(io.wifi.starrailexpress.compat.tacz.TaczXm20Compat.createXm20ScopeStack(), 100, ShopEntry.Type.TOOL));
-            SNOW_HUNTER_SHOP.add(new ShopEntry(io.wifi.starrailexpress.compat.tacz.TaczXm20Compat.createXm20AmmoStack(1), 95, ShopEntry.Type.WEAPON));
-            ShopContent.customEntries.put(ModRoles.SNOW_HUNTER_ID, SNOW_HUNTER_SHOP);
+            SNOW_HUNTER_SHOP.add(new ShopEntry(io.wifi.starrailexpress.compat.tacz.TaczXm20Compat.createXm20ScopeStack(), 50, ShopEntry.Type.TOOL));
+            SNOW_HUNTER_SHOP.add(new ShopEntry(io.wifi.starrailexpress.compat.tacz.TaczXm20Compat.createXm20AmmoStack(1), 50, ShopEntry.Type.WEAPON));
             SNOW_HUNTER_SHOP.add(new ShopEntry(TMMItems.LOCKPICK.getDefaultInstance(), 80, ShopEntry.Type.TOOL));
+            SNOW_HUNTER_SHOP.add(org.agmas.noellesroles.game.roles.killer.snow_hunter.SnowHunterRadarShopEntries.createDeployEntry());
+            SNOW_HUNTER_SHOP.add(org.agmas.noellesroles.game.roles.killer.snow_hunter.SnowHunterRadarShopEntries.createDemolishEntry());
+            SNOW_HUNTER_SHOP.add(org.agmas.noellesroles.game.roles.killer.snow_hunter.SnowHunterRadarShopEntries.createExpandEntry());
+            SNOW_HUNTER_SHOP.add(org.agmas.noellesroles.game.roles.killer.snow_hunter.SnowHunterRadarShopEntries.createShrinkEntry());
+            ShopContent.customEntries.put(ModRoles.SNOW_HUNTER_ID, SNOW_HUNTER_SHOP);
         }
         // 雪怪商店
         {
