@@ -380,7 +380,7 @@ public final class CharaMeta {
         peace.tickPeace(level);
     }
 
-    private static final ResourceLocation ERASE_SLASH = Noellesroles.id("chara_erase_slash");
+    static final ResourceLocation ERASE_SLASH = Noellesroles.id("chara_erase_slash");
     private record PendingSlash(ServerPlayer caster, Vec3 eye, CharaPackets.Slash slash) {
         // 爆发时只允许新障碍截短预警，双斩的两条侧移路径分别检查。
         Vec3 impactEnd(int index) {
@@ -413,6 +413,7 @@ public final class CharaMeta {
     final Map<UUID, Judge> judges = new HashMap<>();
     ServerPlayer owner;
     private final Map<UUID, PendingSlash> pendingSlashes = new HashMap<>();
+    private UUID confirmedErase;
     private int publicTier;
     private boolean lv13DreadAnnounced, lastJudgeAnnounced;
 
@@ -653,6 +654,10 @@ public final class CharaMeta {
 
     static void onFinalDeath(Player victim, @Nullable Player killer, @Nullable ResourceLocation reason) {
         if (!(victim instanceof ServerPlayer sp)) return;
+        if (ERASE_SLASH.equals(reason) && killer instanceof ServerPlayer caster) {
+            var source = ROUNDS.get(caster.level());
+            if (source != null) source.confirmedErase = sp.getUUID();
+        }
         if (MomentManager.isDesperadoActive(sp.serverLevel())) {
             if (data(sp) != null) refreshAtmosphere(sp.serverLevel(), sp);
             return;
@@ -787,8 +792,8 @@ public final class CharaMeta {
 
     public static boolean isBrokenContainerClick(Player p, AbstractContainerMenu menu, int slotIndex, int button, ClickType type) {
         if (type == ClickType.SWAP && button >= 0 && button <= 8 && isSlotBroken(p, button)) return true;
-        if (menu instanceof InventoryMenu && slotIndex >= 36 && slotIndex <= 44)
-            return isSlotBroken(p, slotIndex - 36);
+        if (menu instanceof InventoryMenu && slotIndex >= 36 && slotIndex <= 44
+                && isSlotBroken(p, slotIndex - 36)) return true;
         if (slotIndex >= 0 && slotIndex < menu.slots.size()) {
             var slot = menu.getSlot(slotIndex);
             if (slot.container == p.getInventory() && isSlotBroken(p, slot.getContainerSlot())) return true;
@@ -1157,7 +1162,8 @@ public final class CharaMeta {
 
     private void detonate(ServerLevel level, PendingSlash entry) {
         var caster = entry.caster;
-        if (caster == null || caster.hasDisconnected() || caster.serverLevel() != level || !active(caster)) return;
+        if (caster == null || caster.hasDisconnected() || caster.serverLevel() != level || !active(caster)
+                || data(caster) == null || data(caster).level < 13 || CharaCrossRole.controlled(caster)) return;
         var warning = entry.slash;
         boolean single = warning.count() == 1;
         var slash = new CharaPackets.Slash(warning.start(), entry.impactEnd(0),
@@ -1219,13 +1225,15 @@ public final class CharaMeta {
                     pushSlashTarget(target, direction);
                     continue;
                 }
+                // 临时旁观、替死和回溯都可能改变模式，只有本次斩击的最终死亡事件消耗击杀名额。
+                confirmedErase = null;
                 GameUtils.killPlayer(target, true, caster, ERASE_SLASH);
                 // 击杀赏金回调需要先读取猎物印记。
                 if (shielded && isPreyMarkedBy(level, caster.getUUID(), target.getUUID())) {
                     preyMarks.remove(new PreyMark(caster.getUUID(), target.getUUID()));
                     knifeRevision++;
                 }
-                if (!GameUtils.isPlayerAliveAndSurvival(target)) {
+                if (target.getUUID().equals(confirmedErase)) {
                     killsRemaining--;
                     killed.add(target);
                     if (shielded) combos.add(target);

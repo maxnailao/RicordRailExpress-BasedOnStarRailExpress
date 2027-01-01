@@ -30,7 +30,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
-import org.agmas.noellesroles.init.ModEffects;
 import org.agmas.noellesroles.game.economy.MoneyFlow;
 
 public final class CharaRoleData extends SimpleRoleData {
@@ -503,10 +502,10 @@ public final class CharaRoleData extends SimpleRoleData {
 
     private void tickBond(ServerPlayer owner, long now) {
         if (bond == null) return;
-        if (level != 1 || owner.hasEffect(ModEffects.MOVE_BANED) || owner.hasEffect(ModEffects.SKILL_BANED)
+        if (level != 1 || CharaCrossRole.controlled(owner) || CharaMeta.isHeldSlotBroken(owner)
                 || !CharaRole.active(owner) || !owner.isUsingItem() || owner.getInventory().selected != 8
                 || !owner.getUseItem().is(CharaItems.MERCY) || bond.level() != owner.level() || bond.hasDisconnected()
-                || !GameUtils.isPlayerAliveAndSurvival(bond) || owner.distanceToSqr(bond) > 20.25 || !owner.hasLineOfSight(bond)
+                || !GameUtils.isPlayerAliveAndSurvival(bond) || owner.distanceToSqr(bond) > 20.25 || !CharaCombatTrace.visible(owner, bond)
                 || !SREGameWorldComponent.KEY.get(owner.level()).isKillerTeam(bond) || CharaMeta.isPacified(owner.level(), bond)) {
             cancelBond(owner, true, "interrupted");
             return;
@@ -663,7 +662,8 @@ public final class CharaRoleData extends SimpleRoleData {
             CharaPackets.say(p, count == 1 ? "draw_abort" : count == 2 ? "memory.abort_twice" : "memory.abort_more");
             publish();
         }
-        if (guardUntil != 0 && (now >= guardUntil || !p.getMainHandItem().is(CharaItems.KNIFE))) {
+        if (guardUntil != 0 && (now >= guardUntil || !p.getMainHandItem().is(CharaItems.KNIFE)
+                || !CharaItems.awakened(p.getMainHandItem()) || !CharaRole.active(p) || CharaMeta.fireBlocked(p))) {
             CharaPackets.knifeAction(p, "clear", 0);
             guardUntil = 0;
             staggerUntil = now + 14;

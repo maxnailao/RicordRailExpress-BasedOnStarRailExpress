@@ -215,7 +215,7 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
         if (armor.getArmor() > 0 || SREWeakArmorPlayerComponent.KEY.get(player).getWeakArmor() > 0) return false;
         var wizard = RoleData.getNullable(WizardRoleData.class, player);
         return !(wizard != null && wizard.potionShieldTicks > 0)
-                && SREPlayerPsychoComponent.KEY.get(player).getArmour() <= 0 && !CharaSave.canAutoRefuse(player, data);
+                && psychoShields(SREPlayerPsychoComponent.KEY.get(player)) == 0 && !CharaSave.canAutoRefuse(player, data);
     }
 
     private static boolean judgementWeapon(String path) {
@@ -370,6 +370,7 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
         var data = data(player);
         long now = player.level().getGameTime();
         if (data == null || data.level < 2 || !active(player) || CharaMeta.fireBlocked(player)
+                || !player.getMainHandItem().is(CharaItems.KNIFE) || !CharaItems.awakened(player.getMainHandItem())
                 || player.isUsingItem() || data.chargeStartTick >= 0 || data.staggerUntil > now || data.guardUntil > now
                 || data.releaseAt >= 0 && now - data.releaseAt < 5) return;
         if (data.guardReady > now) {
@@ -399,7 +400,7 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
         boolean canCounter = attacker != null && attacker != player;
         if (!canCounter && !blast) return false;
         var data = data(player);
-        if (data == null || data.guardUntil <= player.level().getGameTime() || !active(player)
+        if (data == null || data.guardUntil <= player.level().getGameTime() || !active(player) || CharaMeta.fireBlocked(player)
                 || !player.getMainHandItem().is(CharaItems.KNIFE) || !CharaItems.awakened(player.getMainHandItem())) return false;
         data.guardUntil = 0;
         // 无来源爆炸也能成功格挡，只是没有可被反击的攻击者。
@@ -442,7 +443,7 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
     }
 
     public static boolean critBreak(Player victim, Player killer, ResourceLocation reason) {
-        if (killer instanceof ServerPlayer owner && knifeImpact(owner, victim)) {
+        if (GameConstants.DeathReasons.KNIFE.equals(reason) && killer instanceof ServerPlayer owner && knifeImpact(owner, victim)) {
             var ownerData = data(owner);
             if (ownerData != null) ownerData.notebook.strike(owner, victim);
             if (ownerData != null && ownerData.pendingCritBreak) {
@@ -682,7 +683,9 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
     static void performRiposte(ServerPlayer owner) {
         var data = data(owner);
         long now = owner.level().getGameTime();
-        if (data == null || !data.riposteActive || data.riposteUntil <= now) return;
+        if (data == null || !data.riposteActive || data.riposteUntil <= now || !active(owner)
+                || CharaMeta.fireBlocked(owner) || ClickAntiCheat.isLocked(owner) || !SackGhostActions.allowAttack(owner)
+                || !owner.getMainHandItem().is(CharaItems.KNIFE) || !CharaItems.awakened(owner.getMainHandItem())) return;
         var preferred = data.riposteTarget;
         data.clearRiposte();
         var victim = riposteTarget(owner, preferred);
@@ -702,13 +705,8 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
             return;
         }
         if (CharaMeta.dodge(victim, owner, false)) {
-            lunge(owner, victim);
             knifeCooldown(owner, data, 40);
-            owner.serverLevel().playSound(null, victim.getX(), victim.getY(), victim.getZ(), CharaSounds.HEAVY_DAMAGE,
-                    SoundSource.PLAYERS, .95F, 1.12F);
-            CharaPackets.slash(owner, CharaPackets.FxType.KNIFE_RIPOSTE, victim);
-            owner.swing(InteractionHand.MAIN_HAND);
-            data.later(12, () -> CharaPackets.say(owner, "riposte_hit"));
+            CharaPackets.fx(owner, CharaPackets.FxType.BLOCK, victim.getEyePosition());
             return;
         }
         lunge(owner, victim);
@@ -759,7 +757,7 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
         each(owner.serverLevel(), other -> {
             if (other == owner || other == victim || other.distanceToSqr(victim) > 2.6 * 2.6
                     || !GameUtils.isPlayerAliveAndSurvival(other) || CharaMeta.isExemptRole(game, other)
-                    || !victim.hasLineOfSight(other)) return;
+                    || !CharaCombatTrace.visible(victim, other)) return;
             var away = other.position().subtract(victim.position()).multiply(1, 0, 1).normalize().scale(.42);
             other.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 30, 0));
             other.push(away.x, .12, away.z);
@@ -876,7 +874,7 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
                 var weak = SREWeakArmorPlayerComponent.KEY.get(player);
                 weak.removeWeakArmor(weak.getWeakArmor());
                 var psycho = SREPlayerPsychoComponent.KEY.get(player);
-                if (psycho.getArmour() > 0) psycho.setArmour(0);
+                if (psychoShields(psycho) > 0) psycho.setArmour(0);
                 return true;
             }
             if (data == null || bypassHealth(victim, reason)) return true;
@@ -1040,9 +1038,11 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
             if (marked && d != null && !d.erased && !RefugeeComponent.KEY.get(p.level()).isAnyRevivals)
                 rewardMark(p, victim, d);
             boolean genocide = d != null && !d.erased && CharaMeta.isGenocideOwner(p);
-            boolean riposteKill = d != null && !d.erased && isRiposteImpact(p, victim);
+            boolean knifeKill = d != null && !d.erased && GameConstants.DeathReasons.KNIFE.equals(reason)
+                    && knifeImpact(p, victim);
+            boolean riposteKill = knifeKill && d.lastHitRiposte;
             if (riposteKill) CharaPackets.say(p, "riposte_kill");
-            if (d != null && !d.erased && d.hitPerfect && knifeImpact(p, victim)) perfectKill(p, victim, d, genocide);
+            if (knifeKill && d.hitPerfect) perfectKill(p, victim, d, genocide);
             if (genocide) {
                 d.hp = Math.min(d.maxHp, d.hp + 20);
                 p.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 40, 0));
@@ -1070,12 +1070,12 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
             }
             SREPlayerShopComponent.KEY.get(p).addToBalance(rival ? RIVAL_KILL_COINS : KILL_COINS, MoneyFlow.IncomeType.KILL);
             if (d.level == 1) CharaPackets.knifeAction(p, "awaken", 12);
-            else if (knifeImpact(p, victim)) {
+            else if (knifeKill) {
                 CharaPackets.knifeAction(p, "finish", 0);
                 if (d.hitPerfect) CharaPackets.fx(p, CharaPackets.FxType.KNIFE_SOUL, victim.position().add(0, 1.18, 0));
             }
-            boolean cuffKill = d.level > 1 && d.restraint.killed(p, victim.getUUID(),
-                    reason != null && reason.equals(Noellesroles.id("chara_erase_slash")));
+            boolean eraseKill = CharaMeta.ERASE_SLASH.equals(reason);
+            boolean cuffKill = d.level > 1 && d.restraint.killed(p, victim.getUUID(), eraseKill);
             d.kills++;
             d.fall(p);
             d.notebook.kill(p, victim, d);
@@ -1089,12 +1089,12 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
             int gainedExp = baseExp + (rival ? CharaRoleData.RIVAL_BONUS_EXP : 0)
                     + (marked ? CharaRoleData.CHECK_BONUS_EXP : 0);
             boolean milestoneFired = d.gain(p, gainedExp, remaining);
-            if (milestoneFired || riposteKill || cuffKill) return;
+            if (milestoneFired || riposteKill || cuffKill || eraseKill) return;
             int newLv = d.level;
 
             int preyCount = oldPreyCount;
             int lvDelta = newLv - prevLv;
-            boolean perfect = d.hitPerfect && knifeImpact(p, victim);
+            boolean perfect = knifeKill && d.hitPerfect;
             if (perfect && (d.perfectStreak >= 2 || newLv >= 13 || preyCount >= 3)) return;
             Runnable line;
             if (preyCount >= 3) {

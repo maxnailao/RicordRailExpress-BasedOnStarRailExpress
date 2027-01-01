@@ -1,8 +1,6 @@
 package org.agmas.noellesroles.game.roles.neutral.chara;
 
 import io.wifi.starrailexpress.compat.tacz.TaczXm20Compat;
-import io.wifi.starrailexpress.cca.SREArmorPlayerComponent;
-import io.wifi.starrailexpress.cca.SREWeakArmorPlayerComponent;
 import io.wifi.starrailexpress.cca.SREPlayerMoodComponent;
 import io.wifi.starrailexpress.api.ChargeableItem;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
@@ -229,9 +227,7 @@ public final class CharaItems {
         switch (data.actMode) {
             case CHECK -> {
                 ItemStack main = target.getMainHandItem(), off = target.getOffhandItem();
-                var armor = SREArmorPlayerComponent.KEY.get(target);
-                boolean armored = armor.getPermanentArmor() > 0 || armor.getTimedArmorCount() > 0
-                        || SREWeakArmorPlayerComponent.KEY.get(target).getWeakArmor() > 0
+                boolean armored = CharaRole.shieldCount(target) > 0
                         || target.getArmorValue() > 0 || hasShield(target);
                 boolean uneasy = CharaMeta.hasRecentKill(level, id) || CharaMeta.hasRecentBody(level, id)
                         || weapon(main) || weapon(off) || armored || target.isUsingItem()
@@ -305,7 +301,8 @@ public final class CharaItems {
                 var target = aim(owner, 4.5);
                 long now = world.getGameTime();
                 if (data == null || data.level != 1 || !CharaRole.active(owner) || data.mercyAt > now || target == null
-                        || owner.getInventory().selected != 8 || data.bond != null) return InteractionResultHolder.fail(stack);
+                        || owner.getInventory().selected != 8 || data.bond != null || CharaMeta.isHeldSlotBroken(owner)
+                        || data.hopeStage >= 3 && CharaCrossRole.controlled(owner)) return InteractionResultHolder.fail(stack);
                 if (data.hopeStage < 3) {
                     data.mercyAt = now + 320;
                     owner.getCooldowns().addCooldown(MERCY, 320);
@@ -437,7 +434,15 @@ public final class CharaItems {
             if (!(user instanceof ServerPlayer player)) return;
             int held = getUseDuration(stack, user) - remaining + 1;
             var data = CharaRole.data(player);
-            if (data == null || !CharaRole.active(player)) return;
+            if (data == null || !CharaRole.active(player) || CharaMeta.fireBlocked(player)
+                    || data.chargeStartTick < 0 || (data.level > 1) != awakened(stack)) {
+                player.stopUsingItem();
+                if (data != null) {
+                    data.resetAwakening();
+                    data.cancelCharge(player, world.getGameTime());
+                }
+                return;
+            }
             if (awakened(stack)) {
                 if (held >= KNIFE_RETURN_END_TICKS + 1 && data.chargeStartTick >= 0) {
                     data.chargeStartTick = -1;
