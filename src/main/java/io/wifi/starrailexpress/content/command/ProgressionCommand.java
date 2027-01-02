@@ -209,10 +209,13 @@ public final class ProgressionCommand {
             }
             case DAILY_LIMIT -> {
                 // 今天的自选卡额度用完了：卡没扣，未生效的对局不会计入次数
-                int limit = io.wifi.starrailexpress.backpack.DailyCardUsage.getSelfSelectLimit();
+                int limit = Math.max(0, io.wifi.starrailexpress.backpack.BackpackManager.getEffectiveSelfSelectLimit(player));
+                String reasonText = limit == 0
+                        ? "§c你当前被禁止使用自选职业卡（0/0 次），尝试选择「"
+                        : ("§c今日自选职业卡使用次数已达上限（" + limit + "/" + limit
+                                + " 次，未生效对局不计次），尝试选择「");
                 player.displayClientMessage(
-                        Component.literal("§c今日自选职业卡使用次数已达上限（" + limit + "/" + limit
-                                + " 次，未生效对局不计次），尝试选择「")
+                        Component.literal(reasonText)
                                 .append(Harpymodloader.getRoleName(role))
                                 .append(Component.literal("§c」未消耗卡片。")),
                         false);

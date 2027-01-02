@@ -231,7 +231,7 @@ public final class RoundSettlementClient {
                 String roleId = role != null && role.identifier() != null ? role.identifier().toString() : "";
                 int bucket = classifyTeamBucket(uid, role);
                 entries.add(new RoundSettlementSnapshotPayload.PlayerEntry(
-                        uid, name, roleId, bucket, data.hasWin(), data.wasDead(), 0, 0));
+                        uid, name, roleId, bucket, data.hasWin(), data.wasDead(), data.killedBySnowHunter(), 0, 0));
             }
         }
         int winOrd = roundEnd != null && roundEnd.getWinStatus() != null ? roundEnd.getWinStatus().ordinal() : 0;

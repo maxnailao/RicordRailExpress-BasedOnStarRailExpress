@@ -84,6 +84,7 @@ public record RoundSettlementSnapshotPayload(
             buf.writeByte(e.teamBucket());
             buf.writeBoolean(e.winner());
             buf.writeBoolean(e.dead());
+            buf.writeBoolean(e.killedBySnowHunter());
             buf.writeVarInt(Math.max(0, e.kills()));
             buf.writeVarInt(Math.max(0, e.tasks()));
         }
@@ -134,6 +135,7 @@ public record RoundSettlementSnapshotPayload(
                     buf.readByte(),
                     buf.readBoolean(),
                     buf.readBoolean(),
+                    buf.readBoolean(),
                     Math.max(0, buf.readVarInt()),
                     Math.max(0, buf.readVarInt())));
         }
@@ -180,6 +182,7 @@ public record RoundSettlementSnapshotPayload(
             int teamBucket,
             boolean winner,
             boolean dead,
+            boolean killedBySnowHunter,
             int kills,
             int tasks) {
         public PlayerEntry {

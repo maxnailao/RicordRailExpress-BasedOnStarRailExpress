@@ -58,7 +58,8 @@
     "server.SecurityCameraChunkMapMixin",
     "server.SecurityCameraTrackedEntityMixin",
     "world.SceneAssetDirtyMixin",
-    "compat.handheldmoon.HandheldMoonTaczCompatMixin"
+    "compat.handheldmoon.HandheldMoonTaczCompatMixin",
+    "compat.tacz.TaczLivingEntityShootMixin"
   ],
   "injectors": {
     "defaultRequire": 1
@@ -68,7 +69,6 @@
     "client.serverlist.JoinMultiplayerScreenMixin",
     "client.CustomCuffBodyPoseMixin",
     "client.CustomCuffKeyBindingMixin",
-    "client.CustomCuffPoseMixin",
     "client.CustomItemChargeAnimMixin",
     "client.texture.BreakingItemParticleMixin",
     "client.texture.NativeImageAccessor",
@@ -76,8 +76,7 @@
     "client.model.BlockElementRotationUnlockMixin",
     "client.ShenfaBowOverrideMixin",
     "client.effects.InvisiblePlayer",
-    "client.emote.PlayerModelEmoteMixin",
-    "client.kidnap.KidnappedBoundPoseMixin",
+    "client.pose.PlayerPoseMixin",
     "client.AbstractClientPlayerEntityMixin",
     "client.AdvancedCameraMixin",
     "client.CameraPositionMixin",
@@ -119,7 +118,6 @@
     "client.items.XingguangHandRenderMixin",
     "client.items.GunUseInterruptInspectMixin",
     "client.items.XingguangItemSpinMixin",
-    "client.items.XingguangChargeThirdPersonMixin",
     "client.restrictions.ChatHudMixin",
     "client.restrictions.ChatLogMixin",
     "client.restrictions.ChatLogReportMixin",
@@ -161,6 +159,8 @@
     "compat.sodium_extra.SodiumExtraLoadedMixin",
     "compat.tacz.TaczKeyMappingConflictMixin",
     "compat.tacz.TaczRevolverGunshotMixin",
+    "compat.tacz.TaczCrosshairHideMixin",
+    "compat.tacz.TaczScopeReticleMixin",
     "compat.carpet.FixClientReturnCrash",
     "entity.player.LocalPlayerMixin",
     "gui.ScreenDrawableGetMixin",

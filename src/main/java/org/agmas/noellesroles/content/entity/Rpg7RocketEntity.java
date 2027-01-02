@@ -121,6 +121,17 @@ public class Rpg7RocketEntity extends AbstractArrow {
                     drone.destroyByPlayer(spAttacker);
                 }
             }
+            for (org.agmas.noellesroles.game.roles.killer.snow_hunter.RadioRadarEntity radar
+                    : level.getEntitiesOfClass(org.agmas.noellesroles.game.roles.killer.snow_hunter.RadioRadarEntity.class,
+                            new AABB(center, center).inflate(radius))) {
+                if (radar.isRemoved()) {
+                    continue;
+                }
+                Vec3 body = radar.position().add(0.0, radar.getBbHeight() * 0.5, 0.0);
+                if (clearLine(level, center, body) || clearLine(level, center, radar.position().add(0.0, 1.1, 0.0))) {
+                    radar.destroyByAttack(spAttacker);
+                }
+            }
         }
         this.discard();
     }

@@ -1,6 +1,7 @@
 package io.wifi.starrailexpress.event;
 
 import io.wifi.starrailexpress.SRE;
+import io.wifi.starrailexpress.content.item.BatItem;
 import io.wifi.starrailexpress.content.item.KnifeItem;
 import io.wifi.starrailexpress.game.GameConstants;
 import io.wifi.starrailexpress.network.PacketTracker;
@@ -20,15 +21,18 @@ public final class KnifeSkinKillEvents {
     public static void register() {
         // 早期命中事件发生在护盾、免死判定之前。这里等实际死亡后再向击杀者单发一次。
         OnPlayerDeathWithKiller.EVENT.register((victim, killer, reason) -> {
-            if (!GameConstants.DeathReasons.KNIFE.equals(reason) || !(killer instanceof ServerPlayer player)
-                    || !(victim instanceof ServerPlayer) || victim == player) return;
-            var knife = player.getMainHandItem();
-            if (!(knife.getItem() instanceof KnifeItem)) return;
-            String skin = ItemSkinManager.getEquippedSkin(player, knife);
+            if (!(killer instanceof ServerPlayer player) || !(victim instanceof ServerPlayer) || victim == player) return;
+            var weapon = player.getMainHandItem();
             ResourceLocation effect;
-            if (KnifeItem.AMETHYST_SCYTHE.equals(skin)) effect = AMETHYST;
-            else if (KnifeItem.BLOODLETTER.equals(skin)) effect = BLOODLETTER;
-            else return;
+            if (GameConstants.DeathReasons.BAT.equals(reason) && weapon.getItem() instanceof BatItem
+                    && BatItem.AMETHYST_SCYTHE.equals(ItemSkinManager.getEquippedSkin(player, weapon))) {
+                effect = AMETHYST;
+            } else if (GameConstants.DeathReasons.KNIFE.equals(reason) && weapon.getItem() instanceof KnifeItem
+                    && KnifeItem.BLOODLETTER.equals(ItemSkinManager.getEquippedSkin(player, weapon))) {
+                effect = BLOODLETTER;
+            } else {
+                return;
+            }
 
             var entry = CustomParticleS2CPayload.Entry.at(effect, victim.getX(), victim.getY(), victim.getZ(), 0);
             PacketTracker.sendToClient(player, new CustomParticleS2CPayload(List.of(entry)));

@@ -14,6 +14,8 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
@@ -22,12 +24,21 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import org.agmas.noellesroles.Noellesroles;
 import org.agmas.noellesroles.component.ModComponents;
+import org.agmas.noellesroles.game.roles.innocence.blackke.BlackkePlayerComponent;
+import org.agmas.noellesroles.init.ModEffects;
+import org.agmas.noellesroles.init.ModEntities;
+import org.agmas.noellesroles.packet.SnowHunterMinimapScanS2CPacket;
+import org.agmas.noellesroles.packet.SnowHunterRadarLockS2CPacket;
 import org.agmas.noellesroles.packet.SnowHunterRadarS2CPacket;
 import org.agmas.noellesroles.role.ModRoles;
 import org.jetbrains.annotations.NotNull;
 import org.ladysnake.cca.api.v3.component.ComponentKey;
 import org.ladysnake.cca.api.v3.component.tick.ClientTickingComponent;
 import org.ladysnake.cca.api.v3.component.tick.ServerTickingComponent;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
 
 public class SnowHunterPlayerComponent implements RoleComponent, ServerTickingComponent, ClientTickingComponent {
 
@@ -49,12 +60,36 @@ public class SnowHunterPlayerComponent implements RoleComponent, ServerTickingCo
     public boolean camouflaged = false;
     public int sniperStanceCooldownTicks = 0;
 
+    /** 常驻左下角小地图雷达档位（0=25格, 1=50格, 2=75格, 3=100格） */
+    public int radarTier = 0;
+    /** 本局已解锁的最高雷达档位（缩小后再扩回已解锁档位不消耗金币） */
+    public int radarMaxUnlockedTier = 0;
+    /** 当前是否已部署无线电雷达实体（同步给雪原猎手本人） */
+    public boolean radarDeployed = false;
+    /** 本局是否已首次部署过无线电雷达（首次免费，后续再次部署均需花费 25 金币） */
+    public boolean radarHasDeployedOnce = false;
+    /** 本局无线电雷达遭他人摧毁次数 */
+    public int radarDestroyedCount = 0;
+    /** 服务端当前存活的无线电雷达实体 UUID（同时最多存在一个） */
+    private UUID activeRadarEntityUuid = null;
+    /** 服务端 5 秒定期小地图扫描计数器 */
+    private int minimapScanTicker = 0;
+    /** 上一 tick 是否处于被黑客黑入状态（用于边沿清空小地图缓存） */
+    private boolean wasHackedLastTick = false;
+
+    public static final int RADAR_REDEPLOY_COST = 25;
+
+    public static final int[] RADAR_RANGES = { 25, 50, 75, 100 };
+    public static final int[] RADAR_UPGRADE_COSTS = { 25, 50, 75 };
+    public static final int MINIMAP_SCAN_INTERVAL_TICKS = 5 * 20;
+    public static final int RADAR_LOCK_SCAN_INTERVAL_TICKS = 20;
+
     public static final int SKILL_DURATION = 8 * 20;
     public static final int SKILL_COOLDOWN = 30 * 20;
     public static final int SKILL_COST = 50;
 
-    public static final int CAMOUFLAGE_DELAY_TICKS = 10 * 20;
-    public static final int SNIPER_STANCE_SKILL_COOLDOWN = 30 * 20;
+    public static final int CAMOUFLAGE_DELAY_TICKS = 5 * 20;
+    public static final int SNIPER_STANCE_SKILL_COOLDOWN = 5 * 20;
     public static final int SNIPER_STANCE_COOLDOWN_TICKS = 20 * 20;
     public static final int NORMAL_SNIPER_COOLDOWN_TICKS = 30 * 20;
 
@@ -79,14 +114,29 @@ public class SnowHunterPlayerComponent implements RoleComponent, ServerTickingCo
         sniperStanceTicks = 0;
         camouflaged = false;
         sniperStanceCooldownTicks = 0;
+        radarTier = 0;
+        radarMaxUnlockedTier = 0;
+        radarDeployed = false;
+        radarHasDeployedOnce = false;
+        radarDestroyedCount = 0;
+        if (player instanceof ServerPlayer sp) {
+            discardActiveRadarEntity(sp);
+        }
+        activeRadarEntityUuid = null;
+        minimapScanTicker = 0;
+        wasHackedLastTick = false;
         removeProneSpeedModifier();
         if (wasStance && player.getPose() == Pose.SWIMMING && !player.isInWater()) {
             player.setPose(Pose.STANDING);
         }
         sync();
         syncGate.clear();
-        if (wasActive && player instanceof ServerPlayer sp) {
-            broadcastRadarStopIfNoneActive(sp);
+        if (player instanceof ServerPlayer sp) {
+            ServerPlayNetworking.send(sp, SnowHunterRadarLockS2CPacket.clearPacket());
+            ServerPlayNetworking.send(sp, SnowHunterMinimapScanS2CPacket.clearPacket());
+            if (wasActive) {
+                broadcastRadarStopIfNoneActive(sp);
+            }
         }
     }
 
@@ -116,6 +166,280 @@ public class SnowHunterPlayerComponent implements RoleComponent, ServerTickingCo
             return CAMOUFLAGE_DELAY_TICKS;
         }
         return Math.max(0, CAMOUFLAGE_DELAY_TICKS - sniperStanceTicks);
+    }
+
+    public int getRadarRange() {
+        return RADAR_RANGES[Mth.clamp(radarTier, 0, RADAR_RANGES.length - 1)];
+    }
+
+    public int getMaxUnlockedRadarRange() {
+        return RADAR_RANGES[Mth.clamp(radarMaxUnlockedTier, 0, RADAR_RANGES.length - 1)];
+    }
+
+    public boolean canExpandRadar() {
+        return radarTier < RADAR_RANGES.length - 1;
+    }
+
+    public boolean canShrinkRadar() {
+        return radarTier > 0;
+    }
+
+    public boolean isRadarDeployed() {
+        return radarDeployed;
+    }
+
+    /** 计算部署无线电雷达所需价格：首次部署免费（0 金币），后续再次部署均需 25 金币。 */
+    public int getDeployRadarPrice() {
+        return radarHasDeployedOnce ? RADAR_REDEPLOY_COST : 0;
+    }
+
+    private RadioRadarEntity findActiveRadarEntity(ServerPlayer sp) {
+        if (activeRadarEntityUuid == null) {
+            return null;
+        }
+        Entity e = sp.serverLevel().getEntity(activeRadarEntityUuid);
+        if (e instanceof RadioRadarEntity radar && !radar.isRemoved()) {
+            return radar;
+        }
+        return null;
+    }
+
+    private void discardActiveRadarEntity(ServerPlayer sp) {
+        RadioRadarEntity existing = findActiveRadarEntity(sp);
+        if (existing != null) {
+            existing.discard();
+        }
+        // 兜底清理同主人的残留实体（保证同时最多存在一个）
+        for (Entity e : sp.serverLevel().getAllEntities()) {
+            if (e instanceof RadioRadarEntity radar && !radar.isRemoved()
+                    && radar.getOwnerUuid().map(sp.getUUID()::equals).orElse(false)) {
+                radar.discard();
+            }
+        }
+        activeRadarEntityUuid = null;
+    }
+
+    /** 在雪原猎手脚下部署无线电雷达实体（同时最多存在一个）。 */
+    public boolean deployRadar(ServerPlayer sp) {
+        RadioRadarEntity existing = findActiveRadarEntity(sp);
+        if (existing != null) {
+            if (!radarDeployed) {
+                radarDeployed = true;
+                sync();
+            }
+            return false;
+        }
+        // 兜底检查是否已有同主人雷达
+        for (Entity e : sp.serverLevel().getAllEntities()) {
+            if (e instanceof RadioRadarEntity radar && !radar.isRemoved()
+                    && radar.getOwnerUuid().map(sp.getUUID()::equals).orElse(false)) {
+                activeRadarEntityUuid = radar.getUUID();
+                radarDeployed = true;
+                sync();
+                return false;
+            }
+        }
+
+        RadioRadarEntity radar = new RadioRadarEntity(ModEntities.RADIO_RADAR, sp.serverLevel());
+        radar.setPos(sp.getX(), sp.getY(), sp.getZ());
+        radar.setYRot(sp.getYRot());
+        radar.setOwner(sp.getUUID());
+        sp.serverLevel().addFreshEntity(radar);
+
+        activeRadarEntityUuid = radar.getUUID();
+        radarDeployed = true;
+        radarHasDeployedOnce = true;
+        minimapScanTicker = 0;
+        sp.level().playSound(null, sp.getX(), sp.getY(), sp.getZ(),
+                SoundEvents.ANVIL_PLACE, SoundSource.BLOCKS, 0.55F, 1.45F);
+        sp.level().playSound(null, sp.getX(), sp.getY(), sp.getZ(),
+                SoundEvents.IRON_TRAPDOOR_OPEN, SoundSource.BLOCKS, 0.7F, 1.2F);
+        sync();
+        return true;
+    }
+
+    /** 雪原猎手主动拆毁当前雷达（0 金币，不计入遭摧毁次数）。 */
+    public boolean demolishRadar(ServerPlayer sp) {
+        RadioRadarEntity existing = findActiveRadarEntity(sp);
+        if (existing == null) {
+            for (Entity e : sp.serverLevel().getAllEntities()) {
+                if (e instanceof RadioRadarEntity radar && !radar.isRemoved()
+                        && radar.getOwnerUuid().map(sp.getUUID()::equals).orElse(false)) {
+                    existing = radar;
+                    break;
+                }
+            }
+        }
+        if (existing == null) {
+            if (radarDeployed) {
+                radarDeployed = false;
+                activeRadarEntityUuid = null;
+                sync();
+            }
+            return false;
+        }
+        existing.demolishByOwner();
+        activeRadarEntityUuid = null;
+        radarDeployed = false;
+        minimapScanTicker = 0;
+        ServerPlayNetworking.send(sp, SnowHunterMinimapScanS2CPacket.clearPacket());
+        if (skillActiveTicks > 0 || radarActive) {
+            skillActiveTicks = 0;
+            radarActive = false;
+            skillCooldownTicks = SKILL_COOLDOWN;
+            ServerPlayNetworking.send(sp, SnowHunterRadarLockS2CPacket.clearPacket());
+            broadcastRadarStopIfNoneActive(sp);
+            sp.playNotifySound(SoundEvents.BEACON_DEACTIVATE, SoundSource.PLAYERS, 0.75F, 0.95F);
+        }
+        sync();
+        return true;
+    }
+
+    /** 无线电雷达被他人摧毁时回调。 */
+    public void onRadarEntityDestroyed(ServerPlayer sp, UUID radarUuid, boolean byAttack) {
+        if (activeRadarEntityUuid != null && radarUuid != null && !activeRadarEntityUuid.equals(radarUuid)) {
+            return;
+        }
+        activeRadarEntityUuid = null;
+        radarDeployed = false;
+        minimapScanTicker = 0;
+        boolean wasLockActive = skillActiveTicks > 0 || radarActive;
+        if (wasLockActive) {
+            skillActiveTicks = 0;
+            radarActive = false;
+            skillCooldownTicks = SKILL_COOLDOWN;
+            ServerPlayNetworking.send(sp, SnowHunterRadarLockS2CPacket.clearPacket());
+            broadcastRadarStopIfNoneActive(sp);
+        }
+        if (byAttack) {
+            radarDestroyedCount++;
+            sp.playNotifySound(SoundEvents.BEACON_DEACTIVATE, SoundSource.PLAYERS, 0.9F, 0.85F);
+            sp.displayClientMessage(
+                    Component.translatable("message.noellesroles.snow_hunter.radar_destroyed_cost",
+                            RADAR_REDEPLOY_COST).withStyle(ChatFormatting.RED),
+                    true);
+        }
+        ServerPlayNetworking.send(sp, SnowHunterMinimapScanS2CPacket.clearPacket());
+        sync();
+    }
+
+    /**
+     * 计算下一次「扩大雷达扫描范围」所需价格：
+     * - 正常升级依次为 25 -> 50 -> 75；
+     * - 若已升至更高档（含升满后缩小），再升回已解锁档位时价格为 0。
+     */
+    public int getNextExpandPrice() {
+        if (radarTier >= RADAR_RANGES.length - 1) {
+            return 0;
+        }
+        if (radarTier < radarMaxUnlockedTier) {
+            return 0;
+        }
+        return RADAR_UPGRADE_COSTS[Mth.clamp(radarTier, 0, RADAR_UPGRADE_COSTS.length - 1)];
+    }
+
+    public boolean expandRadar(ServerPlayer sp) {
+        if (!canExpandRadar()) {
+            return false;
+        }
+        radarTier++;
+        if (radarTier > radarMaxUnlockedTier) {
+            radarMaxUnlockedTier = radarTier;
+        }
+        // 不立即刷新扫描、不重置 5 秒计时器，等待下一次正常扫描周期生效
+        sync();
+        return true;
+    }
+
+    public boolean shrinkRadar(ServerPlayer sp) {
+        if (!canShrinkRadar()) {
+            return false;
+        }
+        radarTier--;
+        // 不立即刷新扫描、不重置 5 秒计时器，等待下一次正常扫描周期生效
+        sync();
+        return true;
+    }
+
+    /** 判断目标是否具有静步效果（如特工开启潜行技能、静步、静默潜行、脚步消失等），雷达波无法扫描此类目标 */
+    public static boolean hasSilentStepEffect(Player target) {
+        if (target == null) {
+            return false;
+        }
+        if (target.hasEffect(ModEffects.JINGBU)
+                || target.hasEffect(ModEffects.JINGMOQIANXING)
+                || target.hasEffect(ModEffects.FOOTSTEP_VANISH)) {
+            return true;
+        }
+        var tegong = ModComponents.TEGONG.maybeGet(target).orElse(null);
+        return tegong != null && tegong.skillActive;
+    }
+
+    public void sendMinimapScan(ServerPlayer sp) {
+        if (!radarDeployed || BlackkePlayerComponent.isHacked(sp)) {
+            return;
+        }
+        int range = getRadarRange();
+        double rangeSq = (double) range * (double) range;
+        double maxVertical = Math.max(24.0, (double) range);
+        double ox = sp.getX();
+        double oy = sp.getY();
+        double oz = sp.getZ();
+
+        List<SnowHunterMinimapScanS2CPacket.Blip> blips = new ArrayList<>();
+        for (ServerPlayer other : sp.serverLevel().players()) {
+            if (other == sp || !GameUtils.isPlayerAliveAndSurvival(other)) {
+                continue;
+            }
+            if (hasSilentStepEffect(other)) {
+                continue;
+            }
+            double dx = other.getX() - ox;
+            double dz = other.getZ() - oz;
+            double dy = other.getY() - oy;
+            if (dx * dx + dz * dz <= rangeSq && Math.abs(dy) <= maxVertical) {
+                blips.add(new SnowHunterMinimapScanS2CPacket.Blip(other.getX(), other.getY(), other.getZ()));
+            }
+        }
+        ServerPlayNetworking.send(sp, new SnowHunterMinimapScanS2CPacket(range, ox, oy, oz, blips));
+        RadioRadarEntity radar = findActiveRadarEntity(sp);
+        if (radar != null) {
+            radar.emitScanBeep();
+        }
+    }
+
+    public void sendRadarLockSnapshot(ServerPlayer sp, int pulseIndex) {
+        SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.get(sp.level());
+        List<SnowHunterRadarLockS2CPacket.TargetSnapshot> snapshots = new ArrayList<>();
+        for (ServerPlayer other : sp.serverLevel().players()) {
+            if (other == sp || !GameUtils.isPlayerAliveAndSurvival(other)) {
+                continue;
+            }
+            byte poseCode = 0;
+            Pose pose = other.getPose();
+            if (pose == Pose.SWIMMING || pose == Pose.FALL_FLYING || pose == Pose.SLEEPING) {
+                poseCode = 2;
+            } else if (pose == Pose.CROUCHING || other.isShiftKeyDown()) {
+                poseCode = 1;
+            }
+            byte colorCode = SnowHunterRadarLockS2CPacket.COLOR_OTHER_GREEN;
+            var targetRole = gameWorld != null ? gameWorld.getRole(other) : null;
+            if (targetRole != null) {
+                if (targetRole.canUseKiller()) {
+                    colorCode = SnowHunterRadarLockS2CPacket.COLOR_KILLER_RED;
+                } else if (targetRole.isNeutralForKiller()) {
+                    colorCode = SnowHunterRadarLockS2CPacket.COLOR_NEUTRAL_KILLER_PURPLE;
+                }
+            }
+            snapshots.add(new SnowHunterRadarLockS2CPacket.TargetSnapshot(
+                    other.getX(),
+                    other.getY(),
+                    other.getZ(),
+                    other.yBodyRot,
+                    poseCode,
+                    colorCode));
+        }
+        ServerPlayNetworking.send(sp, new SnowHunterRadarLockS2CPacket(pulseIndex, snapshots));
     }
 
     public static boolean hasSniperRifleInInventory(Player player) {
@@ -225,7 +549,9 @@ public class SnowHunterPlayerComponent implements RoleComponent, ServerTickingCo
         radarActive = true;
         sync();
         // 向全员下发顶部雷达扫描动画（取消原上方文字广播；区分雪原猎手本人与其他玩家视角）
+        // 同时向雪原猎手本人立即发出第 1 次「雷达锁定」金黄色静止轮廓快照（共 8 次，每 1 秒刷新一次）
         if (player instanceof ServerPlayer sp) {
+            sendRadarLockSnapshot(sp, 1);
             for (ServerPlayer target : sp.serverLevel().getServer().getPlayerList().getPlayers()) {
                 boolean isSelf = target.getUUID().equals(sp.getUUID());
                 ServerPlayNetworking.send(target, new SnowHunterRadarS2CPacket(SKILL_DURATION, isSelf));
@@ -274,6 +600,11 @@ public class SnowHunterPlayerComponent implements RoleComponent, ServerTickingCo
             tag.putInt("skillCooldownTicks", skillCooldownTicks);
             tag.putInt("sniperStanceTicks", sniperStanceTicks);
             tag.putInt("sniperStanceCooldownTicks", sniperStanceCooldownTicks);
+            tag.putInt("radarTier", radarTier);
+            tag.putInt("radarMaxUnlockedTier", radarMaxUnlockedTier);
+            tag.putBoolean("radarDeployed", radarDeployed);
+            tag.putBoolean("radarHasDeployedOnce", radarHasDeployedOnce);
+            tag.putInt("radarDestroyedCount", radarDestroyedCount);
         }
         syncGate.recordSent(recipient, isPublicDefaultState());
     }
@@ -286,26 +617,110 @@ public class SnowHunterPlayerComponent implements RoleComponent, ServerTickingCo
             if (sniperStance || camouflaged) {
                 exitSniperStance(sp, false, false);
             }
+            if (radarDeployed || radarHasDeployedOnce || activeRadarEntityUuid != null) {
+                discardActiveRadarEntity(sp);
+                radarDeployed = false;
+                radarHasDeployedOnce = false;
+                radarDestroyedCount = 0;
+                ServerPlayNetworking.send(sp, SnowHunterMinimapScanS2CPacket.clearPacket());
+                sync();
+            }
             if (skillActiveTicks > 0 || radarActive) {
                 skillActiveTicks = 0;
                 radarActive = false;
                 sync();
+                ServerPlayNetworking.send(sp, SnowHunterRadarLockS2CPacket.clearPacket());
                 broadcastRadarStopIfNoneActive(sp);
             }
+            minimapScanTicker = 0;
             return;
         }
         if (!GameUtils.isPlayerAliveAndSurvival(sp) || !gameWorld.isRole(sp, ModRoles.SNOW_HUNTER)) {
             if (sniperStance || camouflaged) {
                 exitSniperStance(sp, false, false);
             }
+            if (radarDeployed || activeRadarEntityUuid != null) {
+                discardActiveRadarEntity(sp);
+                radarDeployed = false;
+                ServerPlayNetworking.send(sp, SnowHunterMinimapScanS2CPacket.clearPacket());
+                sync();
+            }
             if (skillActiveTicks > 0 || radarActive) {
                 skillActiveTicks = 0;
                 radarActive = false;
                 sync();
+                ServerPlayNetworking.send(sp, SnowHunterRadarLockS2CPacket.clearPacket());
                 broadcastRadarStopIfNoneActive(sp);
             }
+            minimapScanTicker = 0;
             return;
         }
+
+        // 校验已部署的无线电雷达实体是否依然存活（防止被指令/意外移除后状态失步）
+        if (radarDeployed && findActiveRadarEntity(sp) == null) {
+            radarDeployed = false;
+            activeRadarEntityUuid = null;
+            minimapScanTicker = 0;
+            ServerPlayNetworking.send(sp, SnowHunterMinimapScanS2CPacket.clearPacket());
+            if (skillActiveTicks > 0 || radarActive) {
+                skillActiveTicks = 0;
+                radarActive = false;
+                skillCooldownTicks = SKILL_COOLDOWN;
+                ServerPlayNetworking.send(sp, SnowHunterRadarLockS2CPacket.clearPacket());
+                broadcastRadarStopIfNoneActive(sp);
+                sp.playNotifySound(SoundEvents.BEACON_DEACTIVATE, SoundSource.PLAYERS, 0.85F, 0.9F);
+                sp.displayClientMessage(
+                        Component.translatable("message.noellesroles.snow_hunter.radar_lock_interrupted_removed")
+                                .withStyle(ChatFormatting.RED),
+                        true);
+            }
+            sync();
+        }
+
+        // 未部署雷达或被黑客黑入期间：停止扫描并强制中断正在进行的雷达锁定技能
+        boolean hacked = BlackkePlayerComponent.isHacked(sp);
+        if (!radarDeployed) {
+            minimapScanTicker = 0;
+            if (skillActiveTicks > 0 || radarActive) {
+                skillActiveTicks = 0;
+                radarActive = false;
+                skillCooldownTicks = SKILL_COOLDOWN;
+                ServerPlayNetworking.send(sp, SnowHunterRadarLockS2CPacket.clearPacket());
+                broadcastRadarStopIfNoneActive(sp);
+                sp.playNotifySound(SoundEvents.BEACON_DEACTIVATE, SoundSource.PLAYERS, 0.85F, 0.9F);
+                sp.displayClientMessage(
+                        Component.translatable("message.noellesroles.snow_hunter.radar_lock_interrupted_removed")
+                                .withStyle(ChatFormatting.RED),
+                        true);
+                sync();
+            }
+        } else if (hacked) {
+            if (!wasHackedLastTick) {
+                ServerPlayNetworking.send(sp, SnowHunterMinimapScanS2CPacket.clearPacket());
+            }
+            if (skillActiveTicks > 0 || radarActive) {
+                skillActiveTicks = 0;
+                radarActive = false;
+                skillCooldownTicks = SKILL_COOLDOWN;
+                ServerPlayNetworking.send(sp, SnowHunterRadarLockS2CPacket.clearPacket());
+                broadcastRadarStopIfNoneActive(sp);
+                sp.playNotifySound(SoundEvents.BEACON_DEACTIVATE, SoundSource.PLAYERS, 0.9F, 0.82F);
+                sp.displayClientMessage(
+                        Component.translatable("message.noellesroles.snow_hunter.radar_lock_interrupted_hack")
+                                .withStyle(ChatFormatting.RED),
+                        true);
+                sync();
+            }
+            minimapScanTicker = 0;
+        } else {
+            // 常驻左下角小地图雷达：每 5 秒（100 ticks）执行一次扫描
+            if (minimapScanTicker <= 0) {
+                sendMinimapScan(sp);
+                minimapScanTicker = MINIMAP_SCAN_INTERVAL_TICKS;
+            }
+            minimapScanTicker--;
+        }
+        wasHackedLastTick = hacked;
 
         if (sniperStance) {
             sniperStanceTicks++;
@@ -332,12 +747,19 @@ public class SnowHunterPlayerComponent implements RoleComponent, ServerTickingCo
         if (skillActiveTicks > 0) {
             skillActiveTicks--;
             radarActive = skillActiveTicks > 0;
+            if (skillActiveTicks > 0 && skillActiveTicks % RADAR_LOCK_SCAN_INTERVAL_TICKS == 0) {
+                // 第 2 ~ 8 次每秒扫描脉冲（第 1 次已在激活瞬间发送，共 8 次）
+                int pulseIndex = 1 + (SKILL_DURATION - skillActiveTicks) / RADAR_LOCK_SCAN_INTERVAL_TICKS;
+                sendRadarLockSnapshot(sp, pulseIndex);
+            }
             if (skillActiveTicks <= 0) {
                 skillCooldownTicks = SKILL_COOLDOWN;
+                ServerPlayNetworking.send(sp, SnowHunterRadarLockS2CPacket.clearPacket());
                 sync();
             }
         } else if (radarActive) {
             radarActive = false;
+            ServerPlayNetworking.send(sp, SnowHunterRadarLockS2CPacket.clearPacket());
             sync();
         }
         if (skillCooldownTicks > 0) {
@@ -393,6 +815,11 @@ public class SnowHunterPlayerComponent implements RoleComponent, ServerTickingCo
         tag.putInt("sniperStanceTicks", sniperStanceTicks);
         tag.putBoolean("camouflaged", camouflaged);
         tag.putInt("sniperStanceCooldownTicks", sniperStanceCooldownTicks);
+        tag.putInt("radarTier", radarTier);
+        tag.putInt("radarMaxUnlockedTier", radarMaxUnlockedTier);
+        tag.putBoolean("radarDeployed", radarDeployed);
+        tag.putBoolean("radarHasDeployedOnce", radarHasDeployedOnce);
+        tag.putInt("radarDestroyedCount", radarDestroyedCount);
     }
 
     @Override
@@ -408,6 +835,21 @@ public class SnowHunterPlayerComponent implements RoleComponent, ServerTickingCo
         }
         if (tag.contains("sniperStanceCooldownTicks")) {
             sniperStanceCooldownTicks = tag.getInt("sniperStanceCooldownTicks");
+        }
+        if (tag.contains("radarTier")) {
+            radarTier = Mth.clamp(tag.getInt("radarTier"), 0, RADAR_RANGES.length - 1);
+        }
+        if (tag.contains("radarMaxUnlockedTier")) {
+            radarMaxUnlockedTier = Mth.clamp(tag.getInt("radarMaxUnlockedTier"), radarTier, RADAR_RANGES.length - 1);
+        }
+        if (tag.contains("radarDeployed")) {
+            radarDeployed = tag.getBoolean("radarDeployed");
+        }
+        if (tag.contains("radarHasDeployedOnce")) {
+            radarHasDeployedOnce = tag.getBoolean("radarHasDeployedOnce");
+        }
+        if (tag.contains("radarDestroyedCount")) {
+            radarDestroyedCount = Math.max(0, tag.getInt("radarDestroyedCount"));
         }
         sniperStance = tag.getBoolean("sniperStance");
         camouflaged = tag.getBoolean("camouflaged");

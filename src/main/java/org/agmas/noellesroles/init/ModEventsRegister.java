@@ -2388,6 +2388,8 @@ public class ModEventsRegister {
             return false;
         });
 
+        ServerTickEvents.END_SERVER_TICK.register(org.agmas.noellesroles.gunfx.GunTracers::tickScheduledFlyby);
+
         // 游戏开始，安全时间刚开始计时
         OnGameStarted.EVENT.register((serverLevel) -> {
             MorticianBodyMakerPlayerComponent.clearFuneralStacks(serverLevel, null);

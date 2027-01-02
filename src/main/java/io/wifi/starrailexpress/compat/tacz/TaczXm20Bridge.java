@@ -297,7 +297,11 @@ final class TaczXm20Bridge {
                 var role = game.getRole(sp);
                 if (role != null && !role.onUseGun(sp)) {
                     event.setCanceled(true);
+                    return;
                 }
+                // XM-20 物理弹速 320 m/s（16 格/tick）：按本次实时晃动瞄准方向广播自定义 3D 超音速体积弹道与擦耳音效
+                net.minecraft.world.phys.Vec3 fireDir = TaczSwayAimServer.resolveActiveShotDirection(sp);
+                org.agmas.noellesroles.gunfx.GunTracers.broadcastTaczSniper(sp, fireDir, 200.0D, 16.0D);
             }
         });
 
@@ -373,9 +377,9 @@ final class TaczXm20Bridge {
                 return;
             }
 
-            if (hitEntity instanceof CipherDroneEntity drone
-                    && drone.distanceTo(player) < 200.0
-                    && drone.shotByGun(player)) {
+            if (hitEntity instanceof org.agmas.noellesroles.game.roles.neutral.chara.GunTarget gunTarget
+                    && gunTarget.distanceTo(player) < 200.0
+                    && gunTarget.shotByGun(player)) {
                 applyXm20HitCooldown(player, false);
                 event.setCanceled(true);
                 return;
@@ -407,7 +411,9 @@ final class TaczXm20Bridge {
                 }
 
                 if (org.agmas.noellesroles.game.roles.neutral.chara.CharaRole.parry(target, player)) {
-                    applyXm20HitCooldown(player, true);
+                    if (!game.isRole(player, ModRoles.SNOW_HUNTER)) {
+                        applyXm20HitCooldown(player, true);
+                    }
                     return;
                 }
                 double distance = player.distanceTo(target);
@@ -434,7 +440,11 @@ final class TaczXm20Bridge {
                 }
 
                 GameUtils.killPlayer(target, true, player, GameConstants.DeathReasons.SNIPER_RIFLE);
-                applyXm20HitCooldown(player, true);
+                boolean targetDied = !GameUtils.isPlayerAliveAndSurvival(target);
+                // 雪原猎手：目标未死亡（打到护盾/被算命保护/免疫等）时不进入狙击枪冷却
+                if (!game.isRole(player, ModRoles.SNOW_HUNTER) || targetDied) {
+                    applyXm20HitCooldown(player, targetDied);
+                }
                 return;
             }
 
@@ -443,14 +453,17 @@ final class TaczXm20Bridge {
             }
         });
 
-        // 4. 命中列车标靶方块
+        // 4. 命中方块：列车标靶 + 各材质专属着弹音效与定向飞溅特效（雪/土/木/墙/金属跳弹/玻璃）
         AmmoHitBlockEvent.CALLBACK.register(event -> {
             if (event.getAmmo() == null || !TaczXm20Compat.XM20_GUN_ID.equals(event.getAmmo().getGunId())) {
                 return;
             }
-            if (event.getLevel() instanceof ServerLevel serverLevel
-                    && event.getState().getBlock() instanceof TrainTargetBlock) {
-                TrainTargetBlock.onHit(serverLevel, event.getHitResult().getBlockPos());
+            if (event.getLevel() instanceof ServerLevel serverLevel) {
+                if (event.getState().getBlock() instanceof TrainTargetBlock) {
+                    TrainTargetBlock.onHit(serverLevel, event.getHitResult().getBlockPos());
+                }
+                org.agmas.noellesroles.gunfx.GunTracers.spawnSniperBlockImpactFx(
+                        serverLevel, event.getHitResult(), event.getAmmo().getDeltaMovement());
             }
         });
 
@@ -466,7 +479,7 @@ final class TaczXm20Bridge {
         });
     }
 
-    /** 仅在 XM-20 命中有效目标后施加射击冷却；未命中（空枪/打墙）不触发冷却。 */
+    /** 仅在 XM-20 命中有效目标后施加射击冷却；雪原猎手仅在目标玩家实际死亡时进入冷却。 */
     private static void applyXm20HitCooldown(ServerPlayer player, boolean playerKill) {
         if (player.isCreative()) {
             return;
@@ -474,6 +487,9 @@ final class TaczXm20Bridge {
         int cooldownTicks = GameConstants.ITEM_COOLDOWNS.getOrDefault(TMMItems.XM_20, 80);
         var game = SREGameWorldComponent.KEY.get(player.level());
         if (game.isRole(player, ModRoles.SNOW_HUNTER)) {
+            if (!playerKill) {
+                return;
+            }
             var snowComp = ModComponents.SNOW_HUNTER.get(player);
             cooldownTicks = (snowComp != null && snowComp.isSniperStance())
                     ? SnowHunterPlayerComponent.SNIPER_STANCE_COOLDOWN_TICKS

@@ -88,6 +88,17 @@ public record ToxinStabPayload(int target, boolean offHand) implements CustomPac
             return;
         }
 
+        // 雪原猎手无线电雷达：一击摧毁
+        if (entity instanceof org.agmas.noellesroles.game.roles.killer.snow_hunter.RadioRadarEntity radar) {
+            if (radar.distanceToSqr(player) <= maxDistanceSqr && radar.destroyByAttack(player)) {
+                player.swing(hand);
+                if (!player.isCreative()) {
+                    player.getCooldowns().addCooldown(ModItems.TOXIN, ModItems.ITEM_COOLDOWNS.get(ModItems.TOXIN));
+                }
+            }
+            return;
+        }
+
         if (!(entity instanceof ServerPlayer target) || target == player) {
             return;
         }

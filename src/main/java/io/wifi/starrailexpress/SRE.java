@@ -105,6 +105,7 @@ public class SRE extends StarRailExpressID implements ModInitializer {
         SREEventRegister.registerServerPlayConnectionEvents();
         io.wifi.starrailexpress.event.LaowuScarfEvents.register();
         io.wifi.starrailexpress.event.KnifeSkinKillEvents.register();
+        org.agmas.noellesroles.game.roles.killer.snow_hunter.SnowHunterSettlementTracker.register();
         ChatFilter.register();
         PlayerStatsManager.registerEvents();
         PlayerEconomyManager.registerEvents();
@@ -123,6 +124,7 @@ public class SRE extends StarRailExpressID implements ModInitializer {
         SREPayloadRegister.registerPayloadTypes();
         SREReceiverRegister.registerGlobalReceivers();
         io.wifi.starrailexpress.content.command.AdminManageCommand.registerReceivers();
+        io.wifi.starrailexpress.content.command.CardLimitCommand.registerReceivers();
         initScheduler();
         initCCAAuto();
         initSkinsNetworkSync();

@@ -116,7 +116,12 @@ public abstract class LivingEntityRendererMixin<T extends LivingEntity, M extend
             at = @At("TAIL"))
     private void sre$planeCrashLean(LivingEntity entity, PoseStack poseStack, float bob, float yBodyRot,
             float partialTick, float scale, CallbackInfo ci) {
-        if (entity instanceof Player) {
+        if (entity instanceof Player player) {
+            if (org.agmas.noellesroles.content.item.TestKidnapRopeItem.isBoundVisual(player)
+                    && !player.isPassenger()) {
+                // 被捆绑坐地姿态：整体下移至地面坐实，避免悬空
+                poseStack.translate(0.0F, -0.52F, 0.0F);
+            }
             PlaneCrashClientEffects.applyPlayerLean(poseStack, entity, partialTick);
         }
     }

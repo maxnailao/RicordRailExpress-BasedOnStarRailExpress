@@ -22,14 +22,7 @@
     "scale": 0.85
   },
   "ammo": {
-    "tracer_color": "#7AF4FF",
-    "particle": {
-      "name": "end_rod",
-      "delta": [0.02, 0.02, 0.02],
-      "speed": 0.0,
-      "life_time": 20,
-      "count": 48
-    }
+    "tracer_color": "#FFD25A"
   },
   "iron_zoom": 1.45,
   "zoom_model_fov": 42,

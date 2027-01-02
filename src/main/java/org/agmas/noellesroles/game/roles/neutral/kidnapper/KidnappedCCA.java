@@ -7,11 +7,13 @@ import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.game.GameUtils;
 import io.wifi.starrailexpress.index.TMMItems;
 import net.minecraft.ChatFormatting;
+import net.minecraft.core.Holder;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -241,8 +243,14 @@ public class KidnappedCCA implements RoleComponent, ServerTickingComponent {
         resetCharaEscape();
         this.rescuer = null;
         this.rescueTicks = 0;
-        // 解除「不掉理智」保护：被救/挣脱后立即恢复正常的理智流失
+        // 解除「不掉理智」保护以及绑架施加的短时长禁言/禁锢效果（仅清理 <= 10 tick 的绑架续期效果，避免误伤其他职业的长时长禁言/控制）
         player.removeEffect(ModEffects.MOOD_DRAIN_IMMUNITY);
+        removeShortKidnapEffect(ModEffects.CHAT_BAN);
+        removeShortKidnapEffect(ModEffects.VOICE_SILENCE);
+        removeShortKidnapEffect(ModEffects.MOVE_BANED);
+        removeShortKidnapEffect(ModEffects.USED_BANED);
+        removeShortKidnapEffect(ModEffects.SKILL_BANED);
+        removeShortKidnapEffect(ModEffects.NO_COLLIDE);
         if (player instanceof ServerPlayer sp) {
             sp.displayClientMessage(Component.translatable("message.noellesroles.kidnapper.released")
                     .withStyle(ChatFormatting.GREEN), false);
@@ -260,6 +268,14 @@ public class KidnappedCCA implements RoleComponent, ServerTickingComponent {
             }
         }
         sync();
+    }
+
+    /** 仅移除绑架期间每 tick 续期的短时长效果（<= 10 tick），保留其他职业施加的更长或无限时长效果 */
+    private void removeShortKidnapEffect(Holder<MobEffect> effect) {
+        MobEffectInstance inst = player.getEffect(effect);
+        if (inst != null && !inst.isInfiniteDuration() && inst.getDuration() <= 10) {
+            player.removeEffect(effect);
+        }
     }
 
     @Override

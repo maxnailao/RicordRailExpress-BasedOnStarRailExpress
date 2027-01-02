@@ -1308,11 +1308,6 @@ public class CS2WarehouseScreen extends Screen {
         if (mc.player == null || h < 42) return;
 
         var backpack = ClientPlayerDataCache.backpack(mc.player.getUUID());
-        SREConfig cfg = SREConfig.HANDLER.instance();
-        boolean limitOn = cfg != null && cfg.enableDailyCardLimit;
-        int factionLimit = cfg == null ? 2 : cfg.dailyFactionCardLimit;
-        int selfLimit = cfg == null ? 2 : cfg.dailySelfSelectCardLimit;
-
         boolean sameDay = java.time.LocalDate.now().toString().equals(backpack.dailyUsageDay);
         int uCiv = sameDay ? Math.max(0, backpack.dailyCardUses.getOrDefault(FactionCardType.CIVILIAN, 0)) : 0;
         int uKil = sameDay ? Math.max(0, backpack.dailyCardUses.getOrDefault(FactionCardType.KILLER, 0)) : 0;
@@ -1320,21 +1315,30 @@ public class CS2WarehouseScreen extends Screen {
         int uNfk = sameDay ? Math.max(0, backpack.dailyCardUses.getOrDefault(FactionCardType.NEUTRAL_FOR_KILLER, 0)) : 0;
         int uSelf = sameDay ? Math.max(0, backpack.dailySelfSelectUses) : 0;
 
+        int cCiv = io.wifi.starrailexpress.backpack.DailyCardUsage.getEffectiveFactionLimit(backpack, FactionCardType.CIVILIAN);
+        int cKil = io.wifi.starrailexpress.backpack.DailyCardUsage.getEffectiveFactionLimit(backpack, FactionCardType.KILLER);
+        int cNeu = io.wifi.starrailexpress.backpack.DailyCardUsage.getEffectiveFactionLimit(backpack, FactionCardType.NEUTRAL);
+        int cNfk = io.wifi.starrailexpress.backpack.DailyCardUsage.getEffectiveFactionLimit(backpack, FactionCardType.NEUTRAL_FOR_KILLER);
+        int cSelf = io.wifi.starrailexpress.backpack.DailyCardUsage.getEffectiveSelfSelectLimit(backpack);
+
         g.fill(x, y, x + w, y + h, VintageTrainTicketTheme.PAPER_CARD);
         VintageTrainTicketTheme.drawOutline(g, x, y, w, h, 0x998C6E44);
         g.fill(x + 1, y + 1, x + w - 1, y + 3, VintageTrainTicketTheme.BRASS_LIGHT);
 
         g.drawString(font, "今日验票记录", x + 5, y + 5, VintageTrainTicketTheme.INK_DARK, false);
-        String capF = (limitOn && factionLimit > 0) ? "/" + factionLimit : "";
-        String capS = (limitOn && selfLimit > 0) ? "/" + selfLimit : "";
+        String sCiv = cCiv >= 0 ? "/" + cCiv : "";
+        String sKil = cKil >= 0 ? "/" + cKil : "";
+        String sNeu = cNeu >= 0 ? "/" + cNeu : "";
+        String sNfk = cNfk >= 0 ? "/" + cNfk : "";
+        String sSelf = cSelf >= 0 ? "/" + cSelf : "";
 
         g.pose().pushPose();
         g.pose().scale(0.85f, 0.85f, 1.0f);
         int sx = (int) ((x + 5) / 0.85f);
         int sy = (int) ((y + 17) / 0.85f);
-        g.drawString(font, "平" + uCiv + capF + " 杀" + uKil + capF, sx, sy, VintageTrainTicketTheme.INK_MUTED, false);
-        g.drawString(font, "中" + uNeu + capF + " 杀中" + uNfk + capF, sx, sy + 11, VintageTrainTicketTheme.INK_MUTED, false);
-        g.drawString(font, "自选卡: " + uSelf + capS, sx, sy + 22, VintageTrainTicketTheme.STAMP_CRIMSON, false);
+        g.drawString(font, "平" + uCiv + sCiv + " 杀" + uKil + sKil, sx, sy, VintageTrainTicketTheme.INK_MUTED, false);
+        g.drawString(font, "中" + uNeu + sNeu + " 杀中" + uNfk + sNfk, sx, sy + 11, VintageTrainTicketTheme.INK_MUTED, false);
+        g.drawString(font, "自选卡: " + uSelf + sSelf, sx, sy + 22, VintageTrainTicketTheme.STAMP_CRIMSON, false);
         g.pose().popPose();
     }
 

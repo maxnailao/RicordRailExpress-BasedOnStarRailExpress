@@ -81,10 +81,19 @@ public class ModItems {
     public static final Item PIGE_SWORD = register(
             new PigeSwordItem(),
             "pige_sword", ROLE_ITEMS_GROUP);
+    // 无线电雷达图标物品（供雪原猎手背包商店显示 3D 雷达模型图标）
+    public static final Item RADIO_RADAR = register(
+            new Item(new Item.Properties().stacksTo(1)),
+            "radio_radar", ROLE_ITEMS_GROUP);
+
     // 捆绳 - 绑匪专属，绑架必须持有捆绳，2点耐久，每绑架一次消耗1点耐久
     public static final Item KIDNAP_ROPE = register(
             new KidnapRopeItem(new Item.Properties().stacksTo(1).durability(2)),
             "kidnap_rope", ROLE_ITEMS_GROUP);
+    // 测试绳子 - 放入胸甲栏触发绑匪坐姿捆绑效果，仅创造模式可摘下
+    public static final Item TEST_KIDNAP_ROPE = register(
+            new TestKidnapRopeItem(new Item.Properties().stacksTo(1)),
+            "test_kidnap_rope", ROLE_ITEMS_GROUP);
     public static final Item AREA_MAP = register(
             new AreaMapItem(new Item.Properties().stacksTo(1)),
             "area_map", TOOLS_GROUP);

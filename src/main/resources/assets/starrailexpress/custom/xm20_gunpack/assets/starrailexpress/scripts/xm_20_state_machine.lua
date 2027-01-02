@@ -62,6 +62,7 @@ function idle_state.transition(this, context, input)
 end
 
 function idle_state.update(this, context)
+    context:setShouldHideCrossHair(true)
     if (idle_state.pending_last_bolt_time ~= -1
             and context:getCurrentTimestamp() >= idle_state.pending_last_bolt_time) then
         idle_state.pending_last_bolt_time = -1
@@ -89,6 +90,7 @@ local M = setmetatable({
 
 function M:initialize(context)
     default.initialize(self, context)
+    context:setShouldHideCrossHair(true)
     self.main_track_states.idle.pending_last_bolt_time = -1
 end
 

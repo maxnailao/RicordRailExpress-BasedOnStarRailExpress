@@ -124,7 +124,6 @@ public class KnifeItem extends SkinableItem {
     public static final String XINGGUANG = "knife_xingguang";
     public static final String CLAW = "knife_xinghongzhizhua";
     public static final String BLOODLETTER = "knife_bloodletter";
-    public static final String AMETHYST_SCYTHE = "knife_amethyst_scythe";
     public static final String LIZHUANG = "knife_lizhuangdao";
 
     public static HitResult getKnifeTarget(Player user) {
@@ -152,8 +151,9 @@ public class KnifeItem extends SkinableItem {
             if (org.agmas.noellesroles.game.roles.neutral.cuckoo.CuckooEggHandler.isEggInteraction(entity)) {
                 return true;
             }
-            // 允许选中密客的无人机：所有刀/苦无均可击落
-            if (entity instanceof org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity) {
+            // 允许选中密客的无人机与雪原猎手无线电雷达：所有刀/苦无均可摧毁
+            if (entity instanceof org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity
+                    || entity instanceof org.agmas.noellesroles.game.roles.killer.snow_hunter.RadioRadarEntity) {
                 return true;
             }
             return false;

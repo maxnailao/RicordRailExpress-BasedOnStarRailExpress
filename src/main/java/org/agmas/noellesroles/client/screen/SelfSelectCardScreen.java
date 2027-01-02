@@ -285,17 +285,17 @@ public class SelfSelectCardScreen extends Screen {
     private void renderDailyQuotaBadge(GuiGraphics g, int y) {
         if (minecraft == null || minecraft.player == null) return;
         var bp = ClientPlayerDataCache.backpack(minecraft.player.getUUID());
-        SREConfig cfg = SREConfig.HANDLER.instance();
-        boolean limitOn = cfg != null && cfg.enableDailyCardLimit;
         boolean sameDay = java.time.LocalDate.now().toString().equals(bp.dailyUsageDay);
         int used = !sameDay ? 0 : (civilianCard
                 ? Math.max(0, bp.dailyCardUses.getOrDefault(FactionCardType.CIVILIAN, 0))
                 : Math.max(0, bp.dailySelfSelectUses));
-        int cap = cfg == null ? 2 : (civilianCard ? cfg.dailyFactionCardLimit : cfg.dailySelfSelectCardLimit);
-        String badge = (limitOn && cap > 0)
-                ? ("今日 " + used + "/" + cap + "（未生效不计次）")
-                : "今日不限次数";
-        int color = (limitOn && cap > 0 && used >= cap)
+        int effCap = civilianCard
+                ? io.wifi.starrailexpress.backpack.DailyCardUsage.getEffectiveFactionLimit(bp, FactionCardType.CIVILIAN)
+                : io.wifi.starrailexpress.backpack.DailyCardUsage.getEffectiveSelfSelectLimit(bp);
+        String badge = effCap < 0
+                ? "今日不限次数"
+                : (effCap == 0 ? "今日禁止使用（0/0）" : ("今日 " + used + "/" + effCap + "（未生效不计次）"));
+        int color = (effCap >= 0 && used >= effCap)
                 ? VintageTrainTicketTheme.STAMP_CRIMSON : VintageTrainTicketTheme.INK_MUTED;
         g.drawString(font, badge, ticketX + ticketW - 18 - font.width(badge), y, color, false);
     }

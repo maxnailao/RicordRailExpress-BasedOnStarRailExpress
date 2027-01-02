@@ -234,7 +234,7 @@
   "item.noellesroles.chara_knife.real.brief.1": "潜行右键弹反 · 刷新真刀，留下 4 秒破绽",
   "item.noellesroles.chara_knife.real.shift.0": "蓄力满 0.4 秒可刺。往返共 2.4 秒，超时收刀冷却 0.5 秒",
   "item.noellesroles.chara_knife.real.shift.1": "完美斩延长刀距，击杀加速 1.5 秒。破绽期间刺中必完美",
-  "item.noellesroles.chara_knife.real.shift.2": "弹反 1.5 秒，冷却 18 秒，失手僵直 0.7 秒",
+  "item.noellesroles.chara_knife.real.shift.2": "攻击冷却中也可弹反。持续 1.5 秒，独立冷却 18 秒，失手僵直 0.7 秒",
   "item.noellesroles.chara_knife.real.shift.3": "LV 7 标记或碎格使绿区翻倍。完美斩未杀，1.2 秒内点右键追斩一次",
   "item.noellesroles.chara_knife.real.shift.4": "被弹反无法追斩。LV 13 完美击杀震退、减速周围 2.6 格内的敌人",
   "item.noellesroles.chara_knife.real.shift.5": "LV 19 弹反冷却 10 秒。完美击杀后刀冷却至多 2.5 秒，连斩绿区加宽持续 5.5 秒",

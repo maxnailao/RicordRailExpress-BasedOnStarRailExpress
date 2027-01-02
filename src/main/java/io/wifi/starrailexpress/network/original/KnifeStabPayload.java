@@ -116,6 +116,18 @@ public record KnifeStabPayload(int target) implements CustomPacketPayload {
                 return;
             }
 
+            // 雪原猎手无线电雷达：所有刀可一击摧毁
+            if (targetEntity instanceof org.agmas.noellesroles.game.roles.killer.snow_hunter.RadioRadarEntity radar) {
+                if (radar.distanceTo(player) > 4.0)
+                    return;
+                if (radar.destroyByAttack(player)) {
+                    impact(player, radar, chara);
+                    player.swing(InteractionHand.MAIN_HAND);
+                    applyKnifeCooldown(player);
+                }
+                return;
+            }
+
             // 检查是否是鬼魅幻影实体
             if (targetEntity instanceof GhostPhantomEntity phantomEntity) {
                 if (phantomEntity.distanceTo(player) > 4.0)

@@ -111,6 +111,15 @@ public class NRSounds {
     public static final SoundEvent JIAHAO_MUSIC_2 = registrar.create("noellesroles.jiahao_music_2");
     public static final SoundEvent JIAHAO_MUSIC_3 = registrar.create("noellesroles.jiahao_music_3");
 
+    // 雪原猎手 / 狙击枪弹道划过耳边与各材质着弹音效
+    public static final SoundEvent SNIPER_FLYBY = registrar.create("sniper.flyby");
+    public static final SoundEvent SNIPER_IMPACT_SNOW = registrar.create("sniper.impact.snow");
+    public static final SoundEvent SNIPER_IMPACT_GROUND = registrar.create("sniper.impact.ground");
+    public static final SoundEvent SNIPER_IMPACT_WOOD = registrar.create("sniper.impact.wood");
+    public static final SoundEvent SNIPER_IMPACT_WALL = registrar.create("sniper.impact.wall");
+    public static final SoundEvent SNIPER_IMPACT_METAL = registrar.create("sniper.impact.metal");
+    public static final SoundEvent SNIPER_IMPACT_GLASS = registrar.create("sniper.impact.glass");
+
     // 神父咏诵：15 句台词槽位 + 咏诵循环 + 尾奏（音效文件暂缺，先占位注册）
     public static final SoundEvent[] PRIEST_CHANT = new SoundEvent[15];
     public static final SoundEvent PRIEST_CHANTING;

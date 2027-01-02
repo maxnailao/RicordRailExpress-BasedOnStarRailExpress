@@ -232,7 +232,7 @@
   "item.noellesroles.chara_knife.real.brief.1": "Sneak + right-click to parry, reset the knife and expose for 4s",
   "item.noellesroles.chara_knife.real.shift.0": "Charge 0.4s. One round trip takes 2.4s. Timeout costs 0.5s",
   "item.noellesroles.chara_knife.real.shift.1": "Perfect hits reach farther. Perfect kills grant 1.5s speed",
-  "item.noellesroles.chara_knife.real.shift.2": "Parry lasts 1.5s. Cooldown 18s. Miss stagger 0.7s",
+  "item.noellesroles.chara_knife.real.shift.2": "Parry during attack cooldown. Lasts 1.5s, separate 18s cooldown, 0.7s stagger on miss",
   "item.noellesroles.chara_knife.real.shift.3": "LV 7 Marks and broken slots double green. If a perfect strike fails to kill, tap within 1.2s to riposte once",
   "item.noellesroles.chara_knife.real.shift.4": "No riposte if parried. LV 13 Perfect kills push and slow within 2.6 blocks",
   "item.noellesroles.chara_knife.real.shift.5": "LV 19 Parry CD 10s. Perfect kills cap knife CD at 2.5s and widen green for 5.5s",

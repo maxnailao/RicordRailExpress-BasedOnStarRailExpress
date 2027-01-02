@@ -272,6 +272,7 @@ public class SREClient implements ClientModInitializer {
         io.wifi.starrailexpress.client.CustomAreaParticleClient.register();
         DevTestAutoJoin.register();
         io.wifi.starrailexpress.client.pat.PatAnimClient.register();
+        io.wifi.starrailexpress.client.pose.SREClientPoses.register();
         io.wifi.starrailexpress.client.render.entity.LaowuScarfAnimClient.register();
         org.agmas.noellesroles.client.crate.CrateShowcaseClient.register();
         io.wifi.starrailexpress.client.CustomThrowableDefuseHud.register();
@@ -583,6 +584,10 @@ public class SREClient implements ClientModInitializer {
                 io.wifi.starrailexpress.network.AdminInspectS2CPayload.ID,
                 (payload, context) -> context.client().execute(() ->
                         io.wifi.starrailexpress.client.data.AdminInspectCache.apply(payload)));
+        ClientPlayNetworking.registerGlobalReceiver(
+                io.wifi.starrailexpress.network.PlayerCardQuotaSnapshotS2CPayload.ID,
+                (payload, context) -> context.client().execute(() ->
+                        io.wifi.starrailexpress.client.data.PlayerCardQuotaCache.apply(payload)));
 
         ClientPlayNetworking.registerGlobalReceiver(IsLobbyConfigPayload.ID, (payload, context) -> {
             SREClient.isInLobby = payload.isLobby();
@@ -628,7 +633,8 @@ public class SREClient implements ClientModInitializer {
             prevInstinctLightLevel = instinctLightLevel;
             // 检测按键按下事件，只在按键状态从释放变为按下时切换
             boolean isKeyDown = instinctKeybind.isDown();
-            if (CharaHud.isLocalPacified()) {
+            if (CharaHud.isLocalPacified()
+                    || org.agmas.noellesroles.game.roles.innocence.blackke.BlackkePlayerComponent.isHacked(player)) {
                 disableInstinct();
             } else if (isKeyDown && !prevInstinctKeyDown) {
                 isInstinctToggleEnabled = !isInstinctToggleEnabled; // 切换状态
@@ -2067,10 +2073,13 @@ public class SREClient implements ClientModInitializer {
     }
 
     private static boolean isSnowHunterScopedInStance(Player player) {
-        if (!ScopeOverlayRenderer.isInScopeView() || player == null || gameComponent == null || !gameComponent.isRunning()) {
+        if (player == null || gameComponent == null || !gameComponent.isRunning()) {
             return false;
         }
-        if (!io.wifi.starrailexpress.content.item.SniperRifleItem.isSniperRifle(player.getMainHandItem())) {
+        boolean scopedLegacy = ScopeOverlayRenderer.isInScopeView()
+                && io.wifi.starrailexpress.content.item.SniperRifleItem.isSniperRifle(player.getMainHandItem());
+        boolean scopedTacz = io.wifi.starrailexpress.compat.tacz.TaczXm20Compat.isAimingTaczXm20(player);
+        if (!scopedLegacy && !scopedTacz) {
             return false;
         }
         if (!gameComponent.isRole(player, org.agmas.noellesroles.role.ModRoles.SNOW_HUNTER)) {

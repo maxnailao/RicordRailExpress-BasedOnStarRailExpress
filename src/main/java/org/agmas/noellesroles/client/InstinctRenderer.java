@@ -78,6 +78,36 @@ public class InstinctRenderer {
     }
 
     public static void registerInstinctEvents() {
+        // 雪原猎手本能限制（必须最先注册，拦截千面人/扮演者等杀手共享本能处理器）：
+        // - 常规状态开启直觉：什么都透视不到（全部返回 -2）；
+        // - 狙击姿态（开镜或开启直觉）：仅允许透视杀手阵营与杀手中立阵营队友，其余目标一律不可见。
+        OnGetInstinctHighlight.EVENT.register((target, hasInstinct) -> {
+            if (!hasInstinct) {
+                return -1;
+            }
+            Minecraft mc = Minecraft.getInstance();
+            if (mc == null || mc.player == null || SREClient.gameComponent == null || !SREClient.gameComponent.isRunning()) {
+                return -1;
+            }
+            Player self = mc.player;
+            if (!SREClient.isPlayerAliveAndInSurvival() || !SREClient.gameComponent.isRole(self, ModRoles.SNOW_HUNTER)) {
+                return -1;
+            }
+            var snowComp = ModComponents.SNOW_HUNTER.maybeGet(self).orElse(null);
+            boolean inSniperStance = snowComp != null && snowComp.isSniperStance();
+            if (!inSniperStance) {
+                return -2;
+            }
+            if (!(target instanceof Player targetPlayer) || targetPlayer == self) {
+                return -2;
+            }
+            var targetRole = SREClient.gameComponent.getRole(targetPlayer);
+            if (targetRole != null && SREClient.gameComponent.isKillerTeamRole(targetRole)) {
+                return -1; // 放行给下方杀手直觉队友配色逻辑
+            }
+            return -2;
+        });
+
         // 千面人：
         // - 未伪装时，在他人本能中显示为平民；
         // - 已伪装后，在杀手本能中显示为「当前职业的颜色」。
@@ -1472,29 +1502,16 @@ public class InstinctRenderer {
                         }
                     }
                     // 雪原猎手直觉：
-                    // - 狙击姿态下开启狙击枪瞄准镜：直接采用强盗同款透视视野（杀手阵营与杀手中立阵营队友无距离限制且按阵营配色显示，其余玩家10格内；若同时开启雷达则全图）
-                    // - 常规状态：未开雷达技能10格范围，开雷达技能全图，统一金黄色边框
+                    // - 常规状态开启直觉：什么都透视不到（顶部拦截器已返回 -2，此处再兜底拦截）
+                    // - 狙击姿态：只能透视杀手阵营与杀手中立阵营队友，不能透视敌对目标
                     if (SREClient.gameComponent.isRole(self, ModRoles.SNOW_HUNTER)) {
                         var snowComp = ModComponents.SNOW_HUNTER.maybeGet(self).orElse(null);
-                        boolean skillActive = snowComp != null && snowComp.isSkillActive();
-                        boolean scopedLegacy = io.wifi.starrailexpress.client.gui.ScopeOverlayRenderer.isInScopeView()
-                                && io.wifi.starrailexpress.content.item.SniperRifleItem.isSniperRifle(self.getMainHandItem());
-                        boolean scopedTacz = io.wifi.starrailexpress.compat.tacz.TaczXm20Compat.isAimingTaczXm20(self);
-                        boolean scopedInSniperStance = snowComp != null && snowComp.isSniperStance()
-                                && (scopedLegacy || scopedTacz);
+                        boolean inSniperStance = snowComp != null && snowComp.isSniperStance();
 
-                        if (scopedInSniperStance) {
-                            if (target_role != null && SREClient.gameComponent.isKillerTeamRole(target_role)) {
-                                // 杀手阵营与杀手中立阵营队友：无距离限制，直接走下方与强盗一致的杀手直觉染色逻辑
-                            } else if (!skillActive && target_player.distanceTo(self) >= 10) {
-                                return -2;
-                            }
+                        if (inSniperStance && target_role != null && SREClient.gameComponent.isKillerTeamRole(target_role)) {
+                            // 杀手阵营与杀手中立阵营队友：无距离限制，直接走下方杀手直觉队友配色逻辑
                         } else {
-                            if (!skillActive && target_player.distanceTo(self) >= 10) {
-                                return -2;
-                            }
-
-                            return new Color(255, 215, 0).getRGB();
+                            return -2;
                         }
                     }
 

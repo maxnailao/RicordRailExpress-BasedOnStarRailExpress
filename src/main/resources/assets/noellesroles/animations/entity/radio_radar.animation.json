@@ -1,0 +1,40 @@
+{
+  "format_version": "1.8.0",
+  "animations": {
+    "animation.radio_radar.spin": {
+      "loop": true,
+      "animation_length": 5.0,
+      "bones": {
+        "receiver_turret": {
+          "rotation": {
+            "0.0": [
+              0,
+              0,
+              0
+            ],
+            "1.25": [
+              0,
+              90,
+              0
+            ],
+            "2.5": [
+              0,
+              180,
+              0
+            ],
+            "3.75": [
+              0,
+              270,
+              0
+            ],
+            "5.0": [
+              0,
+              360,
+              0
+            ]
+          }
+        }
+      }
+    }
+  }
+}

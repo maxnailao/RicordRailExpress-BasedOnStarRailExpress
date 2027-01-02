@@ -10,6 +10,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 import org.agmas.noellesroles.client.event.RoleHudRenderCallback;
 import org.agmas.noellesroles.component.ModComponents;
+import org.agmas.noellesroles.game.roles.innocence.blackke.BlackkePlayerComponent;
 import org.agmas.noellesroles.game.roles.killer.snow_hunter.SnowHunterPlayerComponent;
 import org.agmas.noellesroles.role.ModRoles;
 
@@ -38,6 +39,8 @@ public abstract class SnowHunterHud {
     private static final int COLOR_GOLD_CHARGE = 0xFFFFCA45;
     private static final int COLOR_READY = 0xFF5CF2A8;
     private static final int COLOR_COOLDOWN = 0xFFFF646E;
+    private static final int COLOR_SIGNAL_LOST = 0xFFFF3640;
+    private static final int COLOR_NO_RADAR = 0xFFFFD24A;
     private static final int COLOR_WARN = 0xFFFFB74D;
     private static final int COLOR_MUTED = 0xFF8A9CA8;
 
@@ -108,6 +111,9 @@ public abstract class SnowHunterHud {
             }
 
             // ==================== 2. 准备「声呐雷达」状态文案与进度 ====================
+            boolean radarDeployed = comp.isRadarDeployed();
+            boolean radarNoConn = !radarDeployed;
+            boolean radarJammed = radarDeployed && BlackkePlayerComponent.isHacked(client.player);
             Component radarKey = Component.translatable("hud.noellesroles.snow_hunter.key_radar");
             Component radarName = Component.translatable("skill.noellesroles.snow_hunter.vision");
             Component radarStatus;
@@ -115,7 +121,15 @@ public abstract class SnowHunterHud {
             float radarProgress;
             boolean radarActiveGlow = false;
 
-            if (comp.isSkillActive()) {
+            if (radarNoConn) {
+                radarStatus = Component.translatable("hud.noellesroles.snow_hunter.radar_state_no_radar");
+                radarAccent = COLOR_NO_RADAR;
+                radarProgress = 1.0f;
+            } else if (radarJammed) {
+                radarStatus = Component.translatable("hud.noellesroles.snow_hunter.radar_state_signal_lost");
+                radarAccent = COLOR_SIGNAL_LOST;
+                radarProgress = 1.0f;
+            } else if (comp.isSkillActive()) {
                 int seconds = (comp.skillActiveTicks + 19) / 20;
                 radarStatus = Component.translatable("hud.noellesroles.snow_hunter.radar_state_active", seconds);
                 radarAccent = COLOR_ICE_ACTIVE;
@@ -211,14 +225,31 @@ public abstract class SnowHunterHud {
 
             // ==================== 7. 绘制第二区：声呐雷达 ====================
             int radarY = divY + 4;
-            drawRadarIcon(context, curX, radarY, radarAccent, radarActiveGlow ? pulse : 0.0f);
-            context.drawString(font, radarName, textX, radarY + 1, TEXT_TITLE, true);
-            drawKeyPill(context, font, radarKey, textX + font.width(radarName) + 4, radarY);
+            if (radarNoConn) {
+                int warnAlpha = Math.round(0x20 + 0x16 * pulse);
+                context.fill(curX - 3, radarY - 2, x1 - padX + 3, radarY + 14, (warnAlpha << 24) | 0xD8A218);
+            } else if (radarJammed) {
+                int jamAlpha = Math.round(0x28 + 0x1C * pulse);
+                context.fill(curX - 3, radarY - 2, x1 - padX + 3, radarY + 14, (jamAlpha << 24) | 0xD81822);
+            }
+            boolean radarAlertPulse = radarActiveGlow || radarJammed || radarNoConn;
+            drawRadarIcon(context, curX, radarY, radarAccent, radarAlertPulse ? pulse : 0.0f);
+            int radarTitleCol = radarNoConn ? 0xFFFFDC66 : (radarJammed ? 0xFFFF525A : TEXT_TITLE);
+            context.drawString(font, radarName, textX, radarY + 1, radarTitleCol, true);
+            if (radarNoConn) {
+                drawKeyPillStyled(context, font, radarKey, textX + font.width(radarName) + 4, radarY,
+                        0xAA382A0B, 0xCCFFD24A, 0xFFFFEBA0);
+            } else if (radarJammed) {
+                drawKeyPillStyled(context, font, radarKey, textX + font.width(radarName) + 4, radarY,
+                        0xAA380B10, 0xCCFF4852, 0xFFFFA8AE);
+            } else {
+                drawKeyPill(context, font, radarKey, textX + font.width(radarName) + 4, radarY);
+            }
             context.drawString(font, radarStatus, x1 - padX - font.width(radarStatus), radarY + 1, radarAccent, true);
 
             int barY2 = radarY + 11;
             drawProgressBar(context, curX, barY2, contentW, 2, radarProgress, radarAccent,
-                    radarActiveGlow ? pulse : 0.0f);
+                    radarAlertPulse ? pulse : 0.0f);
         });
     }
 
@@ -245,11 +276,16 @@ public abstract class SnowHunterHud {
     }
 
     private static void drawKeyPill(FakeGuiGraphics g, Font font, Component keyText, int x, int y) {
+        drawKeyPillStyled(g, font, keyText, x, y, KEYCAP_BG, KEYCAP_BORDER, 0xFFC8EEFF);
+    }
+
+    private static void drawKeyPillStyled(FakeGuiGraphics g, Font font, Component keyText, int x, int y,
+            int bg, int border, int textColor) {
         int w = font.width(keyText) + 6;
         int h = 10;
-        g.fill(x, y, x + w, y + h, KEYCAP_BG);
-        drawBorder(g, x, y, x + w, y + h, KEYCAP_BORDER);
-        g.drawString(font, keyText, x + 3, y + 1, 0xFFC8EEFF, false);
+        g.fill(x, y, x + w, y + h, bg);
+        drawBorder(g, x, y, x + w, y + h, border);
+        g.drawString(font, keyText, x + 3, y + 1, textColor, false);
     }
 
     private static void drawProgressBar(FakeGuiGraphics g, int x, int y, int width, int height,

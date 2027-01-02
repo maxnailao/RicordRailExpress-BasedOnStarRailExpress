@@ -70,6 +70,21 @@ public class ShopEntry extends dev.doctor4t.wathe.util.ShopEntry {
         return true;
     }
 
+    /** 是否按玩家实时计算动态基础价格（启用时跳过静态价格表覆盖）。 */
+    public boolean usesDynamicPrice() {
+        return false;
+    }
+
+    /** 返回针对指定玩家的动态基础价格；默认等于固定 {@link #price()}。 */
+    public int dynamicPrice(@NotNull Player player) {
+        return this.price();
+    }
+
+    /** 返回商店 UI 展示用的 ItemStack（支持按玩家实时更新名称与 Lore）。 */
+    public ItemStack displayStack(@NotNull Player player) {
+        return this.stack();
+    }
+
     @Override
     public boolean onBuy(@NotNull Player player) {
         return RoleUtils.insertStackInFreeSlot(player, this.stack().copy());

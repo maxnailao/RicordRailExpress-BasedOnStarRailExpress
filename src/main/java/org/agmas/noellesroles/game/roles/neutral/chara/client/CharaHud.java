@@ -20,6 +20,7 @@ import io.wifi.starrailexpress.client.StatusBarHUD;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.cca.SREPlayerShopComponent;
 import org.agmas.noellesroles.client.NoellesrolesClient;
+import org.agmas.noellesroles.mixin.client.roles.chara.CharaKeyAccessor;
 import io.wifi.starrailexpress.game.GameUtils;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
@@ -277,7 +278,8 @@ public final class CharaHud {
         CharaMeta.setLocalBrokenSlotProbe(CharaEffects::isLocalSlotBroken, CharaEffects::rejectBrokenSlot);
         CharaMeta.setLocalSpeedProbe(CharaEffects::localMovementSpeedMultiplier);
         CharaMeta.setLocalGenocideOwnerProbe(player -> CharaEffects.isGenocideOwner(player.getUUID()));
-        CharaItems.setLocalKnifeProbes(p -> {
+        CharaItems.setLocalKnifeProbes(p -> p == Minecraft.getInstance().player
+                && (state.getInt("guard") > 0 || state.getInt("stagger") > 0), p -> {
             if (p != Minecraft.getInstance().player || state.getInt("riposte") <= 0) return false;
             state.putInt("riposte", 0);
             wasChargingKnife = false;
@@ -423,6 +425,8 @@ public final class CharaHud {
                     hurtUntil = Util.getMillis() + 360;
                 if (packet.data().isEmpty() || packet.data().getInt("lv") == 1)
                     CharaInventoryExtension.resetNotebook();
+                if (state.getInt("escapeTicks") == 0 && packet.data().getInt("escapeTicks") == 20)
+                    escapeFlash = Util.getMillis();
                 state = packet.data();
                 if (state.getInt("lv") < 13) eraseToggleAtMs = -1000;
                 // 状态包已携带完整职业数据，物品使用和商店判断也要读到同一帧的状态。
@@ -492,6 +496,7 @@ public final class CharaHud {
         });
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             CharaWindowMeta.tick(client);
+            if (!client.isPaused()) tickEscape(client);
             syncKillerInstinct(client);
             boolean running = client.player != null && GameUtils.isGameRunning(client.player);
             if (running != refugeeRoundRunning) setNativeCharaRefugeeCountdown(false);
@@ -523,7 +528,7 @@ public final class CharaHud {
                 CharaKnifeAnim.tick(client);
                 tickKnife(client);
             }
-            if (!client.isPaused()) for (String key : new String[]{"load", "block", "guard", "riposte", "frenzy", "gCheckCd", "gBreakCd", "gEraseCd", "gGlobalCd", "act", "mercy", "stagger", "bond", "healCd", "starWarm", "confirmTicks", "loadLock"}) {
+            if (!client.isPaused()) for (String key : new String[]{"load", "block", "guard", "riposte", "frenzy", "gCheckCd", "gBreakCd", "gEraseCd", "gGlobalCd", "act", "mercy", "stagger", "bond", "healCd", "starWarm", "confirmTicks", "loadLock", "escapeWait"}) {
                 if (state.getInt(key) > 0) state.putInt(key, state.getInt(key) - 1);
             }
         });
@@ -538,6 +543,7 @@ public final class CharaHud {
             float partialTick = delta.getGameTimeDeltaPartialTick(true);
             render(graphics, client, partialTick);
             renderCrossRole(graphics, partialTick);
+            if (client.screen == null) renderEscape(graphics, client);
             if (client.screen == null) CharaDialogueOverlay.render(graphics);
             CharaEffects.render(graphics, partialTick);
             CharaCombatOverlay.render(graphics, client.font);
@@ -629,6 +635,54 @@ public final class CharaHud {
                 && !player.isSpectator() && SREGameWorldComponent.KEY.get(player.level()).getGameStatus() == SREGameWorldComponent.GameStatus.ACTIVE
                 && GameUtils.isPlayerAliveAndSurvival(player)
                 && SREGameWorldComponent.KEY.get(player.level()).getRole(player) instanceof CharaRole;
+    }
+
+    private static int escapeHeld;
+    private static long escapeFlash;
+
+    private static void tickEscape(Minecraft client) {
+        if (client.player == null || !ClientPlayNetworking.canSend(CharaPackets.EscapeHold.ID)) {
+            escapeHeld = 0;
+            return;
+        }
+        boolean down = client.screen == null && state.getInt("escapeTicks") > 0
+                && state.getInt("escapeWait") == 0 && state.getInt("starWarm") == 0
+                && SREGameWorldComponent.KEY.get(client.player.level()).getGameStatus() == SREGameWorldComponent.GameStatus.ACTIVE
+                // 胃袋的禁技会屏蔽 isDown()。只读本键的按住状态，不放开通用技能输入。
+                && (client.player.isSpectator() && state.getInt("escapeTicks") > 20
+                        ? ((CharaKeyAccessor) NoellesrolesClient.abilityBind).chara$held()
+                        : NoellesrolesClient.abilityBind.isDown());
+        if (down) {
+            if (escapeHeld % 2 == 0)
+                ClientPlayNetworking.send(new CharaPackets.EscapeHold(escapeHeld == 0 ? 1 : 2));
+            escapeHeld++;
+        } else if (escapeHeld != 0) {
+            ClientPlayNetworking.send(new CharaPackets.EscapeHold(0));
+            escapeHeld = 0;
+        }
+        if (state.contains("escapeProgress") && down)
+            state.putInt("escapeProgress", Math.min(state.getInt("escapeTicks"), state.getInt("escapeProgress") + 1));
+    }
+
+    private static void renderEscape(GuiGraphics g, Minecraft client) {
+        int total = state.getInt("escapeTicks");
+        if (total == 0 || SREGameWorldComponent.KEY.get(client.player.level()).getGameStatus()
+                != SREGameWorldComponent.GameStatus.ACTIVE) return;
+        int wait = Math.max(Math.max(state.getInt("load"), state.getInt("loadLock")),
+                Math.max(state.getInt("escapeWait"), state.getInt("starWarm")));
+        boolean hasStar = state.getBoolean("star");
+        var text = !hasStar ? Component.translatable("hud.noellesroles.chara.escape_missing")
+                : wait > 0 ? Component.translatable("hud.noellesroles.chara.load_locked", seconds(wait))
+                : Component.translatable("hud.noellesroles.chara.escape_hold",
+                        NoellesrolesClient.abilityBind.getTranslatedKeyMessage(), total / 20F);
+        int x = g.guiWidth() / 2, y = g.guiHeight() / 2 - 39;
+        int color = hasStar && wait == 0 ? 0xFFFFDA6A : 0xFFAAAAAA;
+        if (hasStar && wait == 0 && Util.getMillis() - escapeFlash < 450) color = 0xFFFFFFCF;
+        g.drawCenteredString(client.font, text, x, y, color);
+        if (escapeHeld > 0 && state.contains("escapeProgress")) {
+            g.fill(x - 51, y + 11, x + 51, y + 15, 0xDD151515);
+            g.fill(x - 50, y + 12, x - 50 + 100 * state.getInt("escapeProgress") / total, y + 14, color);
+        }
     }
 
     static void shatter() {
@@ -808,7 +862,10 @@ public final class CharaHud {
     }
 
     private static String timer(String field) {
-        int ticks = state.getInt(field);
+        return timer(state.getInt(field));
+    }
+
+    private static String timer(int ticks) {
         return ticks > 0 ? label("card.seconds", seconds(ticks)) : label("card.ready");
     }
 
@@ -862,11 +919,15 @@ public final class CharaHud {
         boolean erase = heldItem.is(CharaItems.CUT) && level >= 13 && genocideMode() == CharaPackets.GenocideChoice.ERASE;
         int color = isHuman() ? GOLD : CRIMSON;
         String hint;
-        if (heldItem.is(CharaItems.KNIFE) && state.getInt("riposte") > 0) {
-            hint = label("guide.knife_riposte", use);
+        int attackTicks = remaining(CharaItems.KNIFE);
+        if (heldItem.is(CharaItems.KNIFE) && state.getInt("guard") > 0) {
+            hint = label("guard");
+            color = GOLD;
+        } else if (heldItem.is(CharaItems.KNIFE) && state.getInt("riposte") > 0) {
+            hint = label("guide.knife_riposte", use, shift, use, timer("block"));
             color = GOLD;
         } else if (heldItem.is(CharaItems.KNIFE) && state.getInt("frenzy") > 0) {
-            hint = label("knife_frenzy") + "  " + label("guide.knife", use, shift, use, timer("block"));
+            hint = label("knife_frenzy") + "  " + knifeGuide(attackTicks, shift, use);
             color = 0xFFFF2436 + (int) (32 + 32 * Math.sin(now * .018)) * 0x101;
         } else if (!erase && level > 1 && level < 19 && state.getBoolean("nearCorpse")) {
             hint = label("guide.absorb", shift, use);
@@ -875,8 +936,7 @@ public final class CharaHud {
             hint = label("guide.confirm", seconds(state.getInt("confirmTicks")));
             color = 0xFFED2539 + (int) (32 + 32 * Math.sin(now * .012)) * 0x101;
         } else if (heldItem.is(CharaItems.KNIFE)) {
-            hint = isHuman() ? label("guide.draw", use)
-                    : label("guide.knife", use, shift, use, timer("block"));
+            hint = isHuman() ? label("guide.draw", use) : knifeGuide(attackTicks, shift, use);
         } else if (isHuman() && heldItem.is(CharaItems.ACT)) {
             hint = stage < 2 ? label("guide.check", mode, use)
                     : label("guide.act", mode, use, shift, use, inventory);
@@ -923,6 +983,8 @@ public final class CharaHud {
         if (state.getBoolean("refugeeHijack")) star = label("card.no_save");
         else if (spent) star = label("card.spent");
         else if (state.getInt("load") > 0) star = label("card.cooldown", timer("load"));
+        else if (state.getInt("escapeTicks") > 0) star = placed
+                ? label("escape_hold", ability, state.getInt("escapeTicks") / 20F) : label("escape_missing");
         else if (!placed) star = label(isHuman() ? "card.safety" : "card.empty");
         else if (state.getInt("bond") > 0 || state.getInt("loadLock") > 0) star = label("card.locked");
         else if (state.getInt("starWarm") > 0) star = label("card.warm");
@@ -942,12 +1004,17 @@ public final class CharaHud {
             if (level >= 7) cut += " · " + label(state.getBoolean("bellArmed") ? "card.gact_bells_armed" : "card.gact_bells", bells);
             boolean guarding = state.getInt("guard") > 0;
             card(g, x, y + 28, width, guarding ? GOLD : CRIMSON,
-                    guarding ? label("guard") : label("card.block", timer("block")), cut);
+                    guarding ? label("guard") : label("card.block", timer(attackTicks), timer("block")), cut);
             int coins = SREPlayerShopComponent.KEY.get(client.player).balance;
             String food = state.getInt("healsLeft") > 0 && state.getInt("healCd") > 0
                     ? label("card.cooldown", timer("healCd")) : label("card.food", state.getInt("healsLeft"));
             card(g, x, y + 56, width, -1, label("card.shop", inventory, coins), food);
         }
+    }
+
+    private static String knifeGuide(int attackTicks, String shift, String use) {
+        return attackTicks > 0 ? label("guide.knife_cd", timer(attackTicks), shift, use, timer("block"))
+                : label("guide.knife", use, shift, use, timer("block"));
     }
 
     private static void slot(GuiGraphics graphics, int index, int middle, int preview) {

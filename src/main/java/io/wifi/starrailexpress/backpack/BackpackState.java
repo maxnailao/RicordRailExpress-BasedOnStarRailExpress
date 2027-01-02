@@ -114,6 +114,16 @@ public final class BackpackState {
     /** 当天已用自选职业卡张数。 */
     public int dailySelfSelectUses = 0;
     /**
+     * 管理员为该玩家单独设置的各阵营卡每日使用上限覆盖值：
+     * 未设置或 {@code -1} 表示跟随全服默认；{@code -2} 表示不限次数；{@code 0} 表示禁用；{@code 1..99} 表示每日最多 N 次。
+     */
+    public Map<FactionCardType, Integer> dailyCardLimitOverrides = new EnumMap<>(FactionCardType.class);
+    /**
+     * 管理员为该玩家单独设置的自选职业卡每日使用上限覆盖值
+     * （{@code null} 或 {@code -1} 跟随全服，{@code -2} 不限，{@code 0} 禁用，{@code 1..99} 每日 N 次）。
+     */
+    public Integer dailySelfSelectLimitOverride = null;
+    /**
      * 本次读取/迁移时裁掉的、超出存储上限的卡牌数（transient：不写入存档）。
      *
      * <p>读取旧存档（超过 10 张）时由 {@link #trimOverflowCards()} 写入，
@@ -173,6 +183,16 @@ public final class BackpackState {
         }
         dailyCardUses.replaceAll((type, count) -> count == null ? 0 : Math.max(0, count));
         dailySelfSelectUses = Math.max(0, dailySelfSelectUses);
+        if (dailyCardLimitOverrides == null) {
+            dailyCardLimitOverrides = new EnumMap<>(FactionCardType.class);
+        }
+        dailyCardLimitOverrides.entrySet().removeIf(e -> e.getKey() == null || e.getKey() == FactionCardType.NONE
+                || e.getValue() == null || e.getValue() == DailyCardUsage.LIMIT_FOLLOW_GLOBAL);
+        dailyCardLimitOverrides.replaceAll((type, v) -> DailyCardUsage.normalizeOverride(v));
+        if (dailySelfSelectLimitOverride != null) {
+            int norm = DailyCardUsage.normalizeOverride(dailySelfSelectLimitOverride);
+            dailySelfSelectLimitOverride = norm == DailyCardUsage.LIMIT_FOLLOW_GLOBAL ? null : norm;
+        }
         if (dailyUsageDay == null) {
             dailyUsageDay = "";
         }
@@ -305,6 +325,9 @@ public final class BackpackState {
         this.dailyCardUses = new EnumMap<>(FactionCardType.class);
         if (other.dailyCardUses != null) this.dailyCardUses.putAll(other.dailyCardUses);
         this.dailySelfSelectUses = other.dailySelfSelectUses;
+        this.dailyCardLimitOverrides = new EnumMap<>(FactionCardType.class);
+        if (other.dailyCardLimitOverrides != null) this.dailyCardLimitOverrides.putAll(other.dailyCardLimitOverrides);
+        this.dailySelfSelectLimitOverride = other.dailySelfSelectLimitOverride;
         // 保留「读取旧存档时裁掉了多少张」的统计，供管理器落库/提示
         this.overflowCardsCleared = other.overflowCardsCleared;
         normalized();

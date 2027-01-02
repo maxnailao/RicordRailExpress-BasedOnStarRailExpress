@@ -64,7 +64,11 @@ public final class RoundSettlementSnapshotBuilder {
                 }
                 int kills = gameComponent.getPlayerKills(id);
                 int completed = tasks.getOrDefault(id, 0);
-                players.add(new PlayerEntry(id, name, roleId, teamBucket(world, id, role), winner, info.wasDead(), kills, completed));
+                boolean killedBySnowHunter = info.wasDead() && (info.killedBySnowHunter()
+                        || org.agmas.noellesroles.game.roles.killer.snow_hunter.SnowHunterSettlementTracker
+                                .wasKilledBySnowHunterThisRound(id));
+                players.add(new PlayerEntry(id, name, roleId, teamBucket(world, id, role), winner, info.wasDead(),
+                        killedBySnowHunter, kills, completed));
                 if (mvpUuid.isEmpty() && role != null) {
                     candidates.add(new MvpRecorder.Candidate(id, roleId, winner, role.canUseKiller(), kills, completed));
                 }

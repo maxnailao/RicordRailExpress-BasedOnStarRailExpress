@@ -19,7 +19,23 @@ import java.time.LocalDate;
  */
 public final class DailyCardUsage {
 
+    /** 个人每日上限覆盖值：跟随全服配置。 */
+    public static final int LIMIT_FOLLOW_GLOBAL = -1;
+    /** 个人每日上限覆盖值：不限次数。 */
+    public static final int LIMIT_UNLIMITED = -2;
+
     private DailyCardUsage() {
+    }
+
+    /** 规范化个人上限覆盖值：{@code -1} 跟随全服，{@code -2} 不限，{@code 0..99} 每日 N 次。 */
+    public static int normalizeOverride(int value) {
+        if (value == LIMIT_UNLIMITED) {
+            return LIMIT_UNLIMITED;
+        }
+        if (value < 0) {
+            return LIMIT_FOLLOW_GLOBAL;
+        }
+        return Math.min(99, value);
     }
 
     /** 今天的日期键（本地时区）。 */
@@ -78,6 +94,50 @@ public final class DailyCardUsage {
 
     // ==================== 阵营卡 ====================
 
+    /** 读取该玩家该种阵营卡的个人上限覆盖值（-1=跟随全服，-2=不限，0..99=每日N次）。 */
+    public static int getFactionLimitOverride(BackpackState state, FactionCardType type) {
+        if (state == null || type == null || type == FactionCardType.NONE || state.dailyCardLimitOverrides == null) {
+            return LIMIT_FOLLOW_GLOBAL;
+        }
+        Integer v = state.dailyCardLimitOverrides.get(type);
+        return v == null ? LIMIT_FOLLOW_GLOBAL : normalizeOverride(v);
+    }
+
+    /** 设置该玩家该种阵营卡的个人上限覆盖值。 */
+    public static void setFactionLimitOverride(BackpackState state, FactionCardType type, int override) {
+        if (state == null || type == null || type == FactionCardType.NONE) {
+            return;
+        }
+        if (state.dailyCardLimitOverrides == null) {
+            state.dailyCardLimitOverrides = new java.util.EnumMap<>(FactionCardType.class);
+        }
+        int norm = normalizeOverride(override);
+        if (norm == LIMIT_FOLLOW_GLOBAL) {
+            state.dailyCardLimitOverrides.remove(type);
+        } else {
+            state.dailyCardLimitOverrides.put(type, norm);
+        }
+    }
+
+    /**
+     * 计算该玩家该种阵营卡的实际生效每日上限：
+     * {@code -1} 表示不限次数，{@code 0} 表示禁用（0 次/天），{@code 1..99} 表示每日最多 N 次。
+     */
+    public static int getEffectiveFactionLimit(BackpackState state, FactionCardType type) {
+        int ov = getFactionLimitOverride(state, type);
+        if (ov == LIMIT_UNLIMITED) {
+            return -1;
+        }
+        if (ov >= 0) {
+            return ov;
+        }
+        if (!isLimitEnabled()) {
+            return -1;
+        }
+        int global = getFactionLimit();
+        return global <= 0 ? -1 : global;
+    }
+
     /** 今天该种阵营卡已用张数（已处理跨天重置）。 */
     public static int usedFaction(BackpackState state, FactionCardType type) {
         if (state == null || type == null || type == FactionCardType.NONE) {
@@ -88,25 +148,31 @@ public final class DailyCardUsage {
         return v == null ? 0 : Math.max(0, v);
     }
 
-    /** 今天该种阵营卡还能用几张（未启用上限或上限 <= 0 时返回 {@link Integer#MAX_VALUE}）。 */
+    /** 管理员直接设置该玩家今日该种阵营卡已用张数。 */
+    public static void setFactionUsed(BackpackState state, FactionCardType type, int used) {
+        if (state == null || type == null || type == FactionCardType.NONE) {
+            return;
+        }
+        rolloverIfNeeded(state);
+        if (state.dailyCardUses == null) {
+            state.dailyCardUses = new java.util.EnumMap<>(FactionCardType.class);
+        }
+        state.dailyCardUses.put(type, Math.max(0, Math.min(99, used)));
+    }
+
+    /** 今天该种阵营卡还能用几张（不限时返回 {@link Integer#MAX_VALUE}）。 */
     public static int remainingFaction(BackpackState state, FactionCardType type) {
-        if (!isLimitEnabled()) {
+        int eff = getEffectiveFactionLimit(state, type);
+        if (eff < 0) {
             return Integer.MAX_VALUE;
         }
-        int limit = getFactionLimit();
-        if (limit <= 0) {
-            return Integer.MAX_VALUE;
-        }
-        return Math.max(0, limit - usedFaction(state, type));
+        return Math.max(0, eff - usedFaction(state, type));
     }
 
     /** 今天该种阵营卡是否已达上限。 */
     public static boolean factionLimitReached(BackpackState state, FactionCardType type) {
-        if (!isLimitEnabled()) {
-            return false;
-        }
-        int limit = getFactionLimit();
-        return limit > 0 && usedFaction(state, type) >= limit;
+        int eff = getEffectiveFactionLimit(state, type);
+        return eff >= 0 && usedFaction(state, type) >= eff;
     }
 
     /** 记一次阵营卡使用。 */
@@ -134,6 +200,53 @@ public final class DailyCardUsage {
 
     // ==================== 自选卡 ====================
 
+    /** 读取该玩家自选卡的个人上限覆盖值（-1=跟随全服，-2=不限，0..99=每日N次）。 */
+    public static int getSelfSelectLimitOverride(BackpackState state) {
+        if (state == null || state.dailySelfSelectLimitOverride == null) {
+            return LIMIT_FOLLOW_GLOBAL;
+        }
+        return normalizeOverride(state.dailySelfSelectLimitOverride);
+    }
+
+    /** 设置该玩家自选卡的个人上限覆盖值。 */
+    public static void setSelfSelectLimitOverride(BackpackState state, int override) {
+        if (state == null) {
+            return;
+        }
+        int norm = normalizeOverride(override);
+        state.dailySelfSelectLimitOverride = norm == LIMIT_FOLLOW_GLOBAL ? null : norm;
+    }
+
+    /** 清除该玩家全部个人每日上限覆盖值（恢复跟随全服配置）。 */
+    public static void clearLimitOverrides(BackpackState state) {
+        if (state == null) {
+            return;
+        }
+        state.dailySelfSelectLimitOverride = null;
+        if (state.dailyCardLimitOverrides != null) {
+            state.dailyCardLimitOverrides.clear();
+        }
+    }
+
+    /**
+     * 计算该玩家自选卡的实际生效每日上限：
+     * {@code -1} 表示不限次数，{@code 0} 表示禁用（0 次/天），{@code 1..99} 表示每日最多 N 次。
+     */
+    public static int getEffectiveSelfSelectLimit(BackpackState state) {
+        int ov = getSelfSelectLimitOverride(state);
+        if (ov == LIMIT_UNLIMITED) {
+            return -1;
+        }
+        if (ov >= 0) {
+            return ov;
+        }
+        if (!isLimitEnabled()) {
+            return -1;
+        }
+        int global = getSelfSelectLimit();
+        return global <= 0 ? -1 : global;
+    }
+
     /** 今天已用自选卡张数（已处理跨天重置）。 */
     public static int usedSelfSelect(BackpackState state) {
         if (state == null) {
@@ -143,25 +256,28 @@ public final class DailyCardUsage {
         return Math.max(0, state.dailySelfSelectUses);
     }
 
-    /** 今天还能用几张自选卡（未启用上限或上限 <= 0 时返回 {@link Integer#MAX_VALUE}）。 */
+    /** 管理员直接设置该玩家今日自选卡已用张数。 */
+    public static void setSelfSelectUsed(BackpackState state, int used) {
+        if (state == null) {
+            return;
+        }
+        rolloverIfNeeded(state);
+        state.dailySelfSelectUses = Math.max(0, Math.min(99, used));
+    }
+
+    /** 今天还能用几张自选卡（不限时返回 {@link Integer#MAX_VALUE}）。 */
     public static int remainingSelfSelect(BackpackState state) {
-        if (!isLimitEnabled()) {
+        int eff = getEffectiveSelfSelectLimit(state);
+        if (eff < 0) {
             return Integer.MAX_VALUE;
         }
-        int limit = getSelfSelectLimit();
-        if (limit <= 0) {
-            return Integer.MAX_VALUE;
-        }
-        return Math.max(0, limit - usedSelfSelect(state));
+        return Math.max(0, eff - usedSelfSelect(state));
     }
 
     /** 今天自选卡是否已达上限。 */
     public static boolean selfSelectLimitReached(BackpackState state) {
-        if (!isLimitEnabled()) {
-            return false;
-        }
-        int limit = getSelfSelectLimit();
-        return limit > 0 && usedSelfSelect(state) >= limit;
+        int eff = getEffectiveSelfSelectLimit(state);
+        return eff >= 0 && usedSelfSelect(state) >= eff;
     }
 
     /** 记一次自选卡使用。 */

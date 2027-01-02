@@ -3,6 +3,7 @@ package io.wifi.starrailexpress.cca;
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.content.sticker.StickerCatalog;
 import io.wifi.starrailexpress.content.sticker.StickerPlacement;
+import io.wifi.starrailexpress.data.AmethystScytheMigration;
 import org.agmas.noellesroles.cs2.crate.CrateRegistry;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.core.HolderLookup;
@@ -449,7 +450,7 @@ public class CS2InventoryComponent implements AutoSyncedComponent, ServerTicking
         if (tag.contains("Skins", Tag.TAG_COMPOUND)) {
             CompoundTag skinsTag = tag.getCompound("Skins");
             for (String key : skinsTag.getAllKeys()) {
-                skins.put(key, skinsTag.getInt(key));
+                skins.merge(AmethystScytheMigration.inventoryKey(key), skinsTag.getInt(key), Integer::sum);
             }
         }
 
@@ -477,7 +478,7 @@ public class CS2InventoryComponent implements AutoSyncedComponent, ServerTicking
                 if (key.isEmpty()) continue;
                 if (key.startsWith("box/") && !CrateRegistry.isValidBoxId(key.substring(4))) continue;
                 if (key.startsWith("key/") && !CrateRegistry.isValidKeyId(key.substring(4))) continue;
-                favorites.add(key);
+                favorites.add(AmethystScytheMigration.inventoryKey(key));
             }
         }
     }

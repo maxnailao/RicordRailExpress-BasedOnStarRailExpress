@@ -5,6 +5,7 @@ import io.wifi.starrailexpress.game.GameUtils;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundSource;
 import org.agmas.noellesroles.init.ModEntities;
+import org.agmas.noellesroles.game.roles.neutral.pelican.PelicanManager;
 
 final class CharaSave {
     private CharaSave() {}
@@ -21,7 +22,8 @@ final class CharaSave {
                     && org.agmas.harpymodloader.component.WorldModifierComponent.KEY.get(player.level()).isModifier(
                             player.getUUID(), pro.fazeclan.river.stupid_express.constants.SEModifiers.REFUGEE);
             if (firstRefuse) data.refugeeRefuseCommented = true;
-            data.later(26, () -> CharaPackets.say(player, firstRefuse ? "refugee_self.refuse" : "refuse_after"));
+            if (!org.agmas.noellesroles.content.item.HandCuffsItem.hasHandCuff(player))
+                data.later(26, () -> CharaPackets.say(player, firstRefuse ? "refugee_self.refuse" : "refuse_after"));
             data.publish();
             return false;
         });
@@ -44,8 +46,7 @@ final class CharaSave {
 
     static boolean canStarEscapeKidnap(ServerPlayer player) {
         var data = CharaRole.data(player);
-        return data != null && data.level == 1 && data.star != null && !data.star.isRemoved()
-                && data.star.level() == player.level() && data.snapshot != null;
+        return data != null && data.level == 1 && usableStar(player, data);
     }
 
     static boolean canExternalRefuse(ServerPlayer player) {
@@ -54,6 +55,7 @@ final class CharaSave {
 
     static boolean tryExternalRefuse(ServerPlayer player, ServerPlayer attacker, String cause) {
         var data = CharaRole.data(player);
+        if (PelicanManager.isStashed(player) && (!cause.equals("digest") || !PelicanManager.isStashedAlive(player))) return false;
         if (!tryAutoRefuse(player, data, true)) return false;
         CharaReplay.starRefuse(player, attacker);
         if (cause.equals("cowboy")) {
@@ -83,7 +85,10 @@ final class CharaSave {
 
     private static boolean tryAutoRefuse(ServerPlayer player, CharaRoleData data, boolean external) {
         if (external ? !canExternalRefuse(player) : !canAutoRefuse(player, data)) return false;
+        var witness = data.restraint.witness(player);
         if (!restore(player, data)) return false;
+        if (PelicanManager.isStashed(player)) PelicanManager.releasePlayer(player);
+        data.restraint.refused(player, data, witness);
         long now = player.level().getGameTime();
         data.rescueAt = now + 1200;
         data.safeUntil = now + 51;
@@ -95,22 +100,37 @@ final class CharaSave {
 
     static boolean canAutoRefuse(ServerPlayer player, CharaRoleData data) {
         long now = player.level().getGameTime();
-        return data != null && data.level == 1 && CharaRole.active(player)
+        return data != null && data.level == 1 && CharaRole.loadAllowed(player, false)
                 && GameUtils.isPlayerAliveAndSurvival(player) && data.bond == null
-                && now > data.saveExposedUntil && now > data.loadLockUntil && now >= data.rescueAt
-                && data.star != null && !data.star.isRemoved() && data.star.level() == player.level() && data.snapshot != null;
+                && now > data.saveExposedUntil && now >= data.loadLockUntil && now >= data.rescueAt
+                && usableStar(player, data);
+    }
+
+    static boolean usableStar(ServerPlayer player, CharaRoleData data) {
+        var star = data.star;
+        if (star == null || star.isRemoved() || star.level() != player.level()
+                || data.level == 1 && data.snapshot == null) return false;
+        return clearDestination(player, star);
+    }
+
+    private static boolean clearDestination(ServerPlayer player, SaveStarEntity star) {
+        // 腹中旁观或潜行时的碰撞箱不能代表落地后站立所需的空间。
+        var box = player.getDimensions(net.minecraft.world.entity.Pose.STANDING).makeBoundingBox(star.position());
+        return player.level().getWorldBorder().isWithinBounds(box) && player.level().noCollision(player, box);
     }
 
     static boolean restore(ServerPlayer player, CharaRoleData data) {
+        if (data == null || data.restoring || data.snapshot == null || !usableStar(player, data)) return false;
         try {
             data.restoring = true;
             var result = org.agmas.noellesroles.api.time.TimeRewind.restore(player, data.snapshot);
             if (result.failures().stream().anyMatch(f -> f.scope().equals("vanilla") || f.scope().equals("player")))
                 return false;
             long now = player.level().getGameTime();
-            int knifeRemaining = (int) (data.knifeAt - now);
-            if (knifeRemaining > 0) player.getCooldowns().addCooldown(CharaItems.KNIFE, knifeRemaining);
-            if (data.actAt > now) player.getCooldowns().addCooldown(CharaItems.ACT, (int) (data.actAt - now));
+            // 职业状态不回溯。清掉存档时已存在、如今已结束的物品冷却，并补回存档后产生的冷却。
+            syncCooldown(player, CharaItems.KNIFE, data.knifeAt - now);
+            syncCooldown(player, CharaItems.ACT, data.actAt - now);
+            syncCooldown(player, CharaItems.MERCY, data.mercyAt - now);
             CharaRole.soundWorld(player, CharaSounds.LOAD);
             return true;
         } catch (RuntimeException | LinkageError e) {
@@ -119,6 +139,12 @@ final class CharaSave {
         } finally {
             data.restoring = false;
         }
+    }
+
+    private static void syncCooldown(ServerPlayer player, net.minecraft.world.item.Item item, long remaining) {
+        var cooldowns = player.getCooldowns();
+        if (remaining > 0) cooldowns.addCooldown(item, (int) remaining);
+        else if (cooldowns.isOnCooldown(item)) cooldowns.removeCooldown(item);
     }
 
     static boolean use(ServerPlayer player, boolean reset) {
@@ -142,52 +168,63 @@ final class CharaSave {
         }
         var ability = SREAbilityPlayerComponent.KEY.get(player);
         if (ability.hasCooldown()) return false;
-        if (star != null && !reset) {
-            if (star.isRemoved() || star.level() != player.level()) {
-                CharaRole.tell(player, "unavailable");
-                return false;
-            }
-            if (star.tickCount < 20) {
-                CharaPackets.say(player, "star_hurry");
-                return false;
-            }
-            if (!player.level().noCollision(player, player.getBoundingBox().move(star.position().subtract(player.position())))) {
-                CharaRole.tell(player, "unavailable");
-                return false;
-            }
-            if (data.level == 1 && data.snapshot != null) {
-                if (!restore(player, data)) return false;
-            } else {
-                var origin = player.position();
-                player.stopRiding();
-                player.teleportTo(star.getX(), star.getY(), star.getZ());
-                player.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
-                player.fallDistance = 0;
-                if (data.level >= 2) {
-                    player.serverLevel().playSound(player, origin.x, origin.y, origin.z,
-                            CharaSounds.TIME_TEAR, SoundSource.PLAYERS, .58F, 1.05F);
-                    player.serverLevel().playSound(player, star.getX(), star.getY(), star.getZ(),
-                            CharaSounds.TIME_TEAR, SoundSource.PLAYERS, .58F, 1.05F);
-                }
-            }
-            if (data.level == 1) data.clearStar();
-            else ability.setCooldown(2000);
-            CharaPackets.play(player, CharaPackets.Scene.LOAD);
-            CharaRole.tell(player, "loaded");
-            if (data.level == 1) CharaPackets.say(player, "load_frisk");
-            CharaReplay.starLoad(player);
-            data.publish();
-            return true;
+        if (star != null && !reset) return load(player, data, false);
+        return place(player, data);
+    }
+
+    static boolean load(ServerPlayer player, CharaRoleData data, boolean restrained) {
+        var star = data.star;
+        var ability = SREAbilityPlayerComponent.KEY.get(player);
+        boolean belly = PelicanManager.isStashed(player);
+        if (star == null || data.restoring || data.bond != null || data.refugeeHijack || ability.hasCooldown()
+                || data.loadLockUntil > player.level().getGameTime() || CharaCrossRole.controlled(player)
+                || !(restrained ? CharaRole.loadAllowed(player, belly) : CharaRole.active(player))) return false;
+        if (!usableStar(player, data)) {
+            CharaRole.tell(player, "unavailable");
+            return false;
         }
+        if (star.tickCount < 20) {
+            CharaPackets.say(player, "star_hurry");
+            return false;
+        }
+        var witness = data.restraint.witness(player);
+        var captor = belly ? player.serverLevel().getPlayerByUUID(PelicanManager.getPelicanForStashed(player.getUUID())) : null;
+        if (data.level == 1) {
+            if (!restore(player, data)) return false;
+        } else {
+            var origin = player.position();
+            player.stopRiding();
+            player.teleportTo(star.getX(), star.getY(), star.getZ());
+            player.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
+            player.fallDistance = 0;
+            player.serverLevel().playSound(player, origin.x, origin.y, origin.z,
+                    CharaSounds.TIME_TEAR, SoundSource.PLAYERS, .58F, 1.05F);
+            player.serverLevel().playSound(player, star.getX(), star.getY(), star.getZ(),
+                    CharaSounds.TIME_TEAR, SoundSource.PLAYERS, .58F, 1.05F);
+        }
+        if (belly) PelicanManager.releasePlayer(player);
+        if (restrained) data.restraint.loaded(player, data, witness, captor);
+        if (data.level == 1) data.clearStar();
+        else ability.setCooldown(2000);
+        CharaPackets.play(player, CharaPackets.Scene.LOAD);
+        CharaRole.tell(player, "loaded");
+        if (!restrained && data.level == 1) CharaPackets.say(player, "load_frisk");
+        CharaReplay.starLoad(player);
+        data.publish();
+        return true;
+    }
+
+    private static boolean place(ServerPlayer player, CharaRoleData data) {
         var next = new SaveStarEntity(ModEntities.SAVE_STAR, player.level());
         next.place(player);
-        if (!player.level().noCollision(player, player.getBoundingBox().move(next.position().subtract(player.position())))) return false;
+        if (!clearDestination(player, next)) return false;
         org.agmas.noellesroles.api.time.TimeRewindSnapshot snapshot = null;
         if (data.level == 1) {
             try {
                 data.capturing = true;
                 snapshot = org.agmas.noellesroles.api.time.TimeRewind.capture(player,
                         org.agmas.noellesroles.api.time.TimeRewindOptions.builder()
+                        .excludeComponent(io.wifi.starrailexpress.cca.ExtraSlotComponent.KEY)
                         .excludeComponent(io.wifi.starrailexpress.cca.SREArmorPlayerComponent.KEY)
                         .excludeComponent(io.wifi.starrailexpress.cca.SREWeakArmorPlayerComponent.KEY)
                         .excludeComponent(io.wifi.starrailexpress.cca.SRERoleDataPlayerComponent.KEY)

@@ -126,8 +126,9 @@ public class FlyingAxeEntity extends AbstractArrow {
         if (entity instanceof io.wifi.starrailexpress.traindummy.TrainDummyEntity dummy) {
             return dummy.canReceiveHits() && super.canHitEntity(entity);
         }
-        // 密客无人机：飞斧可以命中并击落
-        if (entity instanceof org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity) {
+        // 密客无人机 / 雪原猎手无线电雷达：飞斧可以命中并摧毁
+        if (entity instanceof org.agmas.noellesroles.game.roles.neutral.cipher.CipherDroneEntity
+                || entity instanceof org.agmas.noellesroles.game.roles.killer.snow_hunter.RadioRadarEntity) {
             return super.canHitEntity(entity);
         }
         if (!(entity instanceof Player player)) {
@@ -181,6 +182,14 @@ public class FlyingAxeEntity extends AbstractArrow {
                 serverLevel.playSound(null, location.x, location.y, location.z,
                         SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.PLAYERS, 1.0f, 0.9f);
                 drone.destroyByPlayer(owner);
+            }
+            return;
+        }
+        // 雪原猎手无线电雷达：飞斧命中即摧毁，保持穿透继续飞行
+        if (hit instanceof org.agmas.noellesroles.game.roles.killer.snow_hunter.RadioRadarEntity radar) {
+            if (!this.hitPlayers.contains(radar.getId())) {
+                this.hitPlayers.add(radar.getId());
+                radar.destroyByAttack(this.getOwner());
             }
             return;
         }

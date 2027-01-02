@@ -73,6 +73,12 @@ public class ThrowingKnifeEntity extends AbstractArrow {
             this.remove(RemovalReason.KILLED);
             return;
         }
+        // 雪原猎手无线电雷达：飞刀/手里剑命中即摧毁
+        if (entityHitResult.getEntity() instanceof org.agmas.noellesroles.game.roles.killer.snow_hunter.RadioRadarEntity radar) {
+            radar.destroyByAttack(getOwner());
+            this.remove(RemovalReason.KILLED);
+            return;
+        }
         super.onHitEntity(entityHitResult);
         if (getOwner() == null)
             return;

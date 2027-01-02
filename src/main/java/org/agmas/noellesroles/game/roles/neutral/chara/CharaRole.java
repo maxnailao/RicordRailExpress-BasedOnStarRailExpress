@@ -156,14 +156,21 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
     }
 
     static boolean active(ServerPlayer p) {
+        return !org.agmas.noellesroles.content.item.HandCuffsItem.hasHandCuff(p) && loadAllowed(p, false);
+    }
+
+    static boolean loadAllowed(ServerPlayer p, boolean belly) {
         var game = SREGameWorldComponent.KEY.get(p.level());
-        return game.getGameStatus() == SREGameWorldComponent.GameStatus.ACTIVE
-                && (game.isSkillAvailable || RefugeeComponent.allowsCombat(p)) && GameUtils.isPlayerAliveAndSurvival(p)
-                && !blocked(p) && !p.hasEffect(ModEffects.SAFE_TIME) && !p.hasEffect(ModEffects.USED_BANED)
-                && !p.hasEffect(ModEffects.MOVE_BANED) && !p.hasEffect(ModEffects.SKILL_BANED)
-                && !org.agmas.noellesroles.content.item.HandCuffsItem.hasHandCuff(p)
+        return p.isAlive() && !p.hasDisconnected() && game.getGameStatus() == SREGameWorldComponent.GameStatus.ACTIVE
+                && (game.isSkillAvailable || RefugeeComponent.allowsCombat(p))
+                && !blocked(p) && !p.hasEffect(ModEffects.SAFE_TIME) && !p.hasEffect(ModEffects.MOVE_BANED)
                 && !ModEffects.isInAnyDomain(p)
-                && !org.agmas.noellesroles.game.roles.neutral.pelican.PelicanManager.isStashed(p)
+                && (belly ? p.isSpectator() && !p.hasEffect(ModEffects.GHOST_CURSE)
+                        && !p.hasEffect(ModEffects.OTHERWORLD_AURA) && !p.hasEffect(ModEffects.TAROT_ASSEMBLY)
+                        && org.agmas.noellesroles.game.roles.neutral.pelican.PelicanManager.isStashedAlive(p)
+                        : GameUtils.isPlayerAliveAndSurvival(p) && !p.hasEffect(ModEffects.USED_BANED)
+                            && !p.hasEffect(ModEffects.SKILL_BANED)
+                            && !org.agmas.noellesroles.game.roles.neutral.pelican.PelicanManager.isStashed(p))
                 && !org.agmas.noellesroles.game.roles.vigilante.cowboy.CowboyDuelManager.isDueling(p);
     }
 
@@ -208,7 +215,7 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
         if (armor.getArmor() > 0 || SREWeakArmorPlayerComponent.KEY.get(player).getWeakArmor() > 0) return false;
         var wizard = RoleData.getNullable(WizardRoleData.class, player);
         return !(wizard != null && wizard.potionShieldTicks > 0)
-                && SREPlayerPsychoComponent.KEY.get(player).getArmour() <= 0 && !CharaSave.canAutoRefuse(player, data);
+                && psychoShields(SREPlayerPsychoComponent.KEY.get(player)) == 0 && !CharaSave.canAutoRefuse(player, data);
     }
 
     private static boolean judgementWeapon(String path) {
@@ -361,17 +368,25 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
 
     static void guard(ServerPlayer player) {
         var data = data(player);
-        if (data == null || data.level < 2 || data.stabUntil != 0 || CharaMeta.disarmed(player) || !active(player)) return;
         long now = player.level().getGameTime();
+        if (data == null || data.level < 2 || !active(player) || CharaMeta.fireBlocked(player)
+                || !player.getMainHandItem().is(CharaItems.KNIFE) || !CharaItems.awakened(player.getMainHandItem())
+                || player.isUsingItem() || data.chargeStartTick >= 0 || data.staggerUntil > now || data.guardUntil > now
+                || data.releaseAt >= 0 && now - data.releaseAt < 5) return;
         if (data.guardReady > now) {
             player.displayClientMessage(Component.translatable("hud.noellesroles.chara.block", (data.guardReady - now + 19) / 20)
                     .withStyle(style -> style.withFont(Noellesroles.id("ut_pixel"))), true);
             return;
         }
+        // 选择弹反就放弃追刀。按错过追刀的规则结算，成功格挡仍可刷新。
+        if (data.riposteActive) {
+            ensureKnifeCooldown(player, data, data.ripostePendingCd);
+            data.clearRiposte();
+        }
+        if (data.stabUntil != 0) data.finishWhiff(player);
         data.guardUntil = now + GUARD_TICKS;
         CharaPackets.knifeAction(player, "guard", GUARD_TICKS);
         data.guardReady = now + (CharaMeta.isGenocideOwner(player) ? 200 : 360);
-        data.stabUntil = 0;
         data.publish();
         tell(player, "guard");
     }
@@ -385,9 +400,12 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
         boolean canCounter = attacker != null && attacker != player;
         if (!canCounter && !blast) return false;
         var data = data(player);
-        if (data == null || data.guardUntil <= player.level().getGameTime() || !active(player)
+        if (data == null || data.guardUntil <= player.level().getGameTime() || !active(player) || CharaMeta.fireBlocked(player)
                 || !player.getMainHandItem().is(CharaItems.KNIFE) || !CharaItems.awakened(player.getMainHandItem())) return false;
         data.guardUntil = 0;
+        // 无来源爆炸也能成功格挡，只是没有可被反击的攻击者。
+        data.knifeAt = 0;
+        player.getCooldowns().removeCooldown(CharaItems.KNIFE);
         boolean shot = canCounter && (CharaItems.gun(attacker.getMainHandItem()) || CharaItems.gun(attacker.getOffhandItem()));
         CharaPackets.knifeAction(player, shot ? "deflect" : "parry", 10);
         if (canCounter) repel(player, attacker, 40);
@@ -425,7 +443,7 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
     }
 
     public static boolean critBreak(Player victim, Player killer, ResourceLocation reason) {
-        if (killer instanceof ServerPlayer owner && knifeImpact(owner, victim)) {
+        if (GameConstants.DeathReasons.KNIFE.equals(reason) && killer instanceof ServerPlayer owner && knifeImpact(owner, victim)) {
             var ownerData = data(owner);
             if (ownerData != null) ownerData.notebook.strike(owner, victim);
             if (ownerData != null && ownerData.pendingCritBreak) {
@@ -494,10 +512,16 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
 
     private static void resolveStab(ServerPlayer owner, CharaRoleData d, Entity entity, CharaPackets.Stab msg,
                                     ServerPlayNetworking.Context context, long released) {
-        if (entity == null || entity == owner) return;
+        if (entity == null || entity == owner || !d.knifeTrace.accepts(owner, entity,
+                Vec3.directionFromRotation(msg.pitch(), msg.yaw()), CharaCombatTrace.knifeRange(entity, d.crit), released)) return;
         if (!(entity instanceof ServerPlayer target)) {
             // 假人、幻影、无人机等仍走各自的破坏和耐久回调。
-            new KnifeStabPayload.Receiver().receive(new KnifeStabPayload(msg.target()), context);
+            d.delegatedTarget = entity.getId();
+            try {
+                new KnifeStabPayload.Receiver().receive(new KnifeStabPayload(msg.target()), context);
+            } finally {
+                d.delegatedTarget = -1;
+            }
             return;
         }
         if (!GameUtils.isPlayerAliveAndSurvival(target) || ClickAntiCheat.isLocked(owner)
@@ -505,9 +529,7 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
         var nostalgia = NostalgistPlayerComponent.KEY.maybeGet(target).orElse(null);
         if (nostalgia != null && nostalgia.isActiveBackWorld()
                 && !CharaMeta.isGenocideOverwrite(owner, target, GameConstants.DeathReasons.KNIFE)) return;
-        double reach = d.crit ? CharaCombatTrace.PERFECT : CharaCombatTrace.NORMAL;
-        if (!d.knifeTrace.accepts(owner, target, Vec3.directionFromRotation(msg.pitch(), msg.yaw()), reach, released)
-                || !strike(owner, target)) return;
+        if (!strike(owner, target)) return;
         GameUtils.killPlayer(target, true, owner, GameConstants.DeathReasons.KNIFE);
         owner.swing(InteractionHand.MAIN_HAND);
     }
@@ -516,7 +538,7 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
         var data = data(owner);
         long now = owner.level().getGameTime();
         return data != null && data.level > 1 && data.stabUntil > now && data.knifeAt <= now && active(owner)
-                && !CharaMeta.disarmed(owner) && target != null && target != owner && owner.hasLineOfSight(target)
+                && !CharaMeta.disarmed(owner) && target != null && target != owner && data.delegatedTarget == target.getId()
                 && CharaItems.awakened(owner.getMainHandItem());
     }
 
@@ -554,6 +576,16 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
     static void knifeCooldown(ServerPlayer owner, CharaRoleData data, int ticks) {
         data.knifeAt = owner.level().getGameTime() + ticks;
         owner.getCooldowns().addCooldown(CharaItems.KNIFE, ticks);
+    }
+
+    static void ensureKnifeCooldown(ServerPlayer owner, CharaRoleData data, int minimum) {
+        // 松手后先写物品冷却，刺击包未到时职业计时可能仍为零。失手不能缩短任何一边。
+        var cooldowns = owner.getCooldowns();
+        var entry = cooldowns.cooldowns.get(CharaItems.KNIFE);
+        int remaining = entry == null ? 0 : entry.endTime - cooldowns.tickCount;
+        long now = owner.level().getGameTime();
+        data.knifeAt = Math.max(data.knifeAt, now + Math.max(minimum, remaining));
+        if (data.knifeAt > now + remaining) cooldowns.addCooldown(CharaItems.KNIFE, (int) (data.knifeAt - now));
     }
 
     public static boolean isRiposteImpact(Player attacker, Player victim) {
@@ -596,7 +628,8 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
             if (data.level >= 7 && target instanceof ServerPlayer victim) {
                 // 破盾与拒死都可能发生在伤害链后段，下一刻才知道是否能追刀。
                 data.later(1, () -> {
-                    if (data.hitTick == now && !data.lastHitRiposte && victim.level() == owner.level()
+                    if (data.hitTick == now && !data.lastHitRiposte && data.knifeAt > now
+                            && victim.level() == owner.level()
                             && GameUtils.isPlayerAliveAndSurvival(owner) && GameUtils.isPlayerAliveAndSurvival(victim)
                             && !victim.hasDisconnected())
                         armRiposte(owner, data, victim, CharaMeta.isGenocideOwner(owner) ? 40 : 60);
@@ -620,7 +653,8 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
     }
 
     private static void armRiposte(ServerPlayer owner, CharaRoleData data, ServerPlayer victim, int fallbackCd) {
-        if (data.level < 7 || !active(owner) || CharaMeta.disarmed(owner)) return;
+        if (data.level < 7 || data.guardUntil != 0 || data.staggerUntil > owner.level().getGameTime()
+                || !active(owner) || CharaMeta.disarmed(owner)) return;
         data.riposteUntil = owner.level().getGameTime() + 24;
         data.riposteTarget = victim.getUUID();
         data.ripostePendingCd = fallbackCd;
@@ -640,7 +674,7 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
         if (preferred != null && owner.serverLevel().getPlayerByUUID(preferred) instanceof ServerPlayer victim
                 && victim != owner && victim.level() == owner.level() && GameUtils.isPlayerAliveAndSurvival(victim)
                 && (CharaMeta.isGenocideOwner(owner) || RouletteDevilRole.canTarget(victim)) && owner.distanceToSqr(victim) <= 4.2 * 4.2
-                && owner.hasLineOfSight(victim)
+                && CharaCombatTrace.visible(owner, victim)
                 && owner.getLookAngle().dot(victim.getEyePosition().subtract(owner.getEyePosition()).normalize()) >= .57)
             return victim;
         return null;
@@ -649,7 +683,9 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
     static void performRiposte(ServerPlayer owner) {
         var data = data(owner);
         long now = owner.level().getGameTime();
-        if (data == null || !data.riposteActive || data.riposteUntil <= now) return;
+        if (data == null || !data.riposteActive || data.riposteUntil <= now || !active(owner)
+                || CharaMeta.fireBlocked(owner) || ClickAntiCheat.isLocked(owner) || !SackGhostActions.allowAttack(owner)
+                || !owner.getMainHandItem().is(CharaItems.KNIFE) || !CharaItems.awakened(owner.getMainHandItem())) return;
         var preferred = data.riposteTarget;
         data.clearRiposte();
         var victim = riposteTarget(owner, preferred);
@@ -669,13 +705,8 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
             return;
         }
         if (CharaMeta.dodge(victim, owner, false)) {
-            lunge(owner, victim);
             knifeCooldown(owner, data, 40);
-            owner.serverLevel().playSound(null, victim.getX(), victim.getY(), victim.getZ(), CharaSounds.HEAVY_DAMAGE,
-                    SoundSource.PLAYERS, .95F, 1.12F);
-            CharaPackets.slash(owner, CharaPackets.FxType.KNIFE_RIPOSTE, victim);
-            owner.swing(InteractionHand.MAIN_HAND);
-            data.later(12, () -> CharaPackets.say(owner, "riposte_hit"));
+            CharaPackets.fx(owner, CharaPackets.FxType.BLOCK, victim.getEyePosition());
             return;
         }
         lunge(owner, victim);
@@ -726,7 +757,7 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
         each(owner.serverLevel(), other -> {
             if (other == owner || other == victim || other.distanceToSqr(victim) > 2.6 * 2.6
                     || !GameUtils.isPlayerAliveAndSurvival(other) || CharaMeta.isExemptRole(game, other)
-                    || !victim.hasLineOfSight(other)) return;
+                    || !CharaCombatTrace.visible(victim, other)) return;
             var away = other.position().subtract(victim.position()).multiply(1, 0, 1).normalize().scale(.42);
             other.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 30, 0));
             other.push(away.x, .12, away.z);
@@ -783,6 +814,7 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
         if (d != null) {
             if (p instanceof ServerPlayer owner) CharaPackets.knifeAction(owner, "clear", 0);
             d.resetKnife();
+            d.restraint.reset();
             d.clearStar();
         }
     }
@@ -842,7 +874,7 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
                 var weak = SREWeakArmorPlayerComponent.KEY.get(player);
                 weak.removeWeakArmor(weak.getWeakArmor());
                 var psycho = SREPlayerPsychoComponent.KEY.get(player);
-                if (psycho.getArmour() > 0) psycho.setArmour(0);
+                if (psychoShields(psycho) > 0) psycho.setArmour(0);
                 return true;
             }
             if (data == null || bypassHealth(victim, reason)) return true;
@@ -1006,9 +1038,11 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
             if (marked && d != null && !d.erased && !RefugeeComponent.KEY.get(p.level()).isAnyRevivals)
                 rewardMark(p, victim, d);
             boolean genocide = d != null && !d.erased && CharaMeta.isGenocideOwner(p);
-            boolean riposteKill = d != null && !d.erased && isRiposteImpact(p, victim);
+            boolean knifeKill = d != null && !d.erased && GameConstants.DeathReasons.KNIFE.equals(reason)
+                    && knifeImpact(p, victim);
+            boolean riposteKill = knifeKill && d.lastHitRiposte;
             if (riposteKill) CharaPackets.say(p, "riposte_kill");
-            if (d != null && !d.erased && d.hitPerfect && knifeImpact(p, victim)) perfectKill(p, victim, d, genocide);
+            if (knifeKill && d.hitPerfect) perfectKill(p, victim, d, genocide);
             if (genocide) {
                 d.hp = Math.min(d.maxHp, d.hp + 20);
                 p.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 40, 0));
@@ -1036,10 +1070,12 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
             }
             SREPlayerShopComponent.KEY.get(p).addToBalance(rival ? RIVAL_KILL_COINS : KILL_COINS, MoneyFlow.IncomeType.KILL);
             if (d.level == 1) CharaPackets.knifeAction(p, "awaken", 12);
-            else if (knifeImpact(p, victim)) {
+            else if (knifeKill) {
                 CharaPackets.knifeAction(p, "finish", 0);
                 if (d.hitPerfect) CharaPackets.fx(p, CharaPackets.FxType.KNIFE_SOUL, victim.position().add(0, 1.18, 0));
             }
+            boolean eraseKill = CharaMeta.ERASE_SLASH.equals(reason);
+            boolean cuffKill = d.level > 1 && d.restraint.killed(p, victim.getUUID(), eraseKill);
             d.kills++;
             d.fall(p);
             d.notebook.kill(p, victim, d);
@@ -1053,12 +1089,12 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
             int gainedExp = baseExp + (rival ? CharaRoleData.RIVAL_BONUS_EXP : 0)
                     + (marked ? CharaRoleData.CHECK_BONUS_EXP : 0);
             boolean milestoneFired = d.gain(p, gainedExp, remaining);
-            if (milestoneFired || riposteKill) return;
+            if (milestoneFired || riposteKill || cuffKill || eraseKill) return;
             int newLv = d.level;
 
             int preyCount = oldPreyCount;
             int lvDelta = newLv - prevLv;
-            boolean perfect = d.hitPerfect && knifeImpact(p, victim);
+            boolean perfect = knifeKill && d.hitPerfect;
             if (perfect && (d.perfectStreak >= 2 || newLv >= 13 || preyCount >= 3)) return;
             Runnable line;
             if (preyCount >= 3) {

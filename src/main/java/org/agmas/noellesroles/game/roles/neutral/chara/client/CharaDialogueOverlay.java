@@ -75,7 +75,7 @@ public final class CharaDialogueOverlay {
             "gcheck_target", "gcheck_bounty", "break_hit_weapon", "break_hit_empty", "break_target_weapon",
             "break_target_empty", "bell_triggered", "erase_single_kill", "erase_double_kill", "erase_kill", "erase_combo_kill", "erase_shield_break",
             "buy_chocolate", "chocolate_full", "shop_no_chocolate",
-            "genocide_timeout", "genocide_hurry", "genocide_last_judge_dead", "refuse_after", "handcuffed", "other_chaos",
+            "genocide_timeout", "genocide_hurry", "genocide_last_judge_dead", "refuse_after", "other_chaos",
             "checked_alert", "struggle_break", "bond_broken", "woken_self", "woken_ally", "woken_frisk", "protected",
             "calm", "spare_normal", "reach", "judgement_start", "genocide_counter", "hope2", "hope3", "nemesis", "rival", "nemesis_veteran", "rival_veteran", "resolve");
     private static final String[] PREVIEWS = {"idle", "crit", "whiff", "whiff_streak", "guard_whiff", "slash_whiff",
@@ -596,9 +596,10 @@ public final class CharaDialogueOverlay {
                     "remember_veteran", "kill_old_prey", "fall", "draw", "draw_abort", "judgement_start", "genocide_counter",
                     "genocide_locked_chara", "genocide_timeout", "genocide_hurry", "genocide_last_judge_dead",
                     "whiff", "whiff_streak", "guard_whiff", "slash_whiff", "corrupt", "drop_roast", "mercy_spam",
-                    "handcuffed", "other_chaos", "star_hurry", "no_shadow" -> CharaSounds.TXT_CHARA;
+                    "other_chaos", "star_hurry", "no_shadow" -> CharaSounds.TXT_CHARA;
             case "gcheck_bounty", "bell_triggered" -> CharaSounds.TXT_CHARA;
-            default -> key.startsWith("genocide_rewind_") || key.startsWith("cross.") || key.startsWith("chaos.") || key.startsWith("memory.") || key.startsWith("hijack_") || key.startsWith("refugee_omen_") || key.startsWith("refugee_self.") || key.equals("lobby_chara_refugee_win")
+            default -> key.startsWith("cross.bind_") && !key.startsWith("cross.bind_chara_")
+                    ? CharaSounds.TXT_NARRATOR : key.startsWith("genocide_rewind_") || key.startsWith("cross.") || key.startsWith("chaos.") || key.startsWith("memory.") || key.startsWith("hijack_") || key.startsWith("refugee_omen_") || key.startsWith("refugee_self.") || key.equals("lobby_chara_refugee_win")
                     || key.startsWith("ui_") || key.startsWith("exp_") || key.startsWith("kill_") || key.startsWith("lobby_") || key.startsWith("inspect.")
                     || key.startsWith("gcheck.") || key.startsWith("break_hit_") || key.startsWith("break_target_") || key.startsWith("erase_")
                     || key.startsWith("review.") || key.startsWith("meta.") || key.startsWith("gesture.")
