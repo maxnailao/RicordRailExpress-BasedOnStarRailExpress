@@ -1,106 +1,159 @@
 package org.agmas.noellesroles.game.roles.neutral.chara.client;
 
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
-import static net.exmo.sre.loading.CinemaUiBridge.*;
 import static org.agmas.noellesroles.game.roles.neutral.chara.CharaSounds.*;
+import static org.agmas.noellesroles.game.roles.neutral.chara.client.CharaSprite.*;
 
-/** 两屏共享的笔触与逐字旁白。时间由各自演出提供。 */
+/** 两屏共享的纯正 UT×NMD 像素绘制工具与逐字旁白，绝不使用柔和光晕或矢量滤镜。 */
 final class CharaEndingInk {
+    static final int BLACK = 0xFF000000;
+    static final int WHITE = 0xFFFFFFFF;
+    static final int CRIMSON = 0xFFFF1832;
+    static final int PURE_RED = 0xFFFF0019;
+    static final int YELLOW = 0xFFFFFF00;
+
     static float ease(float x) {
         x = Math.clamp(x, 0, 1);
-        return x*x*(3-2*x);
+        return x * x * (3 - 2 * x);
     }
 
     static int tint(int rgb, float opacity) {
-        return rgb & 0xffffff | Math.clamp(Math.round(255*opacity),0,255)<<24;
+        return (rgb & 0xFFFFFF) | (Math.clamp(Math.round(255 * opacity), 0, 255) << 24);
     }
 
-    static void glow(GuiGraphics g, float x, float y, float w, float h, float a) {
-        if (a > .005F && w > 0 && h > 0)
-            fillRadialGlow(g,x,y,w,h,tint(0xff102e,a),0x00bf0024,true);
+    /** 硬边 2px 纯白内芯 + 1px 纯红外缘像素切线。 */
+    static void cutLine(GuiGraphics g, int halfLength, boolean vertical) {
+        if (halfLength <= 0) return;
+        int x = g.guiWidth() / 2, y = g.guiHeight() / 2;
+        int dx = vertical ? 1 : halfLength;
+        int dy = vertical ? halfLength : 1;
+        g.fill(x - dx - 1, y - dy - 1, x + dx + 1, y + dy + 1, PURE_RED);
+        g.fill(x - dx, y - dy, x + dx, y + dy, WHITE);
     }
 
-    static void beam(GuiGraphics g, float x, float y, float u, float v, float size, float a) {
-        if (a <= 0) return;
-        var buf = quads(g,true);
-        var m = g.pose().last().pose();
-        float length=(float)Math.hypot(u-x,v-y);
-        if(length<.001F) return;
-        float nx=(v-y)/length*size,ny=(x-u)/length*size;
-        for(int side=-1;side<=1;side+=2){
-            float inner=0;
-            int hot=tint(0xff0624,a);
-            for(int i=1;i<=4;i++){
-                float outer=side*i*i;
-                int cold=tint(0xff0923,i==4?0:a*.68F/(i*i));
-                putQuad(buf,m,x+nx*inner,y+ny*inner,hot,u+nx*inner,v+ny*inner,hot,
-                        u+nx*outer,v+ny*outer,cold,x+nx*outer,y+ny*outer,cold);
-                inner=outer;
-                hot=cold;
+    /** 硬边 2px 像素框 + 纯黑内底（支持透明度与白/红边切换）。 */
+    static void utBox(GuiGraphics g, int left, int top, int width, int height, int borderColor, float alpha) {
+        if (width < 4 || height < 4 || alpha < 0.025F) return;
+        int bg = tint(BLACK, alpha);
+        int edge = tint(borderColor, alpha);
+        g.fill(left, top, left + width, top + height, edge);
+        g.fill(left + 2, top + 2, left + width - 2, top + height - 2, bg);
+    }
+
+    /** 原版 6 帧 SLICE + KNIFE_EDGE 三层像素大斩击（与 3D 世界斩击同源的红黑描边质感）。 */
+    static void pixelSlash(GuiGraphics g, float cx, float cy, float progress, float scale, float angleDeg, float alpha) {
+        if (progress < 0 || progress >= 1 || alpha < 0.025F || !SLICE.ensureReady()) return;
+        int frame = Math.clamp((int) (progress * SLICE.frames), 0, SLICE.frames - 1);
+        float flare = (progress < 0.35F ? 0.14F * (1F - progress / 0.35F) : 0F) * scale;
+        float offset = Math.max(1.5F, scale * 1.4F);
+        g.flush();
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        g.pose().pushPose();
+        g.pose().translate(cx, cy, 0);
+        g.pose().mulPose(Axis.ZP.rotationDegrees(angleDeg));
+        try {
+            g.setColor(0.82F, 0F, 0.12F, 0.88F * alpha);
+            SLICE.draw(g, frame, -offset, 0, scale + flare);
+            g.setColor(1F, 0.04F, 0.15F, 0.94F * alpha);
+            SLICE.draw(g, frame, offset, 0, scale * 0.93F + flare);
+            if (KNIFE_EDGE.ensureReady()) {
+                g.setColor(1F, 1F, 1F, alpha);
+                KNIFE_EDGE.draw(g, frame, 0, 0, scale * 0.88F);
+            } else {
+                g.setColor(1F, 1F, 1F, Math.max(0F, (1F - progress * 1.15F) * alpha));
+                SLICE.draw(g, frame, 0, 0, scale * 0.82F);
             }
-        }
-        putStrokeSegment(buf,m,x,y,u,v,size*.53F,tint(0xffeee6,a));
-    }
-
-    static void blade(GuiGraphics g, float length, float energy) {
-        float x=g.guiWidth()/2, y=g.guiHeight()/2;
-        glow(g,x,y,36,115,.27F*energy);
-        beam(g,x,y-length,x,y+length,1.6F,energy);
-    }
-
-    static void shock(GuiGraphics g,float x,float y,float r,float a) {
-        if (r<1 || a<=0) return;
-        glow(g,x,y,r*1.45F,r*1.45F,a*.48F);
-        var b=quads(g,true);
-        var m=g.pose().last().pose();
-        putRing(b,m,x,y,r*.90F,r,tint(0xff182c,.21F*a),96);
-        putRing(b,m,x,y,r,r+1,tint(0xffaba0,a),96);
-    }
-
-    static void dust(GuiGraphics g,float seconds,float a) {
-        if (!CharaEraseTheater.full() || a<=0) return;
-        var b=triangles(g,true);
-        var m=g.pose().last().pose();
-        for(int i=0;i<52;i++){
-            float x=(i*113.7F)%g.guiWidth()+6*(float)Math.sin(i+seconds*.42);
-            float y=g.guiHeight()-(i*83+seconds*(4+i%9))%g.guiHeight();
-            float r=.8F+(i%5)*.55F;
-            putRadialGlow(b,m,x,y,r,r*1.4F,tint(0xff472c,a*(.6F+.3F*(float)Math.sin(i+seconds))),0x00ff0018,8);
+        } finally {
+            g.setColor(1F, 1F, 1F, 1F);
+            g.pose().popPose();
         }
     }
 
-    static void shards(GuiGraphics g,float x,float y,float age,int seed) {
-        if (!CharaEraseTheater.full() || age<0 || age>=1) return;
-        var b=quads(g,true);
-        var m=g.pose().last().pose();
-        for(int i=0;i<10;i++){
-            float angle=seed*2.7F+i*2.4F;
-            float r=age*(14+i*3);
-            putDiamond(b,m,x+r*(float)Math.cos(angle),y+r*(float)Math.sin(angle)+age*age*11,
-                    1.3F-age,tint(i%3==0?0xceb9b8:0xff1526,1-age));
+    /** 单独绘制 reality_tears.png 上半(999999999)或下半(ERASE)硬边像素裂隙，严防双条叠压。 */
+    static void realityTear(GuiGraphics g, int x, int y, int w, int h, boolean eraseWord, float alpha) {
+        if (w <= 4 || h <= 4 || alpha < 0.025F || !REALITY_TEARS.ensureReady()) return;
+        // 源贴图单条为 256x64（4:1 宽高比），按目标区域保比例居中裁剪贴合。
+        int drawW = w;
+        int drawH = Math.max(8, Math.round(drawW * 0.25F));
+        if (drawH > h) {
+            drawH = h;
+            drawW = Math.max(16, Math.min(w, drawH * 4));
+        }
+        int dx = x + (w - drawW) / 2;
+        int dy = y + (h - drawH) / 2;
+        g.flush();
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        g.setColor(1F, 1F, 1F, alpha);
+        try {
+            g.blit(REALITY_TEARS.texture, dx, dy, drawW, drawH, 0, eraseWord ? 64 : 0, 256, 64, 256, 128);
+        } finally {
+            g.setColor(1F, 1F, 1F, 1F);
         }
     }
 
-    private int syllable=-1;
+    /** 居中绘制整数倍或贴合宽度的 ut_pixel 文本，避免平滑字体与模糊插值。 */
+    static void scaledUtText(GuiGraphics g, String text, float cx, float topY, float preferredScale, int maxWidth, int color) {
+        if (text == null || text.isEmpty() || (color >>> 24) < 5) return;
+        var font = Minecraft.getInstance().font;
+        var comp = CharaFont.text(text);
+        int baseW = Math.max(1, font.width(comp));
+        float scale = preferredScale;
+        if (maxWidth > 0 && baseW * scale > maxWidth) {
+            float fit = maxWidth / (float) baseW;
+            scale = fit >= 2F ? 2F : fit >= 1F ? 1F : Math.max(0.65F, fit);
+        }
+        g.pose().pushPose();
+        g.pose().translate(cx, topY, 0);
+        g.pose().scale(scale, scale, 1F);
+        g.drawString(font, comp, -baseW / 2, 0, color, false);
+        g.pose().popPose();
+    }
 
-    void type(GuiGraphics g,String raw,float elapsed,float duration,float alpha,int x,int y,int wrap,boolean narrator) {
-        if (elapsed<=0 || alpha<.025F) return;
-        String plain=CharaFont.plain(raw);
-        int count=Math.min(plain.length(),1+(int)(plain.length()*elapsed/duration));
-        int id=31*raw.hashCode()+count;
-        if (elapsed<duration && id!=syllable) {
-            syllable=id;
-            CharaDialogueOverlay.voice(plain.charAt(count-1),narrator?TXT_NARRATOR:TXT_CHARA);
+    static void fragments(GuiGraphics g, int x, int y, float t, int color) {
+        if (t < 0 || t >= 1 || !CharaEraseTheater.full()) return;
+        for (int i = 0; i < 16; i++) {
+            int px = x + Math.round((i % 7 - 3) * (2 + 13 * t));
+            int py = y + Math.round((i * 17 % 11 - 5) * (1 + 5 * t) + 30 * t * t);
+            int size = t > 0.5F ? 1 : 2;
+            g.fill(px, py, px + size, py + size, color);
         }
-        var f=Minecraft.getInstance().font;
-        var text=CharaFont.rich(raw,count);
-        int color=tint(0xffffff,alpha*ease(elapsed/100));
-        if ((color>>>24)<5) return;
-        if(wrap==0) g.drawString(f,text,x-f.width(CharaFont.rich(raw,-1))/2,y,color,false);
-        else for(var row:f.split(text,wrap)){
-            g.drawString(f,row,x,y,color,false);
-            y+=12;
+    }
+
+    static int blockHeight(String raw, int wrap) {
+        var font = Minecraft.getInstance().font;
+        int lines = Math.max(1, font.split(CharaFont.rich(raw, -1), Math.max(24, wrap)).size());
+        return lines * 12;
+    }
+
+    private int syllable = -1;
+
+    int type(GuiGraphics g, String raw, float elapsed, float duration, float alpha, int x, int y, int wrap, boolean narrator) {
+        if (elapsed <= 0 || alpha < 0.025F) return y;
+        String plain = CharaFont.plain(raw);
+        if (plain.isEmpty()) return y;
+        int count = duration <= 0 ? plain.length() : Math.min(plain.length(), 1 + (int) (plain.length() * elapsed / duration));
+        int id = 31 * raw.hashCode() + count;
+        if (elapsed < duration && id != syllable) {
+            syllable = id;
+            CharaDialogueOverlay.voice(plain.charAt(count - 1), narrator ? TXT_NARRATOR : TXT_CHARA);
         }
+        var f = Minecraft.getInstance().font;
+        var text = CharaFont.rich(raw, count);
+        int color = tint(WHITE, alpha * ease(elapsed / 80F));
+        if ((color >>> 24) < 5) return y;
+        if (wrap == 0) {
+            g.drawString(f, text, x - f.width(CharaFont.rich(raw, -1)) / 2, y, color, false);
+            return y + 12;
+        }
+        for (var row : f.split(text, wrap)) {
+            g.drawString(f, row, x, y, color, false);
+            y += 12;
+        }
+        return y;
     }
 }

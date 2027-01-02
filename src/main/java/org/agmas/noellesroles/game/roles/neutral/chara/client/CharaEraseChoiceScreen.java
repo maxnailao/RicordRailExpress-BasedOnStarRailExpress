@@ -12,12 +12,17 @@ import static org.agmas.noellesroles.game.roles.neutral.chara.CharaSounds.*;
 import static org.agmas.noellesroles.game.roles.neutral.chara.client.CharaClientArchive.*;
 
 public final class CharaEraseChoiceScreen extends Screen {
+    private static final int CUT_DURATION = 880;
+    private static final int ACCEPT_DURATION = 1650;
+    private static final int REFUSE_DURATION = 2900;
+
     private final boolean preview, deciding;
     private long opened, chosen, revealed;
     private boolean upgraded, handingOff;
     void handoff() { handingOff = true; }
     boolean handingOff() { return handingOff; }
     private final boolean victim = CharaAfterlife.won();
+
     private record History(boolean hijack, String firstSavedName, int loads) {
         String line() {
             if (hijack) return "hijack";
@@ -41,12 +46,11 @@ public final class CharaEraseChoiceScreen extends Screen {
     public boolean refused() { return refused; }
     public boolean deciding() { return deciding; }
     private boolean refused, sent, stingPlayed, cutPlayed;
-    private static final int CUT_DURATION = 880;
 
     static float cutPhase() {
         var mc = net.minecraft.client.Minecraft.getInstance();
         if (mc.screen instanceof CharaEraseChoiceScreen screen && screen.cinematic() && screen.opened > 0) {
-            float t = (Util.getMillis() - screen.opened) / (float)CUT_DURATION;
+            float t = (Util.getMillis() - screen.opened) / (float) CUT_DURATION;
             if (t > 0 && t < 1) return t;
         }
         return 0;
@@ -94,8 +98,9 @@ public final class CharaEraseChoiceScreen extends Screen {
             }
             g.setColor(1, 1, 1, 1);
         }
-        if (t > .84F) g.fill(0, 0, width, height, Math.clamp((int)((t - .84F) * 1700), 0, 255) << 24);
+        if (t > .84F) g.fill(0, 0, width, height, Math.clamp((int) ((t - .84F) * 1700), 0, 255) << 24);
     }
+
     private String line;
     private int selectedIndex;
 
@@ -155,7 +160,7 @@ public final class CharaEraseChoiceScreen extends Screen {
             if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER
                     || keyCode == GLFW.GLFW_KEY_SPACE || keyCode == GLFW.GLFW_KEY_Z) {
                 if (skip()) return true;
-                sound(UI_SELECT);
+                if (selectedIndex == 0) sound(UI_SELECT);
                 choose(selectedIndex == 1);
                 return true;
             }
@@ -163,7 +168,7 @@ public final class CharaEraseChoiceScreen extends Screen {
         return super.keyPressed(keyCode, scanCode, modifiers);
     }
 
-    private int intro() { return (preview || !CharaEraseTheater.full() ? 0 : CUT_DURATION) + 1100; }
+    private int intro() { return (preview || !CharaEraseTheater.full() ? 0 : CUT_DURATION) + 1000; }
 
     private String msg(String key) { return text("finale." + key).getString(); }
 
@@ -176,11 +181,11 @@ public final class CharaEraseChoiceScreen extends Screen {
 
     @Override public void tick() {
         long now = Util.getMillis();
-        if (chosen != 0 && refused && !stingPlayed && now - chosen >= 3190) {
+        if (chosen != 0 && refused && !stingPlayed && now - chosen >= 2780) {
             stingPlayed = true;
             if (CharaClientConfig.enabled()) sound(FEAR_STING);
         }
-        if (sent || !(chosen != 0 && now - chosen >= (refused ? 3400 : 2100)
+        if (sent || !(chosen != 0 && now - chosen >= (refused ? REFUSE_DURATION : ACCEPT_DURATION)
                 || preview && chosen == 0 && now - opened >= 14000)) return;
         sent = true;
         if (preview) {
@@ -199,25 +204,24 @@ public final class CharaEraseChoiceScreen extends Screen {
             this.index = index;
         }
 
-        @Override public void playDownSound(SoundManager manager) { sound(UI_SELECT); }
+        @Override public void playDownSound(SoundManager manager) { if (index == 0) sound(UI_SELECT); }
 
         @Override protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
             boolean hovered = isHovered();
             if (hovered && !over) {
-                if (selectedIndex != index) selectedIndex = index;
+                selectedIndex = index;
                 sound(UI_HOVER);
             }
             over = hovered;
             boolean active = selectedIndex == index;
-            float a=ease((Util.getMillis()-revealed)/290F);
-            if(a<.03F) return;
-            int left=optionLeft(index);
-            int y=getY()+10+Math.round((1-a)*7);
-            if(active){
-                glow(graphics,getX()+70,y+4,49,16,.24F*a);
-                CharaSprite.HEART.draw(graphics,0,left-14,y+4,.75F*a);
+            float a = ease((Util.getMillis() - revealed) / 260F);
+            if (a < .03F) return;
+            int left = optionLeft(index);
+            int y = getY() + 10 + Math.round((1 - a) * 6);
+            if (active) {
+                CharaSprite.HEART.draw(graphics, 0, left - 14, y + 4, .75F * a);
             }
-            graphics.drawString(font,getMessage(),left,y,tint(active?0xffff00:0xffffff,a),false);
+            graphics.drawString(font, getMessage(), left, y, tint(active ? YELLOW : WHITE, a), false);
         }
     }
 
@@ -234,7 +238,7 @@ public final class CharaEraseChoiceScreen extends Screen {
         }
         boolean cut = cinematic();
         if (cut && age < CUT_DURATION) {
-            lastCut(graphics, age / (float)CUT_DURATION);
+            lastCut(graphics, age / (float) CUT_DURATION);
             return;
         }
         if (!upgraded) {
@@ -242,128 +246,176 @@ public final class CharaEraseChoiceScreen extends Screen {
             silence();
             if (CharaClientConfig.enabled()) sound(LEVEL_UP);
         }
-        graphics.fill(0, 0, width, height, 0xFF000000);
+        graphics.fill(0, 0, width, height, BLACK);
         int x = width / 2, y = height / 2;
         float elapsed = age - intro();
         float ms = chosen == 0 ? 0 : now - chosen;
-        float end = refused ? 3400 : 2100;
-        float fade = 1-ease((ms-end+450)/450);
-        dust(graphics,(refused ? chosen-opened : age)/1000F,.38F*fade);
-        if (refused) net.exmo.sre.loading.CinemaUiBridge.drawCinemaVignette(graphics,width,height,ease(ms/440));
-        float introAlpha=ease((elapsed+1100)/210)*(1-ease((elapsed+230)/290));
-        if(introAlpha>.03F){
-            int dy=Math.round((1-introAlpha)*-8);
-            graphics.drawCenteredString(font,CharaFont.text("LV 19 → LV 20"),x,y+25+dy,tint(0xff2137,introAlpha));
-            ink.type(graphics,msg("quiet"),elapsed+930,420,introAlpha,x,y+42+dy,0,true);
+
+        // 拒绝终段：2780ms 起直接进入纯红/纯黑硬闪并拉直中线衔接结算第 0 帧，不回跳旧画面。
+        if (chosen != 0 && refused && ms >= 2780) {
+            if (ms < 2835 && CharaEraseTheater.full()) {
+                graphics.fill(0, 0, width, height, PURE_RED);
+                graphics.fill(x - 1, 0, x + 1, height, BLACK);
+            } else {
+                cutLine(graphics, Math.max(48, height / 2), true);
+            }
+            return;
         }
-        float open=ease((elapsed+130)/420);
-        int w=Math.min(410,width-24);
-        int top=height-116;
-        float pull=refused ? ease(ms/350) : ease((ms-820)/950);
-        float heartY=y+(Math.min(y-34,top-32)-y)*open*(1-pull);
-        float pulse=(float)Math.sin(age*.004);
-        glow(graphics,x,heartY,92,68,(.18F+.045F*pulse)*(1-pull));
-        float strength=ease((elapsed+1100)/250)*(1-pull);
-        if(strength>.01F){
-            graphics.pose().pushPose();
-            graphics.pose().translate(x,heartY,0);
-            float press=1-.23F*ease((ms-510)/315);
-            graphics.pose().scale(strength*press,strength*press+pull*(1-pull)*4,1);
-            CharaSprite.HEART.draw(graphics,0,0,0,2.2F+.09F*pulse);
-            graphics.pose().popPose();
+
+        float fade = chosen == 0 ? 1F : refused
+                ? 1F - ease((ms - 2660) / 120F)
+                : 1F - ease((ms - 1300) / 260F);
+        float introAlpha = 1 - ease((elapsed + 180) / 180);
+        if (introAlpha > .025F) {
+            graphics.drawCenteredString(font, CharaFont.text("LV 19  →  LV 20"), x, y + 25, tint(PURE_RED, introAlpha));
+            ink.type(graphics, msg("quiet"), elapsed + 900, 395, introAlpha, x, y + 42, 0, true);
         }
-        if(!refused && pull>0) blade(graphics,14+46*pull,pull*(.9F+.08F*pulse));
-        int boxY=top+Math.round(14*(1-fade));
-        if(open*fade>.02F){
-            int span=(int)(w*.5F*open);
-            graphics.fill(x-span,boxY,x+span,boxY+66,tint(0xffffff,open*fade));
-            if(span>3) graphics.fill(x-span+2,boxY+2,x+span-2,boxY+64,tint(0,open*fade));
-            int left=x-w/2+13;
-            int ty=boxY+12;
-            float start=ease((open-.86F)/.14F);
-            int duration=CharaFont.plain(line).length()*32;
-            if(elapsed>=duration+250 && revealed==0) revealed=now;
-            ink.type(graphics,line,revealed==0?elapsed-250:duration,duration,start*(1-ease(ms/180)),left,ty,w-26,false);
-            if(chosen!=0) {
-                if(refused){
-                    ink.type(graphics,msg("pause"),ms-160,160,1-ease((ms-540)/240),left,ty,w-26,false);
-                    ink.type(graphics,msg("strange"),ms-735,310,fade,left,ty,w-26,false);
-                    int shake=CharaEraseTheater.full() && ms>1470 && ms<2340 ? Math.round((float)Math.sin(ms*.072)) : 0;
-                    ink.type(graphics,msg("control"),ms-1430,895,fade,left+shake,ty+15,w-26,false);
-                }else{
-                    ink.type(graphics,msg("knew"),ms-155,195,fade,left,ty,w-26,false);
-                    ink.type(graphics,msg("thanks"),ms-655,590,fade,left,ty+15,w-26,false);
+
+        float open = ease((elapsed + 60) / 210);
+        int w = Math.min(410, width - 24);
+        int wrap = Math.max(80, w - 26);
+        int promptH = blockHeight(line, wrap);
+        int refuseH = blockHeight(msg("pause"), wrap) + blockHeight(msg("strange"), wrap)
+                + blockHeight(msg("control"), wrap) + 6;
+        int boxH = Math.clamp(Math.max(promptH, refuseH) + 22, 68, Math.max(68, height - 120));
+        int top = height - 46 - boxH;
+
+        // 接受路线：对话与 150ms 静默结束后，红心垂直拉成白芯红边竖切线无缝接入 Act 4。
+        float pull = chosen == 0 ? 0F : refused
+                ? ease((ms - 350) / 175F)
+                : ease((ms - 1300) / 250F);
+        int restHeartY = Math.min(y - 24, top - 28);
+        int heartY = Math.round(y + (restHeartY - y) * open * (1 - pull));
+        if (pull < 1F) CharaSprite.HEART.draw(graphics, 0, x, heartY, 2F * (1 - pull));
+        if (chosen != 0 && !refused && pull > 0F) {
+            cutLine(graphics, Math.round(Math.max(68, height * 0.36F) * pull), true);
+        }
+
+        int boxY = top + Math.round(12 * (1 - fade));
+        if (open * fade > .02F) {
+            int span = Math.max(3, (int) (w * .5F * open * fade));
+            CharaSprite.box(graphics, x - span, boxY, 2 * span, boxH);
+            if (fade < 1F) {
+                if (revealed != 0) answer(graphics, ms, fade);
+                return;
+            }
+            int left = x - w / 2 + 13;
+            int ty = boxY + 11;
+            float start = ease((open - .86F) / .14F);
+            int duration = CharaFont.plain(line).length() * 32;
+            if (elapsed >= duration + 250 && revealed == 0) revealed = now;
+            ink.type(graphics, line, revealed == 0 ? elapsed - 250 : duration, duration,
+                    start * (1 - ease((ms - (refused ? 350 : 0)) / 130)), left, ty, wrap, false);
+            if (chosen != 0) {
+                if (refused) {
+                    int y2 = ty + blockHeight(msg("pause"), wrap) + 3;
+                    int y3 = y2 + blockHeight(msg("strange"), wrap) + 3;
+                    ink.type(graphics, msg("pause"), ms - 455, 160, fade, left, ty, wrap, false);
+                    ink.type(graphics, msg("strange"), ms - 785, 520, fade, left, y2, wrap, false);
+                    int shake = CharaEraseTheater.full() && ms > 1580 && ms < 2370
+                            ? Math.round((float) Math.sin(ms * .072)) : 0;
+                    ink.type(graphics, msg("control"), ms - 1530, 780, fade, left + shake, y3, wrap, false);
+                } else {
+                    int y2 = ty + blockHeight(msg("knew"), wrap) + 4;
+                    ink.type(graphics, msg("knew"), ms - 110, 550, fade, left, ty, wrap, false);
+                    ink.type(graphics, msg("thanks"), ms - 860, 270, fade, left, y2, wrap, false);
                 }
             }
         }
-        if(revealed==0) return;
-        if(chosen==0) super.render(graphics,mouseX,mouseY,delta);
-        else answer(graphics,ms,fade);
+        if (revealed == 0) return;
+        if (chosen == 0) super.render(graphics, mouseX, mouseY, delta);
+        else answer(graphics, ms, fade);
     }
 
     private final CharaEndingInk ink = new CharaEndingInk();
-    private boolean landed, pressed;
+    private boolean landed, pressed, warned, split;
 
-    private void waiting(GuiGraphics g,long age) {
-        int x=width/2,y=height/2;
-        g.fill(0,0,width,height,tint(0,ease(age/470F)));
-        if(!victim){
-            ink.type(g,msg("carriage"),age-425,510,1,x,y,0,true);
+    private void waiting(GuiGraphics g, long age) {
+        int x = width / 2, y = height / 2;
+        g.fill(0, 0, width, height, tint(0, ease(age / 470F)));
+        if (!victim) {
+            ink.type(g, msg("carriage"), age - 425, 510, 1, x, y, 0, true);
             return;
         }
-        float a=1-ease((age-1120)/550F);
-        if(a>.025F){
-            g.drawCenteredString(font,CharaFont.text(msg("zero")),x,16,tint(0xffffff,a));
-            CharaAfterlife.whiteHeart(g,x,y,a);
-            ink.type(g,msg("stopped"),age-270,430,a,x,y+22,0,true);
+        float a = 1 - ease((age - 1120) / 550F);
+        if (a > .025F) {
+            g.drawCenteredString(font, CharaFont.text(msg("zero")), x, 16, tint(WHITE, a));
+            CharaAfterlife.whiteHeart(g, x, y, a);
+            fragments(g, x, y, 1 - a, WHITE);
+            ink.type(g, msg("stopped"), age - 270, 430, a, x, y + 22, 0, true);
         }
-        float show=ease((age-1490)/510F);
-        if(show<.025F) return;
-        var name=CharaFont.text(minecraft.player.getScoreboardName());
-        g.drawCenteredString(font,name,x,y-4,tint(0xffffff,show));
-        float blink=.54F+.44F*(float)Math.sin(age*.005);
-        g.drawString(font,"_",x+font.width(name)/2+1,y-4,tint(0xffffff,show*blink));
-        ink.type(g,msg("name"),age-1780,590,show*(1-ease((age-7080)/490F)),x,y+20,0,true);
-        ink.type(g,msg("still"),age-7550,520,1,x,y+20,0,true);
+        float show = ease((age - 1490) / 510F);
+        if (show < .025F) return;
+        var name = CharaFont.text(minecraft.player.getScoreboardName());
+        g.drawCenteredString(font, name, x, y - 4, tint(WHITE, show));
+        float blink = .54F + .44F * (float) Math.sin(age * .005);
+        g.drawString(font, CharaFont.text("_"), x + font.width(name) / 2 + 1, y - 4, tint(WHITE, show * blink), false);
+        ink.type(g, msg("name"), age - 1780, 590, show * (1 - ease((age - 7080) / 490F)), x, y + 20, 0, true);
+        ink.type(g, msg("still"), age - 7550, 520, 1, x, y + 20, 0, true);
     }
 
     private int optionLeft(int index) {
-        return width/2+(index==0?-76:76)-font.width(text(index==0?"erase_button":"do_not"))/2;
+        return width / 2 + (index == 0 ? -76 : 76) - font.width(text(index == 0 ? "erase_button" : "do_not")) / 2;
     }
 
-    private void answer(GuiGraphics g,float ms,float fade) {
-        int y=height-30,left=optionLeft(0),right=optionLeft(1);
-        var no=text("do_not");
-        if(!refused) {
-            float a=1-ease(ms/510);
-            if(a>.03F){
-                g.drawString(font,no,right,y,tint(0xffffff,a),false);
-                g.drawString(font,text("erase_button"),left,y,tint(0xffff00,a),false);
-                CharaSprite.HEART.draw(g,0,left-14,y+4,.75F*a);
+    private void answer(GuiGraphics g, float ms, float fade) {
+        int y = height - 30, left = optionLeft(0), right = optionLeft(1);
+        var no = text("do_not");
+        if (!refused) {
+            float a = 1 - ease(ms / 220F);
+            if (a > .025F) {
+                g.drawString(font, no, right, y, tint(WHITE, a), false);
+                g.drawString(font, text("erase_button"), left, y, tint(YELLOW, a), false);
+                CharaSprite.HEART.draw(g, 0, left - 14, y + 4, .75F * a);
             }
             return;
         }
-        String label=no.getString();
-        for(int i=0;i<label.length();i++){
-            float p=(ms-450-520F*(label.length()-1-i)/label.length())/290;
-            int px=right+font.width(label.substring(0,i));
-            if(p<.95F) g.drawString(font,label.substring(i,i+1),px,y,tint(p>0?0xff2437:0xffffff,1-ease(p)),false);
-            shards(g,px+3,y+4,p,i);
+        int w = font.width(no);
+        if (ms < 900) {
+            g.drawString(font, no, right, y, YELLOW, false);
+            if (ms >= 620) {
+                if (!warned) {
+                    warned = true;
+                    sound(SLASH_WARN);
+                }
+                g.fill(right - 9, y + 4, right + w + 9, y + 5, PURE_RED);
+            }
+        } else if (ms < 1850) {
+            if (!split) {
+                split = true;
+                CharaGenocideHud.sound(CUT_BUTTON, .55F, 1.05F);
+            }
+            float t = (ms - 900) / 950F;
+            float pieceAlpha = 1F - ease((t - .62F) / .38F);
+            if (pieceAlpha > .025F) {
+                for (int side = -1; side <= 1; side += 2) {
+                    int dx = side * Math.round(t * 20);
+                    int dy = Math.round(18 * t * t + side * 5 * t);
+                    int cut = y + 5 + dy;
+                    g.enableScissor(right + dx - 4, side < 0 ? cut - 14 : cut, right + dx + w + 4, side < 0 ? cut : cut + 14);
+                    g.drawString(font, no, right + dx, y + dy, tint(WHITE, pieceAlpha), false);
+                    g.disableScissor();
+                }
+                if (ms < 1120) {
+                    g.fill(right - 14, y + 5, right + w + 14, y + 6, tint(PURE_RED, 1F - (ms - 900) / 220F));
+                }
+            }
+            if (ms < 945) {
+                g.fill(right - 22, y + 4, right + w + 22, y + 6, WHITE);
+            }
         }
-        float move=ease((ms-880)/1590);
-        float hx=right-14+(left-right)*move-3*(float)Math.sin(3.14*ease((ms-2310)/320));
-        float click=ease((ms-2870)/165);
-        if(ms>=2470 && !landed){landed=true;sound(UI_HOVER);}
-        if(ms>=3035 && !pressed){pressed=true;sound(UI_SELECT);}
-        if(fade>.025F){
-            glow(g,left+10,y,59,21,(.18F+click*.5F)*move*fade);
-            g.drawString(font,text("erase_button"),left,y,tint(0xfff1cf,fade),false);
-            if(CharaEraseTheater.full()) for(int i=1;i<=12;i++)
-                glow(g,hx+(right-left)*(move-ease((ms-880-i*22)/1590)),y+4,5,4,fade*.14F);
-            CharaSprite.HEART.draw(g,0,hx,y+4,.75F*(1-.25F*click)*fade);
+        float move = ease((ms - 570) / 385F);
+        if (ms >= 955 && !landed) {
+            landed = true;
+            sound(UI_HOVER);
         }
-        shock(g,left+8,y+4,95*ease((ms-3035)/350),fade);
-        float blast=ease((ms-3190)/210);
-        shock(g,width/2,height/2,blast*77,blast);
+        if (ms >= 2630 && !pressed) {
+            pressed = true;
+            sound(UI_SELECT);
+        }
+        if (fade > .025F) {
+            g.drawString(font, text("erase_button"), left, y, tint(landed ? CRIMSON : WHITE, fade), false);
+            CharaSprite.HEART.draw(g, 0, right - 14 + move * (left - right), y + 4, pressed ? .55F : .75F);
+        }
     }
 }

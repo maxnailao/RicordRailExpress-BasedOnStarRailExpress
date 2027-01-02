@@ -75,7 +75,7 @@ public final class CharaCombatOverlay {
             }
         }
         if (elapsed >= switch (scene) {
-            case ERASE -> 3200;
+            case ERASE -> 2400;
             case FALL -> 750;
             case REFUSE -> 1550;
             case REFUSE_LITE -> 850;
