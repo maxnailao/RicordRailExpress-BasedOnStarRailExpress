@@ -149,6 +149,8 @@ public class SREPayloadRegister {
         PayloadTypeRegistry.playC2S().register(AdminInspectRequestC2SPayload.ID, AdminInspectRequestC2SPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(AdminInspectS2CPayload.ID, AdminInspectS2CPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(PlayerCardQuotaQueryC2SPayload.ID, PlayerCardQuotaQueryC2SPayload.CODEC);
+        PayloadTypeRegistry.playC2S().register(CardTradePayload.Request.ID, CardTradePayload.Request.CODEC);
+        PayloadTypeRegistry.playS2C().register(CardTradePayload.Snapshot.ID, CardTradePayload.Snapshot.CODEC);
         PayloadTypeRegistry.playS2C().register(PlayerCardQuotaSnapshotS2CPayload.ID, PlayerCardQuotaSnapshotS2CPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(PlayerCardQuotaUpdateC2SPayload.ID, PlayerCardQuotaUpdateC2SPayload.CODEC);
         // 管理员后台：快捷语音群聊（隐藏群组）

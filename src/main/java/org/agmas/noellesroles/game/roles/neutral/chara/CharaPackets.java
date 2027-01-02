@@ -60,7 +60,8 @@ public final class CharaPackets {
 
     public enum Scene { FALL, REFUSE, REFUSE_LITE, PEACE, CUT, LOAD, ERASE, END_JUDGE, CLEAR, CHOICE, WAIT, CONTRACT, PACIFIST_SOULLESS }
     public enum FxType { KNIFE_HIT, KNIFE_CRIT, BLOCK, MISS, REFUSE_3D, BOND, PULSE, JUDGE_AWAKEN, RIFT, MARK, SLOT_BREAK,
-        KNIFE_RIPOSTE, KNIFE_SHOCKWAVE, KNIFE_AWAKEN, KNIFE_RISE, KNIFE_SHIELD, KNIFE_BLUE, DEFLECT, KNIFE_SOUL, SOUL_DRAW, SOUL_TAKEN, SOUL_STOP }
+        KNIFE_RIPOSTE, KNIFE_SHOCKWAVE, KNIFE_AWAKEN, KNIFE_RISE, KNIFE_SHIELD, KNIFE_BLUE, DEFLECT, KNIFE_SOUL, SOUL_DRAW, SOUL_TAKEN, SOUL_STOP,
+        SOUL_YELLOW, SOUL_ORANGE, SOUL_GREEN, SOUL_PURPLE, SOUL_CYAN }
     public enum GenocideChoice {
         CHECK, BREAK, ERASE;
 
@@ -164,9 +165,10 @@ public final class CharaPackets {
     }
 
     private static void broadcastFx(ServerPlayer source, WorldFx packet) {
+        boolean wide = packet.effect == FxType.KNIFE_AWAKEN || packet.effect.ordinal() >= FxType.SOUL_YELLOW.ordinal();
+        double limit = wide ? 48 * 48 : 576;
         CharaRole.each(source.serverLevel(), viewer -> {
-            if (packet.effect == FxType.KNIFE_AWAKEN ? viewer.distanceToSqr(source) <= 48 * 48
-                    : viewer.position().distanceToSqr(packet.pos) <= 576) sendFx(viewer, packet);
+            if (viewer.position().distanceToSqr(packet.pos) <= limit) sendFx(viewer, packet);
         });
     }
 
@@ -276,7 +278,7 @@ public final class CharaPackets {
     }
 
     public enum SyncReason { JOIN, START, UPDATE, WRITE, DELETE }
-    public enum SoulAction { ADVANCE, CLEANSE, MISSING, FILE_EMPTIED, FILE_EDITED }
+    public enum SoulAction { ADVANCE, CLEANSE, MISSING, FILE_EMPTIED, FILE_EDITED, ACCEPT_ERASE, REFUSE_ERASE }
 
     public record CharaArchiveSyncS2C(CompoundTag data, SyncReason reason) implements CustomPacketPayload {
         public static final Type<CharaArchiveSyncS2C> ID = new Type<>(Noellesroles.id("chara_archive"));
@@ -336,6 +338,8 @@ public final class CharaPackets {
         PayloadTypeRegistry.playC2S().register(SoulRequest.ID, SoulRequest.CODEC);
         ServerPlayNetworking.registerGlobalReceiver(SoulRequest.ID, (msg, ctx) -> {
             if (msg.action == SoulAction.ADVANCE) CharaMeta.chooseErase(ctx.player());
+            else if (msg.action == SoulAction.ACCEPT_ERASE || msg.action == SoulAction.REFUSE_ERASE)
+                CharaMeta.lockChoice(ctx.player(), msg.action == SoulAction.REFUSE_ERASE);
             else CharaArchiveSavedData.get(ctx.player().serverLevel()).request(ctx.player(), msg.action);
         });
         PayloadTypeRegistry.playS2C().register(Vision.ID, Vision.CODEC);

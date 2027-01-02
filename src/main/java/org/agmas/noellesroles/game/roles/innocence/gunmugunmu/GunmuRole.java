@@ -2,6 +2,8 @@ package org.agmas.noellesroles.game.roles.innocence.gunmugunmu;
 
 import io.wifi.starrailexpress.api.NormalRole;
 import io.wifi.starrailexpress.api.TMMRoles;
+import io.wifi.starrailexpress.api.data.RoleData;
+import io.wifi.starrailexpress.event.OnPlayerDeath;
 import io.wifi.starrailexpress.index.tag.TMMItemTags;
 import net.fabricmc.fabric.api.event.player.AttackBlockCallback;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
@@ -36,6 +38,10 @@ public final class GunmuRole extends NormalRole {
     }
 
     public static void registerEvents() {
+        OnPlayerDeath.EVENT.register((victim, reason) -> {
+            var data = RoleData.getNullable(GunmuRoleData.class, victim);
+            if (data != null) data.clear();
+        });
         // 禁用物品效果拦截客户端按键，服务端也要拒绝交互。
         UseBlockCallback.EVENT.register((p, w, h, hit) -> interaction(p));
         UseEntityCallback.EVENT.register((p, w, h, e, hit) -> interaction(p));
@@ -44,7 +50,7 @@ public final class GunmuRole extends NormalRole {
         UseItemCallback.EVENT.register((p, w, h) -> GunmuRoleData.restricted(p)
                 ? InteractionResultHolder.fail(p.getItemInHand(h)) : InteractionResultHolder.pass(p.getItemInHand(h)));
         EntityTrackingEvents.START_TRACKING.register((entity, viewer) -> {
-            if (entity instanceof Player p) {
+            if (entity instanceof Player p && GunmuRoleData.form(p) != GunmuRoleData.NORMAL) {
                 var form = p.getEffect(ModEffects.GUNMU_FORM);
                 if (form != null) viewer.connection.send(new ClientboundUpdateMobEffectPacket(p.getId(), form, false));
             }

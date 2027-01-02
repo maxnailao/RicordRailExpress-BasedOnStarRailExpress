@@ -997,12 +997,26 @@ public class SREClient implements ClientModInitializer {
         ClientPlayNetworking.registerGlobalReceiver(TaskCompletePayload.ID, new TaskCompletePayload.Receiver());
         ClientPlayNetworking.registerGlobalReceiver(PlayerStatsSyncPayload.ID, (payload, context) -> context.client()
                 .execute(() -> ClientPlayerStatsCache.update(payload.playerUuid(), payload.json())));
+        // 换卡消息只更新玩家主动打开的界面，不抢焦点或打断对局。
+        ClientPlayNetworking.registerGlobalReceiver(CardTradePayload.Snapshot.ID,
+                (payload, context) -> context.client().execute(() -> {
+                    var screen = context.client().screen;
+                    if (screen instanceof org.agmas.noellesroles.client.screen.CardTradeScreen trade)
+                        trade.update(payload);
+                    else if (screen instanceof org.agmas.noellesroles.client.screen.CS2WarehouseScreen warehouse)
+                        warehouse.updateTradeCount(payload.incomingCount());
+                }));
         ClientPlayNetworking.registerGlobalReceiver(PlayerDataPartSyncPayload.ID,
                 (payload, context) -> context.client().execute(() -> {
                     ClientPlayerDataCache.update(payload.playerUuid(),
                             payload.part(), payload.json(), payload.updatedAt());
                     if ("backpack".equals(payload.part())) {
                         io.wifi.starrailexpress.client.gui.screen.ingame.RoleCardScreen.onBackpackSynced();
+                        var screen = context.client().screen;
+                        if (screen instanceof org.agmas.noellesroles.client.screen.CS2WarehouseScreen warehouse)
+                            warehouse.refreshData();
+                        else if (screen instanceof org.agmas.noellesroles.client.screen.CardTradeScreen trade)
+                            trade.refreshInventory();
                     }
                 }));
         ClientPlayNetworking.registerGlobalReceiver(ShowStatsPayload.ID, (payload, context) -> {

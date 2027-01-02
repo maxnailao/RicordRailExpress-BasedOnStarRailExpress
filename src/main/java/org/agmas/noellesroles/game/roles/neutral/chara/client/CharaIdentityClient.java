@@ -206,7 +206,7 @@ public final class CharaIdentityClient {
     public static Component settlementName(UUID id, String raw, String prefix, boolean self, boolean erased) {
         var f = lastRoundForms.get(id);
         if (!erased && !settlement.getOrDefault(id, f != null && f.lv >= 2)) return null;
-        if (Util.getMillis() / 1800 % 2 == 0) return null;
+        if (erased) return CharaFont.text("♥ Chara" + (self ? " [你]" : "")).withColor(0xFF263E);
         return CharaFont.text(prefix + "Chara" + (self ? " [你]" : "")).withColor(0xFF263E);
     }
 

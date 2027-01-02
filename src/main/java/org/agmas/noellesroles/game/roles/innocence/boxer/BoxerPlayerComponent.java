@@ -131,6 +131,7 @@ public class BoxerPlayerComponent implements RoleComponent, ServerTickingCompone
         // 发送消息
         if (player instanceof ServerPlayer serverPlayer) {
             serverPlayer.displayClientMessage(Component.translatable("message.noellesroles.boxer.ability_activated"), true);
+            org.agmas.noellesroles.game.roles.neutral.chara.CharaSoulEchoes.onBoxerAbilityUsed(serverPlayer);
         }
         
         this.sync();
@@ -179,6 +180,9 @@ public class BoxerPlayerComponent implements RoleComponent, ServerTickingCompone
         // 发送消息给斗士
         if (player instanceof ServerPlayer serverPlayer) {
             serverPlayer.displayClientMessage(Component.translatable("message.noellesroles.boxer.counter_success", attacker.getName()), true);
+            if (attacker instanceof ServerPlayer serverAttacker) {
+                org.agmas.noellesroles.game.roles.neutral.chara.CharaSoulEchoes.onBoxerCounterCharaLv18(serverPlayer, serverAttacker);
+            }
         }
         
         return true;

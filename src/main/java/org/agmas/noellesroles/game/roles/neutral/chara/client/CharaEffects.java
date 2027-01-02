@@ -20,7 +20,7 @@ public final class CharaEffects {
 
     public static boolean isGenocideActive() { return active; }
     public static long renderedWorldFrame() { return worldFrame; }
-    public static boolean wantsPostShader() { return CharaWorldSlashRenderer.split() > 0 || CharaEraseChoiceScreen.cutPhase() > 0 || CharaGenocideHud.shaderStrength() > .001F || CharaGenocideHud.shaderInvert() > .005F; }
+    public static boolean wantsPostShader() { return CharaAfterlife.erosion() > 0 || CharaWorldSlashRenderer.split() > 0 || CharaEraseChoiceScreen.cutPhase() > 0 || CharaGenocideHud.shaderStrength() > .001F || CharaGenocideHud.shaderInvert() > .005F; }
     private static final long SHADER_CLOCK_START = System.nanoTime();
     public static float shaderTime() { return (float) (((System.nanoTime() - SHADER_CLOCK_START) * 1.0e-9) % 86400.0); }
     public static float fadeStep() { return CharaWorldSlashRenderer.split() > 0 || CharaEraseChoiceScreen.cutPhase() > 0 ? 1 : CharaGenocideHud.fadeStep; }
@@ -28,6 +28,7 @@ public final class CharaEffects {
     public static void configure(net.minecraft.client.renderer.PostPass pass, float visibility) {
         var effect = pass.getEffect();
         if (effect == null) return;
+        effect.safeGetUniform("Erasure").set(CharaAfterlife.erosion() * visibility);
         effect.safeGetUniform("Strength").set(CharaGenocideHud.shaderStrength() * visibility);
         effect.safeGetUniform("Tier").set(CharaGenocideHud.shaderTier());
         effect.safeGetUniform("Proximity").set(CharaGenocideHud.shaderProximity());

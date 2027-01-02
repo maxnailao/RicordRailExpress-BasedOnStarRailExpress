@@ -1,18 +1,12 @@
 package org.agmas.noellesroles.game.roles.neutral.chara.client;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.BufferUploader;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.blaze3d.vertex.Tesselator;
-import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.math.Axis;
-import java.util.concurrent.ThreadLocalRandom;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.renderer.GameRenderer;
 import org.agmas.noellesroles.game.roles.neutral.chara.CharaPackets.Scene;
 import org.agmas.noellesroles.game.roles.neutral.chara.CharaSounds;
 
@@ -22,39 +16,22 @@ public final class CharaCombatOverlay {
     private static Scene scene;
     private static long started;
     private static int cue;
-    private static SimpleSoundInstance eraseSound;
-
-    private static void eraseCue(net.minecraft.sounds.SoundEvent event) {
-        var sounds = Minecraft.getInstance().getSoundManager();
-        if (eraseSound != null) sounds.stop(eraseSound);
-        eraseSound = event == null ? null : SimpleSoundInstance.forUI(event, 1F);
-        if (eraseSound != null) sounds.play(eraseSound);
-    }
-
-    private static long holdUntil;
-    private static boolean preview;
-
-    static void holdBlackUntilErase() { holdUntil = Util.getMillis() + 3000; }
+    private static CharaEraseTheater preview;
 
     static void previewErase() {
         start(Scene.ERASE);
-        preview = true;
+        preview = new CharaEraseTheater();
     }
 
     static void reset() {
-        holdUntil = 0;
         start(null);
     }
 
     static void start(Scene next) {
         if (next != null && (scene == Scene.ERASE
                 || scene == Scene.REFUSE && age() < 1550 && next != Scene.ERASE)) return;
-        if (next == Scene.ERASE) {
-            holdUntil = 0;
-            preview = false;
-        }
-        if (next == Scene.ERASE) eraseCue(CharaSounds.ERASE_SLASH);
-        else if (eraseSound != null) eraseCue(null);
+        if (preview != null) preview.close();
+        preview = null;
         scene = next;
         started = Util.getMillis();
         cue = 0;
@@ -66,17 +43,12 @@ public final class CharaCombatOverlay {
 
     static boolean refusing() { return scene == Scene.REFUSE && CharaClientConfig.enabled(); }
 
-    public static boolean isWaitingForEraseCurtain() {
-        return (scene == Scene.ERASE && !preview && age() < 2650) || Util.getMillis() < holdUntil;
-    }
-
-    static boolean erasing() { return scene == Scene.ERASE || Util.getMillis() < holdUntil; }
+    static boolean erasing() { return scene == Scene.ERASE; }
 
     static float shake() {
         if (scene == null) return 0;
         int elapsed = age();
         return switch (scene) {
-            case ERASE -> elapsed >= 620 && elapsed < 2400 ? .85F + ThreadLocalRandom.current().nextFloat() * .45F : 0;
             case REFUSE -> impulse(elapsed - 1000, 220);
             case REFUSE_LITE -> impulse(elapsed - 540, 160) * .45F;
             default -> 0;
@@ -90,10 +62,7 @@ public final class CharaCombatOverlay {
     static void tick() {
         if (scene == null) return;
         int elapsed = age();
-        if (scene == Scene.ERASE) {
-            if (cue == 0 && elapsed >= 620) { cue++; eraseCue(CharaSounds.ERASE_BURST); }
-            if (cue == 1 && elapsed >= 2400) { cue++; eraseCue(null); }
-        }
+        if (preview != null) preview.advance(Math.max(0, elapsed/1000F - preview.time()));
         if (scene == Scene.REFUSE) {
             if (cue == 0 && elapsed >= 545) { cue++; CharaClientArchive.sound(CharaSounds.REVIVE_CHARGE); }
             else if (cue == 1 && elapsed >= 1000) { cue++; CharaClientArchive.sound(CharaSounds.REVIVE_BURST); }
@@ -106,8 +75,7 @@ public final class CharaCombatOverlay {
             }
         }
         if (elapsed >= switch (scene) {
-            // 正式演出等待结算接管，异常时最多再等结算界面的 12 秒打开窗口。
-            case ERASE -> preview ? 3200 : 3200 + 12_000;
+            case ERASE -> 2400;
             case FALL -> 750;
             case REFUSE -> 1550;
             case REFUSE_LITE -> 850;
@@ -118,10 +86,6 @@ public final class CharaCombatOverlay {
     }
 
     static void render(GuiGraphics graphics, Font font) {
-        if (Util.getMillis() < holdUntil) {
-            graphics.fill(0, 0, graphics.guiWidth(), graphics.guiHeight(), 0xFF000000);
-            return;
-        }
         if (scene == null) return;
         int elapsed = age(), centerX = graphics.guiWidth() / 2, centerY = graphics.guiHeight() / 2;
         if (!CharaClientConfig.enabled() && scene != Scene.ERASE) {
@@ -136,7 +100,7 @@ public final class CharaCombatOverlay {
             case REFUSE -> refuse(graphics, font, elapsed, centerX, centerY);
             case REFUSE_LITE -> refuseLite(graphics, elapsed, centerX, centerY);
             case LOAD -> impact(graphics, centerX, centerY, elapsed / 700F);
-            case ERASE -> erase(graphics, elapsed);
+            case ERASE -> { if (preview != null) preview.erase(graphics); }
             case FALL -> fall(graphics, elapsed);
             case PEACE -> {
                 HEART.draw(graphics, 0, centerX, centerY, 2);
@@ -307,83 +271,4 @@ public final class CharaCombatOverlay {
     }
 
     /** 还原 UT 原版抹除：居中弧形红斩 -> 整屏整齐纯红 9 矩阵整体高频剧震 -> 纯黑静默。 */
-    private static void erase(GuiGraphics graphics, int elapsed) {
-        int width = graphics.guiWidth(), height = graphics.guiHeight();
-        if (elapsed >= 2650) {
-            var mc = Minecraft.getInstance();
-            if (!preview && (mc.level == null || mc.screen instanceof io.wifi.starrailexpress.client.gui.settlement.RoundSettlementScreen
-                    || elapsed >= 3200 && mc.screen != null
-                    && io.wifi.starrailexpress.cca.SREGameWorldComponent.KEY.get(mc.level).getGameStatus()
-                    == io.wifi.starrailexpress.cca.SREGameWorldComponent.GameStatus.INACTIVE)) {
-                scene = null;
-                return;
-            }
-            float fade = preview ? Math.clamp((3200 - elapsed) / 300F, 0, 1) : 1;
-            graphics.fill(0, 0, width, height, (int) (fade * 255) << 24);
-            return;
-        }
-        graphics.fill(0, 0, width, height, 0xFF000000);
-        if (elapsed < 480) {
-            float swing = elapsed / 480F;
-            graphics.fill(0, 0, width, height, (int) (90 * swing * swing) << 24 | 0xFF0016);
-            CharaEffects.slash(graphics, swing * swing);
-            return;
-        }
-        if (elapsed < 620) {
-            graphics.fill(0, 0, width, height, CharaClientConfig.full() ? 0xFFFFE2E6 : 0xFF900018);
-            flash(graphics, (620 - elapsed) / 140F);
-            return;
-        }
-        if (elapsed >= 2550) {
-            float u = (2650 - elapsed) / 100F;
-            int radius = Math.max(1, (int) (width * .5F * u * u));
-            graphics.fill(width / 2 - radius, height / 2 - 2, width / 2 + radius, height / 2 + 2, 0x9AFF001B);
-            graphics.fill(width / 2 - radius, height / 2 - 1, width / 2 + radius, height / 2 + 1, 0xFFFFF2F5);
-            return;
-        }
-        float slam = Math.max(0, (730 - elapsed) / 110F);
-        float scale = 1 + .18F * slam * slam;
-        float squeeze = Math.min(1, (2550 - elapsed) / 150F);
-        graphics.pose().pushPose();
-        graphics.pose().translate(width / 2F, height / 2F, 0);
-        graphics.pose().scale(scale, scale * squeeze * squeeze, 1);
-        graphics.pose().translate(-width / 2F, -height / 2F, 0);
-        boolean shake = CharaClientConfig.full() && !io.wifi.starrailexpress.SREClientConfig.instance().disableScreenShake;
-        var random = ThreadLocalRandom.current();
-        int cellW = Math.max(18, width / 18);
-        int cellH = Math.max(20, Math.round(cellW * ((float) DMG_NUM.height / DMG_NUM.width)));
-        int jitterX = shake ? random.nextInt(-cellW / 2, cellW / 2 + 1) : 0;
-        int jitterY = shake ? random.nextInt(-cellH / 2, cellH / 2 + 1) : 0;
-        int cols = width / cellW + 4;
-        int rows = height / cellH + 4;
-        int originX = -cellW * 2 + jitterX;
-        int originY = -cellH * 2 + jitterY;
-        graphics.flush();
-        if (DMG_NUM.ensureReady()) {
-            RenderSystem.setShaderColor(1F, 1F, 1F, 1F);
-            RenderSystem.enableBlend();
-            RenderSystem.setShader(GameRenderer::getPositionTexColorShader);
-            RenderSystem.setShaderTexture(0, DMG_NUM.texture);
-            var matrix = graphics.pose().last().pose();
-            var buffer = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
-            int color = 0xFFFF0019;
-            int stride = Math.max(1, (rows - 4) / 3);
-            int glitch = random.nextInt(stride);
-            for (int row = 0; row < rows; row++) {
-                int tear = shake && (row + glitch) % stride == 0 ? random.nextInt(-cellW, cellW + 1) : 0;
-                int top = originY + row * cellH;
-                int bottom = top + cellH - 2;
-                for (int col = 0; col < cols; col++) {
-                    int left = originX + tear + col * cellW;
-                    int right = left + cellW - 2;
-                    buffer.addVertex(matrix, left, top, 0).setUv(.9F, 0).setColor(color);
-                    buffer.addVertex(matrix, left, bottom, 0).setUv(.9F, 1).setColor(color);
-                    buffer.addVertex(matrix, right, bottom, 0).setUv(1, 1).setColor(color);
-                    buffer.addVertex(matrix, right, top, 0).setUv(1, 0).setColor(color);
-                }
-            }
-            BufferUploader.drawWithShader(buffer.buildOrThrow());
-        }
-        graphics.pose().popPose();
-    }
 }

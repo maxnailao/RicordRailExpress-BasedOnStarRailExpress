@@ -1,6 +1,7 @@
 package io.wifi.starrailexpress.client.gui.settlement;
 
 import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaIdentityClient;
+import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaEraseTheater;
 import org.agmas.noellesroles.game.roles.neutral.chara.client.CharaUiMeta;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.api.TMMRoles;
@@ -91,9 +92,13 @@ public final class RoundSettlementScreen extends Screen {
 
     private RoundSettlementSnapshotPayload snapshot;
     private final CharaPeace peace = CharaClientArchive.takeSoullessPeace() ? new CharaPeace() : null;
-    private float charaSlashTime;
+    private CharaEraseTheater erase;
+    private boolean again, selfHover;
+    private float hoverSince;
+    private int lastKillSecond;
+    private UUID erasedWinner;
 
-    private boolean erased() {
+    public boolean erased() {
         return winStatus == GameUtils.WinStatus.CUSTOM && "chara".equals(snapshot.customWinnerId());
     }
 
@@ -159,7 +164,7 @@ public final class RoundSettlementScreen extends Screen {
         boolean atDesk = timeline >= deskEndTime();
         this.snapshot = fresh;
         rebuildDerivedData();
-        if (atDesk || erased()) showDesk();
+        if (atDesk && erase == null) showDesk();
     }
 
     @Override
@@ -167,7 +172,9 @@ public final class RoundSettlementScreen extends Screen {
         super.init();
         spaceHeld = GLFW.glfwGetKey(minecraft.getWindow().getWindow(), GLFW.GLFW_KEY_SPACE) == GLFW.GLFW_PRESS;
         rebuildDerivedData();
-        if (erased() || !CinemaUiBridge.motionEnabled()) {
+        if (erase != null) {
+            if (erase.ready()) showDesk();
+        } else if (!CinemaUiBridge.motionEnabled()) {
             // 低动效直达案卷终态，同时保持 14 秒自动关闭倒计时正常运转
             showDesk();
         } else if (timeline <= 0.001F) {
@@ -182,8 +189,6 @@ public final class RoundSettlementScreen extends Screen {
         pennantDropSpring.snap(1.0F);
         sealImpactSpring.snap(1.0F);
         if (lastAutoCloseNanos == 0L) lastAutoCloseNanos = System.nanoTime();
-        // 调整窗口大小会再次调用 init，保留已经播放过的揭幕进度。
-        if (erased() && !CinemaUiBridge.motionEnabled()) charaSlashTime = 1.8F;
     }
 
     private float apocalypseOffset() {
@@ -210,6 +215,7 @@ public final class RoundSettlementScreen extends Screen {
 
     @Override
     public void removed() {
+        if (erase != null) erase.close();
         RoundSettlementClient.onScreenClosed();
         super.removed();
     }
@@ -228,15 +234,25 @@ public final class RoundSettlementScreen extends Screen {
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         float dt = clock.tick();
         ambientTime += dt;
+        if (erase != null && !closing) {
+            boolean reading = erase.ready();
+            erase.advance(dt);
+            if (!reading && erase.ready()) showDesk();
+            if (erase.time() < CharaEraseTheater.REVEAL) {
+                erase.erase(g);
+                return;
+            }
+            if (!erase.ready()) mouseX = mouseY = -1000;
+        }
         if (closing) {
             closeElapsed += dt;
-            if (!CinemaUiBridge.motionEnabled() || closeElapsed >= EXIT_DISSOLVE_SECONDS) {
+            if (erase == null && !CinemaUiBridge.motionEnabled() || closeElapsed >= (erase == null ? EXIT_DISSOLVE_SECONDS : .45F)) {
                 if (minecraft != null) {
                     minecraft.setScreen(null);
                 }
                 return;
             }
-        } else {
+        } else if (erase == null || erase.ready()) {
             advanceTimeline(dt);
         }
 
@@ -244,29 +260,24 @@ public final class RoundSettlementScreen extends Screen {
 
         // 计算连续时间轴的 3 组平滑插值进度（零硬切！）
         float standardTime = timeline - apocalypseOffset();
-        float headerT = smoothRange(standardTime, T_HEADER_MORPH_START, T_HEADER_MORPH_END);
-        float mvpInT = mvpEntry != null ? smoothRange(standardTime, T_MVP_ENTER_START, T_MVP_ENTER_END) : 0.0F;
-        float eraseHeroT = erased() ? SRETheme.easeOutCubic(smoothRange(charaSlashTime, 0.14F, 0.65F)) : 1.0F;
-        float eraseDeskT = erased() ? SRETheme.easeOutCubic(smoothRange(charaSlashTime, 0.38F, 1.05F)) : 1.0F;
-        float deskLayoutT = smoothRange(timeline, deskStartTime(), deskEndTime());
-        float deskT = deskLayoutT * eraseDeskT;
-        mvpInT *= eraseDeskT;
+        float headerT = erase == null ? smoothRange(standardTime, T_HEADER_MORPH_START, T_HEADER_MORPH_END)
+                : erase.fraction(CharaEraseTheater.INVASION, CharaEraseTheater.INVASION + 0.30F);
+        float deskT = erase == null ? smoothRange(timeline, deskStartTime(), deskEndTime())
+                : erase.fraction(CharaEraseTheater.INVASION + 0.14F, CharaEraseTheater.INVASION + 0.30F);
+        float deskLayoutT = erase == null ? deskT : 1;
+        float mvpInT = erase == null ? smoothRange(standardTime, T_MVP_ENTER_START, T_MVP_ENTER_END) : deskT;
+        if (erase != null) exitVis = closing ? 1.0F - smoothRange(closeElapsed, 0.28F, 0.45F) : 1.0F;
 
         // 计算全屏严格防碰撞的数学网格布局
         Layout L = computeLayout();
 
         // 1. 共享单星盘剧场底幕 + 阵营叙事粒子（退出期随 exitVis 丝滑消融透出 3D 大厅！）
         renderTheaterBackdrop(g, headerT, deskT, exitVis);
-        if (erased() && !closing && charaSlashTime < 1.25F) {
-            float ember = smoothRange(charaSlashTime, 0.05F, 0.35F) * (1.0F - smoothRange(charaSlashTime, 0.55F, 1.20F));
-            g.fillGradient(0, 0, width, height, SRETheme.withAlpha(0xFF140003, ember * 0.65F),
-                    SRETheme.withAlpha(0xFF52000B, ember * 0.55F));
-        }
         super.render(g, mouseX, mouseY, partialTick);
 
-        // 2. 顶部宽银幕天鹅绒暗边（随进入案卷桌温柔撤离）
+        // 2. 顶部宽银幕天鹅绒暗边（Chara 抹除演出跳过暗边，保持纯黑对比）
         float letterbox = SRETheme.easeOutCubic(Mth.clamp(timeline / 0.42F, 0.0F, 1.0F)) * (1.0F - headerT) * exitVis;
-        if (letterbox > 0.02F) {
+        if (erase == null && letterbox > 0.02F) {
             CinemaUiBridge.drawLetterbox(g, letterbox * 0.72F);
         }
 
@@ -274,6 +285,8 @@ public final class RoundSettlementScreen extends Screen {
         snowHunterAnim.tick(dt, !closing && deskT * exitVis >= 0.88F && activeTab == Tab.CAST);
         hoveredPlayer = null;
         hoveredTimelineIndex = -1;
+        g.pose().pushPose();
+        if (erase != null) g.pose().translate(0, (1 - deskT) * 6, 0);
         if (deskT * exitVis > 0.02F) {
             renderCaseboardDesk(g, L, mouseX, mouseY, dt, deskT * exitVis);
         }
@@ -284,10 +297,11 @@ public final class RoundSettlementScreen extends Screen {
         }
 
         // 5. 唯一胜方旗帜 + 胜方宣言 + 命运火漆
-        renderMorphingHeroAndMasthead(g, L, dt, headerT, deskT * exitVis, exitVis * eraseHeroT, mouseX, mouseY);
+        g.pose().popPose();
+        renderMorphingHeroAndMasthead(g, L, dt, headerT, deskT * exitVis, exitVis, mouseX, mouseY);
 
         // 6. 底部复古怀表倒计时与悬停案情检视条
-        if (deskT * exitVis > 0.15F) {
+        if (deskT * exitVis > 0.15F && (erase == null || erase.ready())) {
             renderFooterAndInspector(g, L, deskT * exitVis);
         } else if (!closing && !erased()) {
             float skipAlpha = Mth.clamp((timeline - 0.55F) / 0.35F, 0.0F, 1.0F) * (1.0F - deskT);
@@ -297,18 +311,19 @@ public final class RoundSettlementScreen extends Screen {
             }
         }
         if (peace != null && deskT > .25F) peace.render(g, false);
-        if (erased() && !closing && charaSlashTime < 0.45F) {
-            float curtainAlpha = 1.0F - SRETheme.easeOutCubic(smoothRange(charaSlashTime, 0.0F, 0.42F));
-            if (curtainAlpha > 0.004F) g.fill(0, 0, width, height, SRETheme.withAlpha(0xFF000000, curtainAlpha));
+        if (erase != null) {
+            erase.caption(g, L.footerY);
         }
-        if (erased()) charaSlashTime = CinemaUiBridge.motionEnabled() ? Math.min(1.8F, charaSlashTime + dt) : 1.8F;
+        if (closing && erase != null && closeElapsed > 0.24F) {
+            g.fill(0, 0, width, height, SRETheme.withAlpha(0xFF000000, smoothRange(closeElapsed, 0.24F, 0.45F)));
+        }
     }
 
     private void beginSmoothClose() {
         if (closing) {
             return;
         }
-        if (!CinemaUiBridge.motionEnabled()) {
+        if (erase == null && !CinemaUiBridge.motionEnabled()) {
             if (minecraft != null) {
                 minecraft.setScreen(null);
             }
@@ -351,6 +366,10 @@ public final class RoundSettlementScreen extends Screen {
     // ══════════════════════════════════════════════════════════════════
 
     private void renderTheaterBackdrop(GuiGraphics g, float headerT, float deskT, float exitVis) {
+        if (erase != null) {
+            erase.backdrop(g,ambientTime,deskT,exitVis);
+            return;
+        }
         int topCol = SRETheme.withAlpha(SRETheme.blendColors(0xFF0A0911, factionAccent, 0.14F * (1.0F - deskT * 0.45F)), exitVis);
         int botCol = SRETheme.withAlpha(0xFF05050A, exitVis);
         if (theater != null) {
@@ -402,14 +421,92 @@ public final class RoundSettlementScreen extends Screen {
     // 2. Hero Morph #1：落幕大旗 + 活版压印大字 + 命运火漆 ──▶ 顶部报头横幅
     // ══════════════════════════════════════════════════════════════════
 
+    /** Chara 抹除终局报头：3.30–4.20s 纯黑 2px 白框 UT 裁决，4.20s+ 折叠嵌入去色午夜特快报头。 */
+    private void renderErasedMasthead(GuiGraphics g, Layout L, float headerT, float vis, int mx, int my) {
+        if (vis < 0.025F) return;
+        int stripX = L.pad + 10;
+        int stripY = L.headerY + 3;
+        int stripH = 24;
+        closeBtnW = 86;
+        closeBtnH = 22;
+        closeBtnX = width - L.pad - closeBtnW - 8;
+        closeBtnY = L.headerY + (L.headerH - closeBtnH) / 2;
+        int sealCx = closeBtnX - 24;
+        int maxTitleW = Math.max(96, sealCx - 20 - stripX);
+
+        if (headerT > 0.04F) {
+            float a = headerT * vis;
+            panel(g, L.pad, L.headerY, width - L.pad * 2, L.headerH, 0, a);
+            // 一道尖锐红线横向划裂去色午夜特快报头
+            g.fill(L.pad + 2, L.headerY + 15, width - L.pad - 2, L.headerY + 16, SRETheme.withAlpha(0xFFFF1832, 0.82F * a));
+            if (headerT > 0.65F) {
+                float dockedA = smoothRange(headerT, 0.65F, 1.0F) * vis;
+                erase.renderMastheadTitleStrip(g, stripX, stripY, maxTitleW, stripH, headlineText, dockedA);
+                String meta = "THE MIDNIGHT EXPRESS · " + buildRoundMetaLine();
+                g.drawString(font, MapUiGraphics.clip(font, meta, maxTitleW),
+                        stripX + 2, L.headerY + 32, SRETheme.withAlpha(mutedInk(), dockedA), false);
+                String seal = localPlayerParticipated ? Component.translatable(localPlayerWon
+                        ? "gui.sre.settlement.seal.victory" : "gui.sre.settlement.seal.defeat").getString() : "观局";
+                erase.renderDefacedSeal(g, sealCx, L.headerY + L.headerH * 0.5F, seal, dockedA);
+                if (again) {
+                    erase.renderAgainButton(g, closeBtnX, closeBtnY, closeBtnW, closeBtnH, dockedA);
+                } else {
+                    drawMiniButton(g, closeBtnX, closeBtnY, closeBtnW, closeBtnH,
+                            CharaEraseTheater.label("close"), false,
+                            isInside(mx, my, closeBtnX, closeBtnY, closeBtnW, closeBtnH), 0, dockedA);
+                }
+            }
+        }
+        int targetStripW = Math.min(maxTitleW, font.width(CharaFont.text(headlineText)) * 2 + 34);
+        erase.renderVerdictBox(g, stripX, stripY, targetStripW, stripH, headlineText, vis);
+    }
+
+    private int rail() { return erase == null ? SRETheme.GOLD : 0xFF565B66; }
+
+    private int highlight() { return erase == null ? SRETheme.GILT : 0xFFD2D6DE; }
+
+    private int edge() { return erase == null ? SRETheme.BRONZE : 0xFF3E424B; }
+
+    private int mutedInk() { return erase == null ? SRETheme.GOLD_DIM : 0xFF7D828E; }
+
+    private void panel(GuiGraphics g, int x, int y, int w, int h, int accent, float a) {
+        if (erase == null) {
+            UiSurface.obsidianPanel(g, x, y, w, h, accent, a);
+            return;
+        }
+        if (w <= 0 || h <= 0 || a <= 0.01F) return;
+        // 抽干色彩的真实午夜特快冷灰曜石案卷板（保留原版建筑轮廓与角花，零红粉换皮）
+        int x2 = x + w, y2 = y + h;
+        g.fillGradient(x + 1, y + 1, x2 - 1, y2 - 1,
+                SRETheme.withAlpha(0xFF121318, a), SRETheme.withAlpha(0xFF090A0D, a));
+        int glowH = Math.min(22, h / 3);
+        if (glowH > 2) {
+            g.fillGradient(x + 2, y + 1, x2 - 2, y + 1 + glowH,
+                    SRETheme.withAlpha(0xFF5A606D, 0.06F * a), 0x005A606D);
+        }
+        g.renderOutline(x, y, w, h, SRETheme.withAlpha(0xFF454A54, 0.88F * a));
+        if (w > 16) {
+            g.fill(x + 6, y + 1, x2 - 6, y + 2, SRETheme.withAlpha(0xFF6B717E, 0.24F * a));
+            g.fill(x + 10, y2 - 2, x2 - 10, y2 - 1, SRETheme.withAlpha(0xFF454A54, 0.22F * a));
+        }
+        if (w >= 44 && h >= 40) {
+            int cornerSize = Mth.clamp(Math.min(w, h) / 5, 12, 24);
+            UiSurface.drawCornerFiligree(g, x, y, w, h, cornerSize, SRETheme.withAlpha(0xFF555A65, 0.68F * a));
+        }
+    }
+
     private void renderMorphingHeroAndMasthead(GuiGraphics g, Layout L, float dt, float headerT,
                                                float deskT, float exitVis, int mouseX, int mouseY) {
+        if (erase != null) {
+            renderErasedMasthead(g, L, headerT, exitVis, mouseX, mouseY);
+            return;
+        }
         float drop = CinemaUiBridge.motionEnabled() ? pennantDropSpring.step(1.0F, dt) : 1.0F;
         float cx = width * 0.5F;
 
         // 顶部报头底座（height=46px，严格预留 CJK 主副标题双行间距，零重叠！）
         if (headerT * exitVis > 0.04F) {
-            UiSurface.obsidianPanel(g, L.pad, L.headerY, width - L.pad * 2, L.headerH, factionAccent, 0.94F * headerT * exitVis);
+            panel(g, L.pad, L.headerY, width - L.pad * 2, L.headerH, factionAccent, 0.94F * headerT * exitVis);
             g.fillGradient(L.pad + 4, L.headerY + L.headerH - 2, width - L.pad - 4, L.headerY + L.headerH - 1,
                     SRETheme.withAlpha(factionAccent, 0.75F * headerT * exitVis), SRETheme.withAlpha(SRETheme.GILT, 0.35F * headerT * exitVis));
         }
@@ -581,7 +678,7 @@ public final class RoundSettlementScreen extends Screen {
 
         // 体积舞台聚光灯（中心特写时耀眼摇曳，落桌后温柔收拢成暖色台灯晕）
         float spotStrength = mvpInT * (1.0F - deskT * 0.78F);
-        if (!CinemaUiBridge.fast() && spotStrength > 0.03F) {
+        if (erase == null && !CinemaUiBridge.fast() && spotStrength > 0.03F) {
             float sway = CinemaUiBridge.motionEnabled() ? Mth.sin(ambientTime * 1.15F) * 14.0F : 0.0F;
             var beam = CinemaUiBridge.quads(g, true);
             Matrix4f m = g.pose().last().pose();
@@ -607,17 +704,21 @@ public final class RoundSettlementScreen extends Screen {
         int iw = Math.max(80, Math.round(curW));
         int ih = Math.max(44, Math.round(curH));
 
-        // 背后柔和阴影与鎏金背光
-        CinemaUiBridge.fillRadialGlow(g, 0, 0, curW * 0.62F, curH * 0.68F,
-                SRETheme.withAlpha(SRETheme.GILT, (0.28F - deskT * 0.14F) * mvpInT), 0x00F3CF83, true);
+        int ink = erase == null ? SRETheme.GILT : 0xFF7D828E;
+        boolean charaMvp = erase != null && mvpEntry.winner();
+        // 背后柔和阴影与鎏金背光（Chara 抹除态零光晕）
+        if (erase == null) {
+            CinemaUiBridge.fillRadialGlow(g, 0, 0, curW * 0.62F, curH * 0.68F,
+                    SRETheme.withAlpha(ink, (0.28F - deskT * 0.14F) * mvpInT), 0x00F3CF83, true);
+        }
         g.fill(x + 4, y + 5, x + iw + 4, y + ih + 5, SRETheme.withAlpha(0xFF040307, 0.62F * mvpInT));
 
         // 曜石雕花号外剪报卡片
-        UiSurface.obsidianPanel(g, x, y, iw, ih, SRETheme.GILT, 0.96F * mvpInT);
-        // 号外顶部红金报眉细带
+        panel(g, x, y, iw, ih, ink, 0.96F * mvpInT);
+        // 号外顶部红金报眉细带（抹除态改为冷灰细带）
         g.fillGradient(x + 4, y + 3, x + iw - 4, y + 6,
-                SRETheme.withAlpha(SRETheme.GILT, 0.90F * mvpInT),
-                SRETheme.withAlpha(roleCol, 0.72F * mvpInT));
+                SRETheme.withAlpha(ink, 0.90F * mvpInT),
+                SRETheme.withAlpha(erase == null ? roleCol : 0xFF454A54, 0.72F * mvpInT));
 
         if (!L.wide && deskT > 0.55F) {
             // 极窄屏停靠紧凑单行条布局（绝不挤爆！）
@@ -631,26 +732,33 @@ public final class RoundSettlementScreen extends Screen {
             }
             int tx = x + 14 + av;
             int avail = Math.max(40, iw - (tx - x) - 34);
-            g.drawString(font, MapUiGraphics.clip(font, "ROUND MVP · " + mvpEntry.name(), avail),
-                    tx, y + 9, SRETheme.withAlpha(SRETheme.GILT, mvpInT), false);
-            String sub = displayRoleName(mvpEntry) + " · " + buildPlayerMicroStats(mvpEntry);
+            if (charaMvp) {
+                var head = CharaFont.text("ROUND MVP · Chara  LV 20");
+                g.drawString(font, net.minecraft.locale.Language.getInstance().getVisualOrder(font.substrByWidth(head, avail)),
+                        tx, y + 9, SRETheme.withAlpha(0xFFFF1832, mvpInT), false);
+            } else {
+                g.drawString(font, MapUiGraphics.clip(font, "ROUND MVP · " + mvpEntry.name(), avail),
+                        tx, y + 9, SRETheme.withAlpha(ink, mvpInT), false);
+            }
+            String sub = (charaMvp ? "Chara · " : displayRoleName(mvpEntry) + " · ") + buildPlayerMicroStats(mvpEntry);
             g.drawString(font, MapUiGraphics.clip(font, sub, avail), tx, y + 23,
-                    SRETheme.withAlpha(SRETheme.BODY, mvpInT), false);
+                    SRETheme.withAlpha(erase == null ? SRETheme.BODY : 0xFF9EA3AE, mvpInT), false);
             RoleFlagRenderer.drawMiniCrestFlag(g, RoleFlagRenderer.resolveRoleSpriteById(mvpEntry.roleId()),
-                    x + iw - 18, y + ih * 0.5F, roleCol, mvpInT);
+                    x + iw - 18, y + ih * 0.5F, erase == null ? roleCol : 0xFF6B717E, mvpInT);
         } else {
             // 宽屏 / 特写完整号外拍立得构图：左侧八角雕花肖像 + 右上黄铜回形针别住风动职业旗 + 下方打字机铭文
             int headerBandH = ih >= 120 ? 18 : 13;
             String mastText = ih >= 120 ? "EXTRA · ROUND MVP" : "ROUND MVP";
-            g.drawString(font, mastText, x + 10, y + 8, SRETheme.withAlpha(SRETheme.GILT, mvpInT), false);
+            g.drawString(font, mastText, x + 10, y + 8, SRETheme.withAlpha(ink, mvpInT), false);
 
             int innerTop = y + headerBandH + 6;
             int frameSize = Mth.clamp(Math.min(Math.round(iw * 0.34F), ih - headerBandH - 22), 44, 82);
             int frameX = x + 10;
             int frameY = innerTop + Math.max(0, (ih - headerBandH - 14 - frameSize) / 2);
 
+            int hardware = erase == null ? 0xFFFFFFFF : 0xFF7B808C;
             CinemaSculptAssets.draw(g, CinemaSculptAssets.Art.MVP_PORTRAIT_FRAME,
-                    frameX, frameY, frameSize, frameSize, SRETheme.withAlpha(0xFFFFFFFF, mvpInT));
+                    frameX, frameY, frameSize, frameSize, SRETheme.withAlpha(hardware, mvpInT));
             int padAv = Math.max(6, Math.round(frameSize * 0.14F));
             if (mvpEntry.dead() && mvpEntry.killedBySnowHunter()) {
                 snowHunterAnim.renderVictimAvatar(g, RoundSettlementClient.resolveAvatarSkin(mvpEntry.uuid()),
@@ -660,56 +768,82 @@ public final class RoundSettlementScreen extends Screen {
                         frameX + padAv, frameY + padAv, frameSize - padAv * 2, mvpInT, mvpEntry.dead());
             }
 
-            // 右上角：真实黄铜回形针别住的风动 MVP 职业丝绒挂旗！（仅在有充足横向空间时展开，绝不撞文字！）
+            // 右上角：真实黄铜回形针别住的 MVP 职业挂旗（抹除态去色静止）
             int flagScale = (deskT < 0.45F && ih >= 140) ? 2 : 1;
             int flagZoneW = flagScale == 2 ? 50 : 28;
             float flagRodX = x + iw - flagZoneW * 0.5F - 6.0F;
             float flagRodY = y + headerBandH + 4.0F;
             RoleFlagRenderer.drawWavingVelvetPennantFlag(g, RoleFlagRenderer.resolveRoleSpriteById(mvpEntry.roleId()),
-                    flagRodX, flagRodY, flagScale, roleCol, mvpInT, false, 3.5F,
-                    ambientTime, 0.38F, 0.9F);
+                    flagRodX, flagRodY, flagScale, erase == null ? roleCol : 0xFF646975, mvpInT, false, 3.5F,
+                    erase == null ? ambientTime : 0F, 0.38F, 0.9F);
             CinemaSculptAssets.draw(g, CinemaSculptAssets.Art.BRASS_PAPERCLIP,
                     Math.round(flagRodX - 7.0F), Math.round(flagRodY - 12.0F), 14, 24,
-                    SRETheme.withAlpha(0xFFFFFFFF, mvpInT));
+                    SRETheme.withAlpha(hardware, mvpInT));
 
             // 中间文本区（严格锁死左=头像右边+10、右=挂旗左边-8，零碰撞！）
             int infoX = frameX + frameSize + 10;
             int infoRight = Math.round(flagRodX - flagZoneW * 0.5F - 6.0F);
             int infoW = Math.max(48, infoRight - infoX);
 
-            // 复古打字机逐字敲击姓名（真实 CJK 1.4x 行距，杜绝与下方职业名相撞！）
-            String fullName = mvpEntry.name();
-        int nameSize = ih >= 142 ? 15 : 12;
-        float reveal = CinemaUiBridge.motionEnabled() && deskT < 0.05F
-                ? Mth.clamp((timeline - apocalypseOffset() - 1.98F) * 26 / Math.max(1, fullName.length()), 0, 1) : 1;
-        if (reveal < 1) g.enableScissor(infoX, innerTop, infoX + Math.round(infoW * reveal), innerTop + nameSize + 7);
-        try {
-            CinemaUiBridge.drawLeftText(g, fullName, infoX, innerTop + 3, nameSize, infoW,
-                    SRETheme.withAlpha(SRETheme.IVORY, mvpInT), true);
-        } finally {
-            if (reveal < 1) g.disableScissor();
-        }
+            if (charaMvp) {
+                // 次元侵入剪报：原玩家名灰淡显示并被尖锐红线划掉，下方纯黑红框 ut_pixel 覆写 Chara / LV 20
+                String origClip = MapUiGraphics.clip(font, mvpEntry.name(), infoW);
+                g.drawString(font, origClip, infoX, innerTop + 2, SRETheme.withAlpha(0xFF686D78, mvpInT), false);
+                g.fill(infoX - 1, innerTop + 6, infoX + font.width(origClip) + 1, innerTop + 7,
+                        SRETheme.withAlpha(0xFFFF1832, mvpInT));
 
-            int roleY = innerTop + Math.round(nameSize * 1.42F) + 8;
-            String roleLabel = displayRoleName(mvpEntry);
-            int mvpRoleCol = isFriskEntry(mvpEntry) ? 0xFFFFDA69 : roleCol;
-            if (roleY + 10 < y + ih - 6) {
-                g.drawString(font, MapUiGraphics.clip(font, roleLabel, infoW),
-                        infoX, roleY, SRETheme.withAlpha(mvpRoleCol, mvpInT), false);
-            }
+                int tagY = innerTop + 14;
+                var charaTag = CharaFont.text("♥ Chara");
+                int tagW = Math.min(infoW, font.width(charaTag) + 8);
+                g.fill(infoX - 2, tagY - 1, infoX - 2 + tagW, tagY + 11, SRETheme.withAlpha(0xFF000000, mvpInT));
+                g.renderOutline(infoX - 2, tagY - 1, tagW, 12, SRETheme.withAlpha(0xFFFF1832, mvpInT));
+                g.drawString(font, net.minecraft.locale.Language.getInstance().getVisualOrder(font.substrByWidth(charaTag, Math.max(12, tagW - 6))),
+                        infoX + 1, tagY + 1, SRETheme.withAlpha(0xFFFF1832, mvpInT), false);
 
-            int statY = roleY + 13;
-            String stats = buildPlayerMicroStats(mvpEntry);
-            if (statY + 10 < y + ih - 6) {
-                g.drawString(font, MapUiGraphics.clip(font, stats, infoW),
-                        infoX, statY, SRETheme.withAlpha(SRETheme.GILT, mvpInT), false);
-            }
+                int lvY = tagY + 14;
+                if (lvY + 9 < y + ih - 5) {
+                    g.drawString(font, CharaFont.text("LV 20"), infoX, lvY, SRETheme.withAlpha(0xFFFFFFFF, mvpInT), false);
+                }
+                int statY = lvY + 12;
+                if (statY + 9 < y + ih - 5) {
+                    g.drawString(font, MapUiGraphics.clip(font, buildPlayerMicroStats(mvpEntry), infoW),
+                            infoX, statY, SRETheme.withAlpha(mutedInk(), mvpInT), false);
+                }
+            } else {
+                // 复古打字机逐字敲击姓名（真实 CJK 1.4x 行距，杜绝与下方职业名相撞！）
+                String fullName = mvpEntry.name();
+                int nameSize = ih >= 142 ? 15 : 12;
+                float reveal = CinemaUiBridge.motionEnabled() && deskT < 0.05F
+                        ? Mth.clamp((timeline - apocalypseOffset() - 1.98F) * 26 / Math.max(1, fullName.length()), 0, 1) : 1;
+                if (reveal < 1) g.enableScissor(infoX, innerTop, infoX + Math.round(infoW * reveal), innerTop + nameSize + 7);
+                try {
+                    CinemaUiBridge.drawLeftText(g, fullName, infoX, innerTop + 3, nameSize, infoW,
+                            SRETheme.withAlpha(erase == null ? SRETheme.IVORY : 0xFFC2C6D0, mvpInT), true);
+                } finally {
+                    if (reveal < 1) g.disableScissor();
+                }
 
-            int badgeY = statY + 13;
-            if (badgeY + 10 < y + ih - 5) {
-                String mvpSub = Component.translatable("gui.sre.settlement.mvp_badge").getString();
-                g.drawString(font, MapUiGraphics.clip(font, mvpSub, infoW),
-                        infoX, badgeY, SRETheme.withAlpha(SRETheme.BODY, mvpInT * 0.90F), false);
+                int roleY = innerTop + Math.round(nameSize * 1.42F) + 8;
+                String roleLabel = displayRoleName(mvpEntry);
+                int mvpRoleCol = erase != null ? 0xFF8C919D : (isFriskEntry(mvpEntry) ? 0xFFFFDA69 : roleCol);
+                if (roleY + 10 < y + ih - 6) {
+                    g.drawString(font, MapUiGraphics.clip(font, roleLabel, infoW),
+                            infoX, roleY, SRETheme.withAlpha(mvpRoleCol, mvpInT), false);
+                }
+
+                int statY = roleY + 13;
+                String stats = buildPlayerMicroStats(mvpEntry);
+                if (statY + 10 < y + ih - 6) {
+                    g.drawString(font, MapUiGraphics.clip(font, stats, infoW),
+                            infoX, statY, SRETheme.withAlpha(ink, mvpInT), false);
+                }
+
+                int badgeY = statY + 13;
+                if (badgeY + 10 < y + ih - 5) {
+                    String mvpSub = Component.translatable("gui.sre.settlement.mvp_badge").getString();
+                    g.drawString(font, MapUiGraphics.clip(font, mvpSub, infoW),
+                            infoX, badgeY, SRETheme.withAlpha(SRETheme.BODY, mvpInT * 0.90F), false);
+                }
             }
         }
 
@@ -722,16 +856,17 @@ public final class RoundSettlementScreen extends Screen {
 
     private void renderCaseboardDesk(GuiGraphics g, Layout L, int mouseX, int mouseY, float dt, float deskT) {
         // A. 宽屏左侧下半区：红金案情丝线牵连的最多 3 枚 Skija 高光铜勋章
-        if (L.wide && L.medalsH >= 48) {
-            renderCaseboardMedalsColumn(g, L, deskT);
+        float medals = erase == null ? deskT : deskT * erase.fraction(CharaEraseTheater.DESK, CharaEraseTheater.DESK + 0.35F);
+        if (L.wide && L.medalsH >= 48 && medals > .025F) {
+            renderCaseboardMedalsColumn(g, L, medals);
         }
 
         // B. 右侧主案卷桌面（黄铜索引书签 + 内容裁剪区）
         int dx = L.deskX;
-        int dy = L.deskY + Math.round((1.0F - deskT) * 24.0F);
+        int dy = erase != null ? L.deskY : L.deskY + Math.round((1.0F - deskT) * 24.0F);
         int dw = L.deskW;
         int dh = L.deskH;
-        UiSurface.obsidianPanel(g, dx, dy, dw, dh, SRETheme.GOLD, 0.92F * deskT);
+        panel(g, dx, dy, dw, dh, rail(), 0.92F * deskT);
 
         // 双黄铜索引书签栏
         int tabBarY = dy + 8;
@@ -747,11 +882,11 @@ public final class RoundSettlementScreen extends Screen {
         drawMiniButton(g, tabCastX, tabCastY, tabCastW, tabCastH,
                 Component.translatable("gui.sre.settlement.tab.cast").getString(),
                 activeTab == Tab.CAST, isInside(mouseX, mouseY, tabCastX, tabCastY, tabCastW, tabCastH),
-                SRETheme.GILT, deskT);
+                highlight(), deskT);
         drawMiniButton(g, tabTeleX, tabTeleY, tabTeleW, tabTeleH,
                 Component.translatable("gui.sre.settlement.tab.telegraph").getString(),
                 activeTab == Tab.TELEGRAPH, isInside(mouseX, mouseY, tabTeleX, tabTeleY, tabTeleW, tabTeleH),
-                SRETheme.GILT, deskT);
+                highlight(), deskT);
 
         // 右上角事件/人数微标
         String countTag = activeTab == Tab.CAST
@@ -759,9 +894,9 @@ public final class RoundSettlementScreen extends Screen {
                 : (snapshot.timeline().size() + " 份发报记录");
         if (dw - (tabTeleX + tabTeleW - dx) > font.width(countTag) + 18) {
             g.drawString(font, countTag, dx + dw - 12 - font.width(countTag), tabBarY + 6,
-                    SRETheme.withAlpha(SRETheme.GOLD_DIM, deskT), false);
+                    SRETheme.withAlpha(mutedInk(), deskT), false);
         }
-        g.fill(dx + 10, tabBarY + 25, dx + dw - 10, tabBarY + 26, SRETheme.withAlpha(SRETheme.GOLD, 0.35F * deskT));
+        g.fill(dx + 10, tabBarY + 25, dx + dw - 10, tabBarY + 26, SRETheme.withAlpha(rail(), 0.35F * deskT));
 
         int viewX = dx + 10;
         int viewY = tabBarY + 30;
@@ -782,10 +917,10 @@ public final class RoundSettlementScreen extends Screen {
         int w = L.leftW;
         int h = L.medalsH;
 
-        UiSurface.obsidianPanel(g, x, y, w, h, SRETheme.BRONZE, 0.88F * deskT);
-        CinemaUiBridge.drawDiamond(g, x + 12, y + 12, 2, SRETheme.withAlpha(SRETheme.GILT, deskT));
-        g.drawString(font, "本局高光勋章", x + 19, y + 8, SRETheme.withAlpha(SRETheme.GILT, deskT), false);
-        g.fill(x + 10, y + 21, x + w - 10, y + 22, SRETheme.withAlpha(SRETheme.GOLD, 0.32F * deskT));
+        panel(g, x, y, w, h, edge(), 0.88F * deskT);
+        CinemaUiBridge.drawDiamond(g, x + 12, y + 12, 2, SRETheme.withAlpha(highlight(), deskT));
+        g.drawString(font, "本局高光勋章", x + 19, y + 8, SRETheme.withAlpha(highlight(), deskT), false);
+        g.fill(x + 10, y + 21, x + w - 10, y + 22, SRETheme.withAlpha(rail(), 0.32F * deskT));
 
         List<HighlightAward> awards = snapshot.awards();
         if (awards.isEmpty()) {
@@ -800,7 +935,7 @@ public final class RoundSettlementScreen extends Screen {
             CinemaUiBridge.putStrokeSegment(thread, m,
                     L.mvpX + L.mvpW * 0.5F, L.mvpY + L.mvpH - 2.0F,
                     x + 24.0F, y + 26.0F, 1.2F, SRETheme.withAlpha(SRETheme.SIGNAL, 0.65F * deskT));
-            CinemaUiBridge.putDiamond(thread, m, x + 24.0F, y + 26.0F, 2.6F, SRETheme.withAlpha(SRETheme.GILT, deskT));
+            CinemaUiBridge.putDiamond(thread, m, x + 24.0F, y + 26.0F, 2.6F, SRETheme.withAlpha(highlight(), deskT));
         }
 
         int maxMedals = Math.min(3, Math.max(1, (h - 26) / 38));
@@ -817,14 +952,21 @@ public final class RoundSettlementScreen extends Screen {
             int iconSize = Math.min(32, rowH - 6);
             CinemaSculptAssets.Art art = pickMedalArt(aw.titleKey(), defaults[i % defaults.length]);
             CinemaSculptAssets.draw(g, art, x + 8, ry + (rowH - iconSize) / 2, iconSize, iconSize,
-                    SRETheme.withAlpha(0xFFFFFFFF, deskT));
+                    SRETheme.withAlpha(erase == null ? 0xFFFFFFFF : 0xFF8C919C, deskT));
             int tx = x + 14 + iconSize;
             int avail = Math.max(36, w - (tx - x) - 8);
             String title = Component.translatableWithFallback(aw.titleKey(), aw.titleKey()).getString();
             g.drawString(font, MapUiGraphics.clip(font, title, avail), tx, ry + 5,
-                    SRETheme.withAlpha(SRETheme.GILT, deskT), false);
-            g.drawString(font, MapUiGraphics.clip(font, aw.playerName() + " · " + aw.valueText(), avail),
-                    tx, ry + 18, SRETheme.withAlpha(SRETheme.BODY, deskT), false);
+                    SRETheme.withAlpha(highlight(), deskT), false);
+            boolean isErasedAward = erasedWinner != null && erasedWinner.equals(aw.playerUuid());
+            if (isErasedAward) {
+                var sub = CharaFont.text("Chara · " + aw.valueText());
+                g.drawString(font, net.minecraft.locale.Language.getInstance().getVisualOrder(font.substrByWidth(sub, avail)),
+                        tx, ry + 18, SRETheme.withAlpha(0xFFFF1832, deskT), false);
+            } else {
+                g.drawString(font, MapUiGraphics.clip(font, aw.playerName() + " · " + aw.valueText(), avail),
+                        tx, ry + 18, SRETheme.withAlpha(erase == null ? SRETheme.BODY : 0xFF9EA3AE, deskT), false);
+            }
         }
     }
 
@@ -859,14 +1001,16 @@ public final class RoundSettlementScreen extends Screen {
         g.enableScissor(x, y, x + w, y + h);
         int cursorY = y - Math.round(scrollY);
         int animIdx = 0;
+        int loserIdx = 0;
 
         for (FactionGroup grp : factionGroups) {
+            int grpCol = erase == null ? grp.accentColor : (grp.hasWinner ? 0xFFFF1832 : 0xFF7D828E);
             if (cursorY + groupHeadH >= y - 4 && cursorY <= y + h + 4) {
-                g.fill(x, cursorY + 4, x + 3, cursorY + 14, SRETheme.withAlpha(grp.accentColor, alpha));
+                g.fill(x, cursorY + 4, x + 3, cursorY + 14, SRETheme.withAlpha(grpCol, alpha));
                 String head = grp.label + "  (" + grp.aliveCount + "/" + grp.entries.size() + ")";
-                g.drawString(font, head, x + 8, cursorY + 5, SRETheme.withAlpha(grp.accentColor, alpha), false);
+                g.drawString(font, head, x + 8, cursorY + 5, SRETheme.withAlpha(grpCol, alpha), false);
                 g.fillGradient(x + 12 + font.width(head), cursorY + 9, x + listW, cursorY + 10,
-                        SRETheme.withAlpha(grp.accentColor, 0.40F * alpha), grp.accentColor & 0x00FFFFFF);
+                        SRETheme.withAlpha(grpCol, 0.40F * alpha), grpCol & 0x00FFFFFF);
             }
             cursorY += groupHeadH;
 
@@ -875,16 +1019,21 @@ public final class RoundSettlementScreen extends Screen {
                 int row = i / cols;
                 int cx = x + col * (cardW + gapX);
                 int cy = cursorY + row * (cardH + gapY);
+                PlayerEntry p = grp.entries.get(i);
+                int curLoserIdx = !p.winner() ? loserIdx++ : -1;
                 if (cy + cardH >= y - 6 && cy <= y + h + 6) {
-                    PlayerEntry p = grp.entries.get(i);
                     boolean isSelf = localId != null && localId.equals(p.uuid());
+                    if (erase != null && !p.winner() && erase.renderLoserCover(g, cx, cy, cardW, cardH, curLoserIdx, alpha)) {
+                        animIdx++;
+                        continue;
+                    }
                     boolean hov = isInside(mouseX, mouseY, cx, cy, cardW, cardH) && mouseY >= y && mouseY < y + h;
                     if (hov) {
                         hoveredPlayer = p;
                     }
-                    float cardWave = Mth.clamp((alpha - animIdx * 0.02F) * 1.4F, 0.0F, 1.0F);
+                    float cardWave = erase != null ? alpha : Mth.clamp((alpha - animIdx * 0.02F) * 1.4F, 0.0F, 1.0F);
                     renderSinglePolaroidCard(g, p, cx, cy - (hov ? 2 : 0), cardW, cardH,
-                            grp.accentColor, isSelf, hov, cardWave);
+                            grpCol, isSelf, hov, cardWave);
                 }
                 animIdx++;
             }
@@ -896,7 +1045,7 @@ public final class RoundSettlementScreen extends Screen {
         if (maxScrollY > 1.0F) {
             int thumbH = Math.max(22, Math.round(h * (h / (float) Math.max(1, totalH))));
             int thumbY = y + Math.round((h - thumbH) * (scrollY / maxScrollY));
-            UiSurface.scrollbar(g, x + w - UiSurface.SCROLL_WIDTH, y, h, thumbY, thumbH, false);
+            drawSettlementScrollbar(g, x + w - UiSurface.SCROLL_WIDTH, y, h, thumbY, thumbH, alpha);
         }
     }
 
@@ -906,12 +1055,20 @@ public final class RoundSettlementScreen extends Screen {
             return;
         }
         int roleCol = roleColor(findRole(p.roleId()));
-        int accent = isSelf ? SRETheme.GILT : (p.winner() ? teamAccent : SRETheme.BORDER);
-        if (hovered) {
+        boolean winner = erase != null && p.winner();
+        int accent = isSelf ? highlight() : (p.winner() ? teamAccent : SRETheme.BORDER);
+        if (hovered && erase == null) {
             CinemaUiBridge.fillRadialGlow(g, x + w * 0.5F, y + h * 0.5F, w * 0.60F, h * 0.72F,
                     SRETheme.withAlpha(roleCol, 0.22F * alpha), roleCol & 0x00FFFFFF, true);
         }
-        UiSurface.controlCard(g, x, y, w, h, hovered ? 1.0F : 0.0F, p.winner() || isSelf, true, accent, alpha * 0.94F);
+        if (winner) {
+            erase.renderWinnerUtCardFrame(g, x, y, w, h, hovered, alpha);
+        } else if (erase != null) {
+            g.fill(x, y, x + w, y + h, SRETheme.withAlpha(hovered ? 0xFF1A1C23 : 0xFF111217, alpha));
+            g.renderOutline(x, y, w, h, SRETheme.withAlpha(hovered ? 0xFF8A909E : 0xFF424752, alpha));
+        } else {
+            UiSurface.controlCard(g, x, y, w, h, hovered ? 1.0F : 0.0F, p.winner() || isSelf, true, accent, alpha * 0.94F);
+        }
 
         // 左侧复古肖像框（被雪原猎手击杀时播放「瞄准镜锁定 → 狙击枪射击弹孔 → 红 X」专属处决动画）
         int avSize = Math.min(30, h - 14);
@@ -932,42 +1089,64 @@ public final class RoundSettlementScreen extends Screen {
         int flagBoxH = RoleFlagRenderer.BASE_HEIGHT * flagScale + Math.max(2, flagScale + 1) * 2;
         int flagX = x + w - flagBoxW - 6;
         int flagY = y + (h - flagBoxH) / 2;
+        int flagAccent = winner ? 0xFFFF1832 : (erase != null ? 0xFF6B717E : roleCol);
         RoleFlagRenderer.drawFramedFlag(g, RoleFlagRenderer.resolveRoleSpriteById(p.roleId()),
-                flagX, flagY, flagScale, roleCol, alpha, p.dead());
+                flagX, flagY, flagScale, flagAccent, alpha, p.dead());
 
         // 中部文案：玩家名 (+ 胜者 / YOU 角标) + 职业名 + 微战绩（无缺字特殊符号）
         int tx = avX + avSize + 7;
         int avail = Math.max(32, flagX - tx - 5);
         String prefix = p.winner() ? "[胜] " : "";
         String nameLine = prefix + p.name() + (isSelf ? " [你]" : "");
-        int nameCol = isSelf ? SRETheme.GILT : (p.dead() ? SRETheme.MUTED : SRETheme.IVORY);
-        boolean overwritten = erased() && !p.winner() && CharaClientConfig.full()
-                && charaSlashTime >= 0.72F && charaSlashTime < 1.70F;
-        boolean chara = org.agmas.noellesroles.role.ModRoles.CHARA.identifier().toString().equals(p.roleId()) && !overwritten;
+        int nameCol = erase != null ? 0xFFAEB3BE : (isSelf ? highlight() : (p.dead() ? SRETheme.MUTED : SRETheme.IVORY));
+        boolean chara = org.agmas.noellesroles.role.ModRoles.CHARA.identifier().toString().equals(p.roleId());
         boolean frisk = chara && isFriskEntry(p);
-        var alias = chara ? CharaIdentityClient.settlementName(p.uuid(), p.name(), prefix, isSelf, erased() && p.winner()) : null;
-        if (alias != null) {
-            g.drawString(font, net.minecraft.locale.Language.getInstance().getVisualOrder(font.substrByWidth(alias, avail)),
-                    tx, y + 7, SRETheme.withAlpha(0xFFFF263E, alpha), false);
-        } else if (overwritten && (charaSlashTime >= 1.10F || (int) (charaSlashTime * 25) % 2 == 0)) {
-            g.drawString(font, CharaFont.text("999999"), tx, y + 7, 0xFFFF0019, false);
-        } else {
-            g.drawString(font, MapUiGraphics.clip(font, nameLine, avail), tx, y + 7, SRETheme.withAlpha(nameCol, alpha), false);
+        var alias = chara && !frisk && (erase == null || erase.time() >= CharaEraseTheater.INVASION)
+                ? CharaIdentityClient.settlementName(p.uuid(), p.name(), prefix, isSelf, winner) : null;
+        boolean selfGlitch = false;
+        if (erase != null && isSelf && p.dead()) {
+            if (hovered && !selfHover) hoverSince = ambientTime;
+            selfHover = hovered;
+            if (hovered && ambientTime - hoverSince < 0.15F && CharaEraseTheater.full()) {
+                selfGlitch = true;
+                nameLine = "_".repeat(Math.max(4, p.name().length()));
+            }
         }
-
-        g.drawString(font, MapUiGraphics.clip(font, frisk ? "Frisk" : roleDisplayName(p.roleId()), avail),
-                tx, y + 19, SRETheme.withAlpha(frisk ? 0xFFFFDA69 : p.dead() ? SRETheme.blendColors(roleCol, 0xFF7D8594, 0.55F) : roleCol, alpha), false);
-
-        g.drawString(font, MapUiGraphics.clip(font, buildPlayerMicroStats(p), avail),
-                tx, y + h - 13, SRETheme.withAlpha(p.dead() ? 0xFFA36A6E : SRETheme.GOLD_DIM, alpha), false);
-        CharaUiMeta.scar(g, avX, avY, avSize, isSelf, timeline >= deskEndTime() && peace == null);
+        if (winner) {
+            var utName = alias != null ? alias : CharaFont.text("♥ Chara" + (isSelf ? " [你]" : ""));
+            g.drawString(font, net.minecraft.locale.Language.getInstance().getVisualOrder(font.substrByWidth(utName, avail)),
+                    tx, y + 7, SRETheme.withAlpha(0xFFFF1832, alpha), false);
+            g.drawString(font, CharaFont.text("LV 20"), tx, y + 19, SRETheme.withAlpha(0xFFFFFFFF, alpha), false);
+            var utStats = CharaFont.text(buildPlayerMicroStats(p));
+            g.drawString(font, net.minecraft.locale.Language.getInstance().getVisualOrder(font.substrByWidth(utStats, avail)),
+                    tx, y + h - 13, SRETheme.withAlpha(0xFF9EA3AE, alpha), false);
+        } else {
+            if (alias != null) {
+                g.drawString(font, net.minecraft.locale.Language.getInstance().getVisualOrder(font.substrByWidth(alias, avail)),
+                        tx, y + 7, SRETheme.withAlpha(0xFFFF1832, alpha), false);
+            } else if (selfGlitch) {
+                var blank = CharaFont.text(nameLine);
+                g.drawString(font, net.minecraft.locale.Language.getInstance().getVisualOrder(font.substrByWidth(blank, avail)),
+                        tx, y + 7, SRETheme.withAlpha(0xFFFFFFFF, alpha), false);
+            } else {
+                String clipped = MapUiGraphics.clip(font, nameLine, avail);
+                g.drawString(font, clipped, tx, y + 7, SRETheme.withAlpha(nameCol, alpha), false);
+                if (erase != null) {
+                    g.fill(tx - 1, y + 11, tx + font.width(clipped) + 1, y + 12,
+                            SRETheme.withAlpha(0xFFFF1832, alpha));
+                }
+            }
+            int subCol = erase != null
+                    ? SRETheme.blendColors(roleCol, 0xFF7D828E, 0.72F)
+                    : (frisk ? 0xFFFFDA69 : p.dead() ? SRETheme.blendColors(roleCol, 0xFF7D8594, 0.55F) : roleCol);
+            g.drawString(font, MapUiGraphics.clip(font, frisk ? "Frisk" : roleDisplayName(p.roleId()), avail),
+                    tx, y + 19, SRETheme.withAlpha(subCol, alpha), false);
+            g.drawString(font, MapUiGraphics.clip(font, buildPlayerMicroStats(p), avail),
+                    tx, y + h - 13, SRETheme.withAlpha(erase != null ? 0xFF7D828E : (p.dead() ? 0xFFA36A6E : mutedInk()), alpha), false);
+        }
+        if (!winner) CharaUiMeta.scar(g, avX, avY, avSize, isSelf, timeline >= deskEndTime() && peace == null);
         if (snowHunterVictim) {
             snowHunterAnim.renderVictimOverlay(g, p.uuid(), avX, avY, avSize, alpha, true);
-        }
-        if (overwritten && charaSlashTime >= 1.10F) {
-            float cover = smoothRange(charaSlashTime, 1.10F, 1.40F) * (1.0F - smoothRange(charaSlashTime, 1.40F, 1.70F));
-            CharaPeace.cross(g, x + 4, y + 3, w - 8, h - 6);
-            if (cover > 0.01F) g.fill(x, y, x + w, y + h, SRETheme.withAlpha(0xFF090002, .85F * cover));
         }
         if (peace != null && peace.scarred()) CharaPeace.cross(g, x + 4, y + 3, w - 8, h - 6);
     }
@@ -992,7 +1171,7 @@ public final class RoundSettlementScreen extends Screen {
         maxScrollY = Math.max(0.0F, totalH - listH);
         scrollTargetY = Mth.clamp(scrollTargetY, 0.0F, maxScrollY);
 
-        boolean flatline = erased() && CharaClientConfig.enabled();
+        boolean flatline = erased();
         int glitchRow = -1;
         if (flatline && CharaClientConfig.full() && CinemaUiBridge.motionEnabled() && ambientTime % 4.5F < .10F) {
             for (int i = events.size() - 1; i >= 0; i--) {
@@ -1005,7 +1184,7 @@ public final class RoundSettlementScreen extends Screen {
         }
         int railX = x + 46;
         g.enableScissor(x, y, x + w, y + listH);
-        g.fill(railX, y, railX + 1, y + listH, SRETheme.withAlpha(flatline ? 0xFFD92339 : SRETheme.GOLD, 0.42F * alpha));
+        g.fill(railX, y, railX + 1, y + listH, SRETheme.withAlpha(flatline ? 0xFFD92339 : rail(), 0.42F * alpha));
 
         float flow = CinemaUiBridge.motionEnabled() ? (ambientTime * 1.4F) % 1.0F : 0.5F;
         int bx = railX + 12;
@@ -1026,11 +1205,16 @@ public final class RoundSettlementScreen extends Screen {
 
             // 左侧发报时间 + 铁轨信号灯
             g.drawString(font, i == glitchRow ? "99:99" : formatSeconds(ev.relativeSeconds()), x + 4, ry + 11,
-                    SRETheme.withAlpha(hov ? SRETheme.GILT : SRETheme.GOLD_DIM, alpha), false);
+                    SRETheme.withAlpha(hov ? highlight() : mutedInk(), alpha), false);
             CinemaUiBridge.drawDiamond(g, railX, ry + 15, hov ? 4 : 3, SRETheme.withAlpha(lampCol, alpha));
 
             // 右侧复古电报对峙条
-            UiSurface.controlCard(g, bx, ry + 2, bw, rowH - 5, hov ? 1.0F : 0.0F, false, true, lampCol, alpha * 0.90F);
+            if (erase != null) {
+                g.fill(bx, ry + 2, bx + bw, ry + rowH - 3, SRETheme.withAlpha(hov ? 0xFF1A1C23 : 0xFF101116, alpha * 0.92F));
+                g.renderOutline(bx, ry + 2, bw, rowH - 5, SRETheme.withAlpha(hov ? 0xFFA8AEB8 : 0xFF424752, alpha * 0.92F));
+            } else {
+                UiSurface.controlCard(g, bx, ry + 2, bw, rowH - 5, hov ? 1.0F : 0.0F, false, true, lampCol, alpha * 0.90F);
+            }
 
             int tx = bx + 8;
             int rightLimit = bx + bw - 8;
@@ -1058,7 +1242,7 @@ public final class RoundSettlementScreen extends Screen {
                         tx, ry + 9, SRETheme.withAlpha(lampCol, alpha), false);
             } else {
                 g.drawString(font, MapUiGraphics.clip(font, ev.summary(), avail),
-                        tx, ry + 9, SRETheme.withAlpha(hov ? SRETheme.GILT : SRETheme.IVORY, alpha), false);
+                        tx, ry + 9, SRETheme.withAlpha(hov ? highlight() : SRETheme.IVORY, alpha), false);
             }
         }
         if (!CinemaUiBridge.fast()) {
@@ -1074,7 +1258,7 @@ public final class RoundSettlementScreen extends Screen {
                 CinemaUiBridge.putStrokeSegment(line, m, left, ly, right, ly, 1,
                         SRETheme.withAlpha(col, (i == hoveredTimelineIndex ? 0.72F : 0.35F) * alpha));
                 float dot = Mth.lerp((flow + i * 0.17F) % 1, (float) left, right);
-                CinemaUiBridge.putDiamond(line, m, dot, ly, 2, SRETheme.withAlpha(SRETheme.GILT, alpha));
+                CinemaUiBridge.putDiamond(line, m, dot, ly, 2, SRETheme.withAlpha(highlight(), alpha));
             }
         }
         g.disableScissor();
@@ -1082,7 +1266,7 @@ public final class RoundSettlementScreen extends Screen {
         if (maxScrollY > 1.0F) {
             int thumbH = Math.max(20, Math.round(listH * (listH / (float) Math.max(1, totalH))));
             int thumbY = y + Math.round((listH - thumbH) * (scrollY / maxScrollY));
-            UiSurface.scrollbar(g, x + w - UiSurface.SCROLL_WIDTH, y, listH, thumbY, thumbH, false);
+            drawSettlementScrollbar(g, x + w - UiSurface.SCROLL_WIDTH, y, listH, thumbY, thumbH, alpha);
         }
 
         // 底部创新视图：本局局势心电折线图（悬停电报条实时点亮对应冲突峰值！）
@@ -1093,15 +1277,15 @@ public final class RoundSettlementScreen extends Screen {
 
     private void renderTensionWaveform(GuiGraphics g, int x, int y, int w, int h, float alpha, boolean flatline) {
         UiSurface.roundRect(g, x, y, x + w, y + h, 2, SRETheme.withAlpha(0xFF0A0911, 0.88F * alpha));
-        UiSurface.roundBorder(g, x, y, x + w, y + h, 2, 1, SRETheme.withAlpha(SRETheme.BRONZE, 0.65F * alpha));
-        CinemaUiBridge.drawDiamond(g, x + 10, y + 8, 2, SRETheme.withAlpha(SRETheme.GILT, alpha));
+        UiSurface.roundBorder(g, x, y, x + w, y + h, 2, 1, SRETheme.withAlpha(edge(), 0.65F * alpha));
+        CinemaUiBridge.drawDiamond(g, x + 10, y + 8, 2, SRETheme.withAlpha(highlight(), alpha));
         String title = "本局局势心电图（悬停上方电报定位冲突时刻）";
         g.drawString(font, title, x + 17, y + 4,
-                SRETheme.withAlpha(SRETheme.GOLD_DIM, alpha), false);
+                SRETheme.withAlpha(mutedInk(), alpha), false);
 
         int gx = x + 10;
         int gw = Math.max(40, w - 20);
-        float activeW = flatline ? gw * 0.82F : gw;
+        float activeW = flatline ? gw * Math.min(.96F,lastKillSecond/(float)Math.max(1,maxTimelineSeconds())) : gw;
         if (flatline) {
             var note = CharaFont.text(Component.translatable("gui.sre.settlement.chara.flatline").getString());
             int noteX = gx + gw - font.width(note);
@@ -1123,7 +1307,7 @@ public final class RoundSettlementScreen extends Screen {
             float x1 = gx + ((i + 1) / (float) (n - 1)) * activeW;
             float y0 = baseLineY - tensionCurve[i] * peakH;
             float y1 = baseLineY - tensionCurve[i + 1] * peakH;
-            int segCol = (tensionCurve[i] > 0.55F || tensionCurve[i + 1] > 0.55F) ? SRETheme.SIGNAL : SRETheme.GILT;
+            int segCol = (tensionCurve[i] > 0.55F || tensionCurve[i + 1] > 0.55F) ? SRETheme.SIGNAL : highlight();
             CinemaUiBridge.putStrokeSegment(ecg, m, x0, y0, x1, y1, 1.6F, SRETheme.withAlpha(segCol, 0.88F * alpha));
         }
 
@@ -1135,7 +1319,7 @@ public final class RoundSettlementScreen extends Screen {
                     stopX + 1, peakY, 1.6F, red);
             CinemaUiBridge.putStrokeSegment(ecg, m, stopX + 1, peakY, stopX + 2, baseLineY, 1.6F, red);
             CinemaUiBridge.putStrokeSegment(ecg, m, stopX + 2, baseLineY, gx + gw, baseLineY, 1.3F, red);
-            float pulse = CinemaUiBridge.motionEnabled() ? .65F + .15F * Mth.sin(ambientTime * 3) : .65F;
+            float pulse = .65F;
             CinemaUiBridge.putDiamond(ecg, m, gx + gw, baseLineY, 2, SRETheme.withAlpha(0xFFD92339, pulse * alpha));
         }
 
@@ -1145,10 +1329,10 @@ public final class RoundSettlementScreen extends Screen {
             int maxSec = Math.max(1, maxTimelineSeconds());
             float u = Mth.clamp(ev.relativeSeconds() / (float) maxSec, 0.0F, 1.0F);
             int bin = Mth.clamp(Math.round(u * (n - 1)), 0, n - 1);
-            float hx = gx + bin / (float) (n - 1) * activeW;
-            float hy = baseLineY - tensionCurve[bin] * peakH;
+            float hx = gx + bin / (float) (n - 1) * gw;
+            float hy = flatline && ev.relativeSeconds() > lastKillSecond ? baseLineY : baseLineY - tensionCurve[Math.min(n-1,Math.round((hx-gx)*(n-1)/Math.max(1,activeW)))] * peakH;
             CinemaUiBridge.putStrokeSegment(ecg, m, hx, y + 15, hx, baseLineY + 2, 1.0F,
-                    SRETheme.withAlpha(SRETheme.GILT, 0.65F * alpha));
+                    SRETheme.withAlpha(highlight(), 0.65F * alpha));
             CinemaUiBridge.putDiamond(ecg, m, hx, hy, 4.0F, SRETheme.withAlpha(SRETheme.IVORY, alpha));
         }
     }
@@ -1164,11 +1348,11 @@ public final class RoundSettlementScreen extends Screen {
         boolean paused = autoClosePaused || isTabPauseHeld();
         float ratio = Mth.clamp(autoCloseRemaining / AUTO_CLOSE_SECONDS, 0.0F, 1.0F);
 
-        g.fill(x, y + 2, x + w, y + 4, SRETheme.withAlpha(0xFF4A3A28, 0.45F * alpha));
+        g.fill(x, y + 2, x + w, y + 4, SRETheme.withAlpha(erase == null ? 0xFF4A3A28 : 0xFF282B33, 0.45F * alpha));
         int litW = Math.round(w * ratio);
         g.fillGradient(x, y + 2, x + litW, y + 4,
-                SRETheme.withAlpha(paused ? SRETheme.GOLD_DIM : SRETheme.GOLD, alpha),
-                SRETheme.withAlpha(paused ? SRETheme.GOLD : SRETheme.GILT, alpha));
+                SRETheme.withAlpha(paused ? mutedInk() : rail(), alpha),
+                SRETheme.withAlpha(paused ? rail() : highlight(), alpha));
 
         if (hoveredPlayer != null) {
             String inspect = "旅客检视: " + hoveredPlayer.name()
@@ -1176,19 +1360,35 @@ public final class RoundSettlementScreen extends Screen {
                     + " - " + buildPlayerMicroStats(hoveredPlayer)
                     + (hoveredPlayer.winner() ? " [本局胜者]" : "");
             g.drawCenteredString(font, MapUiGraphics.clip(font, inspect, w - 16),
-                    x + w / 2, y + 9, SRETheme.withAlpha(SRETheme.GILT, alpha));
+                    x + w / 2, y + 9, SRETheme.withAlpha(highlight(), alpha));
         } else {
             Component hint = paused
                     ? Component.translatable("gui.sre.settlement.auto_close_paused")
                     : Component.translatable("gui.sre.settlement.auto_close", Math.max(1, (int) Math.ceil(autoCloseRemaining)));
-            g.drawCenteredString(font, hint, x + w / 2, y + 9, SRETheme.withAlpha(SRETheme.MUTED, alpha));
+            g.drawCenteredString(font, hint, x + w / 2, y + 9,
+                    SRETheme.withAlpha(erase == null ? SRETheme.MUTED : 0xFF8C919E, alpha));
         }
+    }
+
+    private void drawSettlementScrollbar(GuiGraphics g, int x, int y, int h, int thumbY, int thumbH, float alpha) {
+        if (erase == null) {
+            UiSurface.scrollbar(g, x, y, h, thumbY, thumbH, false);
+            return;
+        }
+        g.fill(x, y, x + UiSurface.SCROLL_WIDTH, y + h, SRETheme.withAlpha(0xFF15171D, alpha));
+        g.fill(x, thumbY, x + UiSurface.SCROLL_WIDTH, thumbY + thumbH, SRETheme.withAlpha(0xFF565B66, alpha));
+        g.fill(x, thumbY, x + 1, thumbY + thumbH, SRETheme.withAlpha(0xFF7D828E, alpha));
     }
 
     private void drawMiniButton(GuiGraphics g, int x, int y, int w, int h, String label,
                                 boolean selected, boolean hovered, int accent, float alpha) {
-        UiSurface.controlCard(g, x, y, w, h, hovered ? 1.0F : 0.0F, selected, true, accent, alpha);
-        int textCol = selected ? SRETheme.GILT : (hovered ? SRETheme.IVORY : SRETheme.BODY);
+        if (erase != null) {
+            if (alpha < 0.025F) return;
+            g.fill(x, y, x + w, y + h, SRETheme.withAlpha(selected ? 0xFF1E2028 : (hovered ? 0xFF191B22 : 0xFF101116), alpha));
+            g.renderOutline(x, y, w, h, SRETheme.withAlpha(selected || hovered ? 0xFFA8AEB8 : 0xFF454A54, alpha));
+            if (selected) g.fill(x + 2, y + h - 2, x + w - 2, y + h - 1, SRETheme.withAlpha(0xFFFF1832, alpha));
+        } else UiSurface.controlCard(g, x, y, w, h, hovered ? 1.0F : 0.0F, selected, true, accent, alpha);
+        int textCol = selected ? highlight() : (hovered ? SRETheme.IVORY : (erase != null ? 0xFFAEB3BE : SRETheme.BODY));
         g.drawCenteredString(font, MapUiGraphics.clip(font, label, w - 8),
                 x + w / 2, y + (h - 8) / 2, SRETheme.withAlpha(textCol, alpha));
     }
@@ -1256,6 +1456,11 @@ public final class RoundSettlementScreen extends Screen {
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (closing) return true;
+        if (erase != null && !erase.ready()) {
+            if (button == 0) erase.skip();
+            return true;
+        }
         if (timeline < deskEndTime()) {
             fastForward();
             return true;
@@ -1281,6 +1486,7 @@ public final class RoundSettlementScreen extends Screen {
             return true;
         }
         if (closeBtnW > 0 && isInside(mouseX, mouseY, closeBtnX, closeBtnY, closeBtnW, closeBtnH)) {
+            again = erase != null && erase.owner;
             playClick(0.95F);
             beginSmoothClose();
             return true;
@@ -1290,6 +1496,7 @@ public final class RoundSettlementScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
+        if (erase != null && !erase.ready()) return true;
         if (timeline >= deskStartTime() && verticalAmount != 0) {
             autoClosePaused = true;
             scrollTargetY = Mth.clamp(scrollTargetY - (float) verticalAmount * 36.0F, 0.0F, maxScrollY);
@@ -1300,6 +1507,13 @@ public final class RoundSettlementScreen extends Screen {
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (erase != null && !erase.ready()) {
+            if (keyCode == GLFW.GLFW_KEY_SPACE && !spaceHeld) {
+                spaceHeld = true;
+                erase.skip();
+            }
+            return true;
+        }
         if (keyCode == GLFW.GLFW_KEY_TAB
                 || (minecraft != null && minecraft.options != null && minecraft.options.keyPlayerList.matches(keyCode, scanCode))) {
             tabKeyHeld = true;
@@ -1412,7 +1626,9 @@ public final class RoundSettlementScreen extends Screen {
         this.localPlayerParticipated = false;
         this.mvpEntry = null;
         UUID mvpId = snapshot.mvpUuid().orElse(null);
+        erasedWinner = null;
         for (PlayerEntry p : snapshot.players()) {
+            if (erased() && p.winner()) erasedWinner = p.uuid();
             if (localId != null && localId.equals(p.uuid())) {
                 this.localPlayerParticipated = true;
                 this.localPlayerWon = p.winner();
@@ -1420,6 +1636,12 @@ public final class RoundSettlementScreen extends Screen {
             if (mvpId != null && mvpId.equals(p.uuid())) {
                 this.mvpEntry = p;
             }
+        }
+        if (erased()) {
+            if (erase == null) erase = new CharaEraseTheater(localId != null && localId.equals(erasedWinner));
+            factionAccent = 0xFF565B66;
+            factionGlow = 0xFF3E424B;
+            headlineText = Component.translatable("message.noellesroles.chara.erase").getString();
         }
         if (!this.localPlayerWon && roundEnd != null && localId != null && roundEnd.didWin(localId)) {
             this.localPlayerParticipated = true;
@@ -1475,8 +1697,15 @@ public final class RoundSettlementScreen extends Screen {
             return;
         }
         int maxSec = Math.max(1, maxTimelineSeconds());
+        lastKillSecond = maxSec;
+        if (erased()) {
+            lastKillSecond = events.stream().filter(ev -> "PLAYER_KILL".equalsIgnoreCase(ev.eventType()))
+                    .mapToInt(TimelineEntry::relativeSeconds).max().orElse(maxSec);
+            maxSec = Math.max(1,lastKillSecond);
+        }
         float maxVal = 0.25F;
         for (TimelineEntry ev : events) {
+            if (erased() && ev.relativeSeconds() > lastKillSecond) continue;
             float u = Mth.clamp(ev.relativeSeconds() / (float) maxSec, 0.0F, 1.0F);
             int bin = Mth.clamp(Math.round(u * (tensionCurve.length - 1)), 0, tensionCurve.length - 1);
             String lower = ev.eventType() == null ? "" : ev.eventType().toLowerCase(Locale.ROOT);
@@ -1587,6 +1816,7 @@ public final class RoundSettlementScreen extends Screen {
     }
 
     private String displayRoleName(PlayerEntry p) {
+        if (erase != null && p.winner()) return "Chara  LV 20";
         return isFriskEntry(p) ? "Frisk" : roleDisplayName(p.roleId());
     }
 

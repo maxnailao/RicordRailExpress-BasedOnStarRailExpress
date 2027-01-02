@@ -121,8 +121,12 @@ public class GreatDetectiveRole extends NormalRole {
 
         DetectiveClue chosen = candidates.get(level.getRandom().nextInt(candidates.size()));
         comp.addClue(killerUuid, chosen);
-        if (chosen.type() == ClueType.ROLE && ModRoles.CHARA.identifier().toString().equals(chosen.value()))
+        if (chosen.type() == ClueType.ROLE && ModRoles.CHARA.identifier().toString().equals(chosen.value())) {
             CharaCrossRole.onDetectiveFoundCharaClue(serverPlayer);
+        } else {
+            org.agmas.noellesroles.game.roles.neutral.chara.CharaSoulEchoes
+                    .onDetectiveInvestigatedCharaCorpse(serverPlayer, killerUuid);
+        }
         ensureBook(serverPlayer);
         comp.playCompleteFx(serverPlayer);
         comp.sync();

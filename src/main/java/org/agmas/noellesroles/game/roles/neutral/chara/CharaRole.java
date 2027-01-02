@@ -291,6 +291,8 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
         CharaPackets.say(player, "hurt_low", data.hp);
         if (!blastOrPoison) CharaCrossRole.onCharaDamagedBy(player, killer);
         if (path.equals("sniper_rifle")) CharaCrossRole.sniperSurvived(player, killer);
+        if (GameConstants.DeathReasons.KNIFE.equals(reason) && killer instanceof ServerPlayer attacker)
+            CharaSoulEchoes.onVeteranStabbedCharaLv18(attacker, player);
         return false;
     }
 
@@ -629,6 +631,12 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
                 if (data.level >= 7 && perfect && victim instanceof ServerPlayer hit)
                     armRiposte(owner, data, hit, genocide ? 40 : 60);
                 else knifeCooldown(owner, data, genocide ? 50 : 80);
+                return false;
+            }
+            if (genocide && victim instanceof ServerPlayer hit && CharaSoulEchoes.isSoulSafe(hit)) {
+                knifeCooldown(owner, data, 50);
+                CharaPackets.fx(owner, CharaPackets.FxType.BLOCK, hit.position().add(0, 1.0, 0));
+                soundWorld(hit, CharaSounds.BLOCK);
                 return false;
             }
             if (data.level <= 18 && victim instanceof ServerPlayer hit) CharaMeta.flashVessel(hit, owner);
@@ -1010,7 +1018,8 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
                 if (!metaNoteRecorded[0] && (erasedRound ? erased : peacefulPlayers.isEmpty() || peace)) {
                     metaNoteRecorded[0] = CharaReplay.recordRoundMetaNote(level, d, erased, peace);
                 }
-                String recap = lobbyLine(d, erased, peace);
+                String recap = erased && !d.firstSavedName.isEmpty() ? "lobby_first_save"
+                        : erased && d.refusedErase ? "lobby_refused_erase" : lobbyLine(d, erased, peace);
                 CharaPackets.say(p, recap);
                 if (recap.equals("lobby_peace") && d.notebook.hesitations > 0) CharaPackets.say(p, "memory.peace");
                 if (peace && !d.peaceShown) {
@@ -1077,6 +1086,7 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
             if (d.erased) return;
             int oldPreyCount = 0;
             if (victim instanceof ServerPlayer spVictim) {
+                CharaSoulEchoes.onChefKilledLv18(p, spVictim);
                 try {
                     oldPreyCount = CharaArchiveSavedData.get(p.serverLevel()).recordCharaKill(p, spVictim);
                 } catch (RuntimeException | LinkageError e) {

@@ -3,7 +3,7 @@ uniform sampler2D DiffuseSampler;
 uniform vec2 OutSize;
 uniform float Strength, Tier, Proximity, InvertPulse, Motion, Elapsed, Breath;
 uniform vec4 CutA, CutB, KnifeImpact;
-uniform float CutPower, LastCut;
+uniform float CutPower, LastCut, Erasure;
 in vec2 texCoord;
 out vec4 fragColor;
 
@@ -47,6 +47,18 @@ void main() {
     }
     vec3 baseCol = tap(uv);
     float luma = lightness(baseCol);
+    if (Erasure > 0.001) {
+        float red = smoothstep(0.23, 0.63, baseCol.r - max(baseCol.g, baseCol.b));
+        vec3 soul = mix(vec3(luma), baseCol, red);
+        float erosion = edge * (0.23 + Erasure * (0.51 + 0.13 * breath));
+        if (Erasure > 0.55 && edge > 0.45) {
+            vec2 cell = floor(uv * OutSize / 12.0);
+            float noise = fract(dot(0.1031 * cell, fract(cell.yx * 0.11369 + 0.37)));
+            erosion += step(noise, edge * (Erasure - 0.55)) * 0.47;
+        }
+        fragColor = vec4(mix(soul, vec3(0.10, 0.0, 0.01), min(erosion, 1.0)), 1.0);
+        return;
+    }
     vec3 col = mix(baseCol, vec3(luma), 0.36 * Strength);
     col = (col - 0.45) * (1.0 + 0.28 * Strength + 0.12 * Tier * Strength) + 0.45;
     float shade = (1.0 - smoothstep(0.05, 0.7, luma)) * Strength;

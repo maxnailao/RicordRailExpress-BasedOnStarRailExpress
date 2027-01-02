@@ -349,6 +349,7 @@ final class LooseEndCinematicHud {
         g.fill(0, 0, g.guiWidth(), g.guiHeight(), -1, color(0x02070B, .84F * smooth(age / 300F) * fade));
         g.flush();
         if (age < 800) rewindEdges(g, age, full);
+        org.agmas.noellesroles.game.roles.neutral.chara.client.CharaAfterlife.rewind(g, age, fade);
         if (age < 380) {
             if (full) rewindTear(g, cx, cy, age);
             return;

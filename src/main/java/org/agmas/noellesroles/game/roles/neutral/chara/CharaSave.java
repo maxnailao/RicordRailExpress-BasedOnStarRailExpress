@@ -209,6 +209,7 @@ final class CharaSave {
         CharaPackets.play(player, CharaPackets.Scene.LOAD);
         CharaRole.tell(player, "loaded");
         if (!restrained && data.level == 1) CharaPackets.say(player, "load_frisk");
+        data.successfulLoads++;
         CharaReplay.starLoad(player);
         data.publish();
         return true;

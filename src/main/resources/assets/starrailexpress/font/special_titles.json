@@ -83,6 +83,20 @@
       "ascent": 9,
       "height": 10,
       "chars": ["\uE79B"]
+    },
+    {
+      "type": "bitmap",
+      "file": "starrailexpress:title/a_yuan.png",
+      "ascent": 8,
+      "height": 10,
+      "chars": ["\uE79C"]
+    },
+    {
+      "type": "bitmap",
+      "file": "starrailexpress:title/lian_yi.png",
+      "ascent": 9,
+      "height": 11,
+      "chars": ["\uE79D"]
     }
   ]
 }

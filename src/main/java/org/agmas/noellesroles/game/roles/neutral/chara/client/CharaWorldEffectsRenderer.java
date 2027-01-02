@@ -93,6 +93,17 @@ final class CharaWorldEffectsRenderer {
                 }
                 return;
             }
+            case SOUL_YELLOW, SOUL_ORANGE, SOUL_GREEN, SOUL_PURPLE, SOUL_CYAN -> {
+                if (!CharaClientConfig.enabled()) return;
+                int rgb = soulColor(packet.effect());
+                var dust = new DustParticleOptions(new org.joml.Vector3f(
+                        ((rgb >> 16) & 0xFF) / 255F, ((rgb >> 8) & 0xFF) / 255F, (rgb & 0xFF) / 255F), .72F);
+                for (int i = 0; i < 8; i++) {
+                    double a = i * Math.PI * .25;
+                    level.addParticle(dust, pos.x + .28 * Math.cos(a), pos.y + .2 * (i % 3 - 1),
+                            pos.z + .28 * Math.sin(a), .05 * Math.cos(a), .06, .05 * Math.sin(a));
+                }
+            }
             default -> {}
         }
         if (packet.effect() == FxType.KNIFE_RIPOSTE && packet.actor() >= 0) {
@@ -132,6 +143,7 @@ final class CharaWorldEffectsRenderer {
             case KNIFE_SHOCKWAVE -> 360;
             case RIFT -> 3500;
             case MARK, SLOT_BREAK -> 650;
+            case SOUL_YELLOW, SOUL_ORANGE, SOUL_GREEN, SOUL_PURPLE, SOUL_CYAN -> 780;
             default -> 1550;
         });
         for (var e : effects) {
@@ -345,6 +357,11 @@ final class CharaWorldEffectsRenderer {
             }
             return;
         }
+        int soulRgb = soulColor(kind);
+        if (soulRgb != 0) {
+            drawSoulEcho(b, p, age, soulRgb);
+            return;
+        }
         if (!block) {
             if (!cross || age < 260 || age >= 360) return;
             float t = (age - 260) / 100F;
@@ -503,6 +520,53 @@ final class CharaWorldEffectsRenderer {
                 }
             }
             default -> {}
+        }
+    }
+
+    private static int soulColor(FxType type) {
+        return switch (type) {
+            case SOUL_YELLOW -> 0xFFE44D;
+            case SOUL_ORANGE -> 0xFF9224;
+            case SOUL_GREEN -> 0x39E65C;
+            case SOUL_PURPLE -> 0xC84BFF;
+            case SOUL_CYAN -> 0x42E8FF;
+            default -> 0;
+        };
+    }
+
+    /** 9×8 原版 UT 像素心（纯黑描边 + 精确魂色）与 4 枚同色像素碎片。 */
+    private static void drawSoulEcho(BufferBuilder b, PoseStack p, long age, int rgb) {
+        float t = Math.clamp(age / 780F, 0F, 1F);
+        float alpha = t < 0.14F ? t / 0.14F : 1F - Math.max(0F, (t - 0.55F) / 0.45F);
+        int a = Math.clamp(Math.round(alpha * 255F), 0, 255);
+        if (a <= 4) return;
+        int col = (a << 24) | (rgb & 0xFFFFFF);
+        int outline = (Math.round(a * 0.88F) << 24);
+        p.translate(0, 0.24F + 0.34F * t, 0);
+        float pulse = 1F + 0.12F * (float) Math.sin(t * Math.PI * 2F);
+        float step = 0.044F * pulse;
+        int[] rows = {0x0C6, 0x1EF, 0x1FF, 0x1FF, 0x0FE, 0x07C, 0x038, 0x010};
+        for (int y = 0; y < 8; y++) {
+            for (int x = 0; x < 9; x++) {
+                if ((rows[y] & (1 << x)) == 0) continue;
+                rect(b, p, (x - 4) * step, (3.5F - y) * step, step * 0.68F, step * 0.68F, outline);
+            }
+        }
+        for (int y = 0; y < 8; y++) {
+            for (int x = 0; x < 9; x++) {
+                if ((rows[y] & (1 << x)) == 0) continue;
+                rect(b, p, (x - 4) * step, (3.5F - y) * step, step * 0.52F, step * 0.52F, col);
+            }
+        }
+        // 4 枚同色像素碎片向外轻散
+        float radius = 0.22F + 0.52F * (1F - (1F - t) * (1F - t));
+        float shard = 0.036F * (1F - 0.5F * t);
+        for (int i = 0; i < 4; i++) {
+            double ang = i * Math.PI * 0.5 + 0.785 + t * 0.45;
+            float sx = (float) Math.cos(ang) * radius;
+            float sy = (float) Math.sin(ang) * radius - 0.16F * t * t;
+            rect(b, p, sx, sy, shard * 1.25F, shard * 1.25F, outline);
+            rect(b, p, sx, sy, shard, shard, col);
         }
     }
 

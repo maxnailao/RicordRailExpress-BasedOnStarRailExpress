@@ -103,6 +103,7 @@ final class CharaPeaceManager {
         if (frisk != null) {
             var data = data(frisk);
             if (data != null) {
+                if (data.firstSavedName.isEmpty()) data.firstSavedName = target.getScoreboardName();
                 data.notebook.remember(target, CharaNotebook.SAVED);
                 data.afterSaveSuccess(frisk);
             }
