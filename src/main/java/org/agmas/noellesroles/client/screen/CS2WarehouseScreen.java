@@ -16,6 +16,7 @@ import io.wifi.starrailexpress.content.musicbox.MusicBoxRegistry;
 import io.wifi.starrailexpress.data.PlayerEconomyManager;
 import io.wifi.starrailexpress.index.SREDataComponentTypes;
 import io.wifi.starrailexpress.index.TMMItems;
+import io.wifi.starrailexpress.network.CardTradePayload;
 import io.wifi.starrailexpress.progression.ProgressionState.FactionCardType;
 import io.wifi.starrailexpress.util.ItemSkinManager;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -166,6 +167,7 @@ public class CS2WarehouseScreen extends Screen {
     @org.jetbrains.annotations.Nullable
     private final Screen parent;
     private VintageTrainTicketTheme.TicketButton catalogBtn;
+    private VintageTrainTicketTheme.TicketButton tradeBtn;
     private VintageTrainTicketTheme.TicketButton shopBtn;
     private VintageTrainTicketTheme.TicketButton openBoxBtn;
     private VintageTrainTicketTheme.TicketButton actionBtn;
@@ -216,6 +218,14 @@ public class CS2WarehouseScreen extends Screen {
                 VintageTrainTicketTheme.ButtonStyle.BRASS);
         catalogBtn.setTooltip(Tooltip.create(Component.literal("查看全部皮肤与音乐盒图鉴（含未拥有项）")));
         addRenderableWidget(catalogBtn);
+
+        tradeBtn = addRenderableWidget(new VintageTrainTicketTheme.TicketButton(
+                catalogBtn.getX() - 54, ticketY + 12, 50, 16,
+                Component.translatable("sre.trade.open"),
+                b -> minecraft.setScreen(new CardTradeScreen(this)),
+                VintageTrainTicketTheme.ButtonStyle.BRASS));
+        tradeBtn.active = minecraft.getConnection() != null && ClientPlayNetworking.canSend(CardTradePayload.Request.ID);
+        if (tradeBtn.active) ClientPlayNetworking.send(CardTradePayload.Request.query());
 
         // 底部操作按钮
         int btnY = ticketY + ticketH - 24;
@@ -1153,6 +1163,13 @@ public class CS2WarehouseScreen extends Screen {
         // 屏蔽原版泥土/模糊背景
     }
 
+    public void updateTradeCount(int count) {
+        tradeBtn.setMessage(count > 0 ? Component.translatable("sre.trade.badge", count)
+                : Component.translatable("sre.trade.open"));
+        tradeBtn.setStyle(count > 0 ? VintageTrainTicketTheme.ButtonStyle.PRIMARY
+                : VintageTrainTicketTheme.ButtonStyle.BRASS);
+    }
+
     private void renderTicketHeader(GuiGraphics g, float timeSec) {
         int hx = ticketX + 16;
         int hy = ticketY + 13;
@@ -1163,8 +1180,8 @@ public class CS2WarehouseScreen extends Screen {
         g.drawString(font, "列车藏品仓库", hx + 12, hy + 1, VintageTrainTicketTheme.INK_DARK, false);
         int titleEndX = hx + 12 + font.width("列车藏品仓库");
 
-        // 右侧经济货币徽标（避开右上角图鉴按钮）
-        int leftLimitForSub = ticketX + ticketW - 76;
+        // 右侧经济货币徽标（避开换卡和图鉴按钮）
+        int leftLimitForSub = tradeBtn.getX() - 6;
         var player = Minecraft.getInstance().player;
         if (player != null) {
             int coins = PlayerEconomyManager.getCoinNum(player);
@@ -1172,9 +1189,15 @@ public class CS2WarehouseScreen extends Screen {
             String coinStr = "币 " + coins;
             String shardStr = "碎片 " + inv.getMythicShards();
 
-            int rightEdge = ticketX + ticketW - 74;
+            int rightEdge = leftLimitForSub;
             int shardW = font.width(shardStr) + 8;
             int coinW = font.width(coinStr) + 8;
+
+            float scale = Math.min(1f, (rightEdge - titleEndX - 4f) / (shardW + coinW + 4));
+            g.pose().pushPose();
+            g.pose().translate(rightEdge, hy + 5, 0);
+            g.pose().scale(scale, scale, 1);
+            g.pose().translate(-rightEdge, -hy - 5, 0);
 
             int sx = rightEdge - shardW;
             g.fill(sx, hy - 1, sx + shardW, hy + 11, VintageTrainTicketTheme.PAPER_INNER);
@@ -1185,6 +1208,7 @@ public class CS2WarehouseScreen extends Screen {
             g.fill(cx, hy - 1, cx + coinW, hy + 11, VintageTrainTicketTheme.PAPER_INNER);
             VintageTrainTicketTheme.drawOutline(g, cx, hy - 1, coinW, 12, VintageTrainTicketTheme.BRASS_MAIN);
             g.drawString(font, coinStr, cx + 4, hy + 1, 0xFF8A5E14, false);
+            g.pose().popPose();
             leftLimitForSub = cx - 6;
         }
 
