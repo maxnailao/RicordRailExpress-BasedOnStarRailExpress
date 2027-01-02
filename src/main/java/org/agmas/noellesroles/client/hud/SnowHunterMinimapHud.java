@@ -18,10 +18,18 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.RenderType;
+import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.projectile.ProjectileUtil;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
 import org.agmas.noellesroles.client.renderer.SnowHunterRadarLockRenderer;
 import org.agmas.noellesroles.component.ModComponents;
 import org.agmas.noellesroles.game.roles.innocence.blackke.BlackkePlayerComponent;
+import org.agmas.noellesroles.game.roles.killer.snow_hunter.RadioRadarEntity;
 import org.agmas.noellesroles.game.roles.killer.snow_hunter.SnowHunterPlayerComponent;
 import org.agmas.noellesroles.packet.SnowHunterMinimapScanS2CPacket;
 import org.agmas.noellesroles.packet.SnowHunterRadarLockS2CPacket;
@@ -46,17 +54,18 @@ public final class SnowHunterMinimapHud {
 
     private static final float RADAR_RADIUS = 50.0f;
     private static final float USABLE_RADIUS = 43.0f;
-    private static final long SCAN_PERIOD_MS = 5000L;
+    private static final long DEFAULT_SCAN_PERIOD_MS = 5000L;
     private static final long WAVE_DURATION_MS = 1200L;
     private static final double HEIGHT_THRESHOLD = 2.2;
     private static final int RING_SEGMENTS = 72;
 
-    private record CachedBlip(double x, double y, double z, float revealFrac) {
+    private record CachedBlip(double x, double y, double z, float revealFrac, byte colorCode) {
     }
 
     private static final List<CachedBlip> cachedBlips = new ArrayList<>();
     private static long lastScanMs = 0L;
     private static int scanRangeBlocks = SnowHunterPlayerComponent.RADAR_RANGES[0];
+    private static long activeScanPeriodMs = DEFAULT_SCAN_PERIOD_MS;
 
     private SnowHunterMinimapHud() {
     }
@@ -76,6 +85,9 @@ public final class SnowHunterMinimapHud {
         }
         lastScanMs = Util.getMillis();
         scanRangeBlocks = payload.rangeBlocks();
+        activeScanPeriodMs = payload.intervalTicks() > 0
+                ? payload.intervalTicks() * 50L
+                : DEFAULT_SCAN_PERIOD_MS;
         cachedBlips.clear();
         double ox = payload.originX();
         double oz = payload.originZ();
@@ -84,7 +96,7 @@ public final class SnowHunterMinimapHud {
             double dx = b.x() - ox;
             double dz = b.z() - oz;
             float distFrac = (float) Mth.clamp(Math.sqrt(dx * dx + dz * dz) * invRange, 0.02, 1.0);
-            cachedBlips.add(new CachedBlip(b.x(), b.y(), b.z(), distFrac));
+            cachedBlips.add(new CachedBlip(b.x(), b.y(), b.z(), distFrac, b.colorCode()));
         }
     }
 
@@ -92,6 +104,7 @@ public final class SnowHunterMinimapHud {
         cachedBlips.clear();
         lastScanMs = 0L;
         scanRangeBlocks = SnowHunterPlayerComponent.RADAR_RANGES[0];
+        activeScanPeriodMs = DEFAULT_SCAN_PERIOD_MS;
     }
 
     private static void render(GuiGraphics g) {
@@ -106,7 +119,12 @@ public final class SnowHunterMinimapHud {
             }
             return;
         }
-        if (!SREClient.isPlayerAliveAndInSurvival() || !SREClient.gameComponent.isRole(self, ModRoles.SNOW_HUNTER)) {
+        if (!SREClient.isPlayerAliveAndInSurvival()) {
+            return;
+        }
+        // 警卫/平民阵营玩家准星瞄准无线电雷达时显示拆毁提示
+        renderRadarCrosshairHint(g, mc, self);
+        if (!SREClient.gameComponent.isRole(self, ModRoles.SNOW_HUNTER)) {
             return;
         }
 
@@ -122,7 +140,7 @@ public final class SnowHunterMinimapHud {
         float cx = 18.0f + RADAR_RADIUS;
         float cy = screenH - 28.0f - RADAR_RADIUS;
 
-        // 未部署无线电雷达：显示黄字 "No Connection"；已部署但被黑客黑入：显示红字 "Signal Lost"
+        // 未部署无线电雷达：显示黄字 "No Connection"；被黑客黑入或距雷达超出 150 格：显示红字 "SIGNAL LOST"
         boolean radarDeployed = comp != null && comp.isRadarDeployed();
         if (!radarDeployed) {
             if (!cachedBlips.isEmpty() || lastScanMs != 0L) {
@@ -132,12 +150,15 @@ public final class SnowHunterMinimapHud {
             renderNoConnectionRadar(g, mc, cx, cy, now, activeRange, activeTier, unlockedTier);
             return;
         }
-        if (BlackkePlayerComponent.isHacked(self)) {
+        double radarDistNow = comp.getDistanceToDeployedRadar(self);
+        boolean hacked = BlackkePlayerComponent.isHacked(self);
+        boolean outOfRange = comp.isRadarOutOfRange(self);
+        if (hacked || outOfRange) {
             if (!cachedBlips.isEmpty() || lastScanMs != 0L) {
                 cachedBlips.clear();
                 lastScanMs = 0L;
             }
-            renderSignalLostRadar(g, mc, cx, cy, now, activeRange, activeTier, unlockedTier);
+            renderSignalLostRadar(g, mc, cx, cy, now, activeRange, activeTier, unlockedTier, radarDistNow, outOfRange);
             return;
         }
 
@@ -148,14 +169,19 @@ public final class SnowHunterMinimapHud {
             return;
         }
 
-        long elapsed = lastScanMs > 0L ? Math.max(0L, now - lastScanMs) : SCAN_PERIOD_MS;
-        float cycleFrac = Mth.clamp(elapsed / (float) SCAN_PERIOD_MS, 0.0f, 1.0f);
+        long scanPeriodMs = lastScanMs > 0L
+                ? Math.max(1000L, activeScanPeriodMs)
+                : Math.max(1000L, (comp != null ? comp.currentScanIntervalTicks : SnowHunterPlayerComponent.MINIMAP_SCAN_INTERVAL_NEAR) * 50L);
+        long elapsed = lastScanMs > 0L ? Math.max(0L, now - lastScanMs) : scanPeriodMs;
+        float cycleFrac = Mth.clamp(elapsed / (float) scanPeriodMs, 0.0f, 1.0f);
         float waveFrac = lastScanMs > 0L ? Mth.clamp(elapsed / (float) WAVE_DURATION_MS, 0.0f, 1.0f) : 1.0f;
         boolean waveActive = lastScanMs > 0L && elapsed < WAVE_DURATION_MS;
         float waveFlash = waveActive ? (1.0f - waveFrac) * (1.0f - waveFrac) : 0.0f;
         float remainingSec = lastScanMs > 0L
-                ? Math.max(0.0f, (SCAN_PERIOD_MS - Math.min(elapsed, SCAN_PERIOD_MS)) / 1000.0f)
+                ? Math.max(0.0f, (scanPeriodMs - Math.min(elapsed, scanPeriodMs)) / 1000.0f)
                 : 0.0f;
+        double radarDist = comp != null ? comp.getDistanceToDeployedRadar(self) : -1.0D;
+        int periodSec = Math.max(1, Math.round(scanPeriodMs / 1000.0f));
 
         g.pose().pushPose();
         g.pose().translate(cx, cy, 0.0f);
@@ -299,10 +325,11 @@ public final class SnowHunterMinimapHud {
         double selfY = self.getY();
         double selfZ = self.getZ();
         int visibleCount = 0;
-        if (lastScanMs > 0L && elapsed <= SCAN_PERIOD_MS + 400L) {
-            float cycleFade = elapsed < 4250L
+        if (lastScanMs > 0L && elapsed <= scanPeriodMs + 400L) {
+            long fadeStartMs = Math.max(WAVE_DURATION_MS, scanPeriodMs - 750L);
+            float cycleFade = elapsed < fadeStartMs
                     ? 1.0f
-                    : Mth.clamp(1.0f - (elapsed - 4250L) / 950.0f, 0.22f, 1.0f);
+                    : Mth.clamp(1.0f - (elapsed - fadeStartMs) / 950.0f, 0.22f, 1.0f);
             float waveRadiusFrac = waveActive ? easeOutQuad(waveFrac) : 1.0f;
 
             for (CachedBlip blip : cachedBlips) {
@@ -322,27 +349,39 @@ public final class SnowHunterMinimapHud {
                 }
                 visibleCount++;
 
-                // 估算波峰掠过该目标的时间，制造爆闪 + 红框锁标反馈
+                // 估算波峰掠过该目标的时间，制造爆闪 + 阵营色框锁标反馈
                 float approxRevealWaveT = 1.0f - Mth.sqrt(Math.max(0.0f, 1.0f - blip.revealFrac()));
                 long revealTimeMs = (long) (approxRevealWaveT * WAVE_DURATION_MS);
                 long sinceReveal = Math.max(0L, elapsed - revealTimeMs);
                 float pingT = sinceReveal < 420L ? (1.0f - sinceReveal / 420.0f) : 0.0f;
                 float alpha = cycleFade;
 
-                // 柔和红光外晕
+                // 阵营配色：杀手阵营红色 / 杀手中立紫色 / 其他绿色
+                float baseR, baseG, baseB;
+                int bracketRgb;
+                if (blip.colorCode() == SnowHunterMinimapScanS2CPacket.COLOR_KILLER_RED) {
+                    baseR = 1.00f; baseG = 0.16f; baseB = 0.18f; bracketRgb = 0xFF3A40;
+                } else if (blip.colorCode() == SnowHunterMinimapScanS2CPacket.COLOR_NEUTRAL_KILLER_PURPLE) {
+                    baseR = 0.80f; baseG = 0.34f; baseB = 1.00f; bracketRgb = 0xCC58FF;
+                } else {
+                    baseR = 0.22f; baseG = 0.95f; baseB = 0.46f; bracketRgb = 0x42F57E;
+                }
+
+                // 柔和阵营色外晕
                 drawFilledDiscAt(matrix, sx, sy, 4.6f + 1.4f * pingT,
-                        1.00f, 0.14f, 0.16f, (0.24f + 0.30f * pingT) * alpha);
+                        baseR, baseG, baseB, (0.24f + 0.30f * pingT) * alpha);
 
                 if (pingT > 0.01f) {
                     float pingR = 3.2f + (1.0f - pingT) * 6.5f;
                     drawCircularRingAt(matrix, sx, sy, Math.max(0.5f, pingR - 0.9f), pingR,
-                            1.00f, 0.28f, 0.26f, 0.85f * pingT);
+                            Math.min(1.0f, baseR + 0.15f), Math.min(1.0f, baseG + 0.15f), Math.min(1.0f, baseB + 0.15f),
+                            0.85f * pingT);
                     // 四角微型锁定框
                     int lx = Math.round(sx);
                     int ly = Math.round(sy);
                     int br = Math.round(3.6f + pingT * 2.2f);
                     int ba = Math.round(220 * pingT);
-                    int bCol = (ba << 24) | 0xFF3A3A;
+                    int bCol = (ba << 24) | bracketRgb;
                     g.fill(RenderType.guiOverlay(), lx - br, ly - br, lx - br + 2, ly - br + 1, bCol);
                     g.fill(RenderType.guiOverlay(), lx - br, ly - br, lx - br + 1, ly - br + 2, bCol);
                     g.fill(RenderType.guiOverlay(), lx + br - 1, ly - br, lx + br + 1, ly - br + 1, bCol);
@@ -354,25 +393,28 @@ public final class SnowHunterMinimapHud {
                 }
 
                 double dy = blip.y() - selfY;
-                float redR = 1.00f;
-                float redG = 0.14f + 0.50f * pingT;
-                float redB = 0.16f + 0.42f * pingT;
+                float blipR = Mth.lerp(pingT * 0.48f, baseR, 1.0f);
+                float blipG = Mth.lerp(pingT * 0.48f, baseG, 1.0f);
+                float blipB = Mth.lerp(pingT * 0.48f, baseB, 1.0f);
+                float coreR = Mth.lerp(0.65f, baseR, 1.0f);
+                float coreG = Mth.lerp(0.65f, baseG, 1.0f);
+                float coreB = Mth.lerp(0.65f, baseB, 1.0f);
 
                 if (dy > HEIGHT_THRESHOLD) {
-                    // 目标在上方：红色正三角 ▲
-                    drawTriangle(matrix, sx, sy, 4.1f, true, 0.10f, 0.01f, 0.02f, 0.88f * alpha);
-                    drawTriangle(matrix, sx, sy, 3.1f, true, redR, redG, redB, 0.99f * alpha);
-                    drawFilledDiscAt(matrix, sx, sy + 0.35f, 0.85f, 1.0f, 0.78f, 0.76f, 0.78f * alpha);
+                    // 目标在上方：阵营色正三角 ▲
+                    drawTriangle(matrix, sx, sy, 4.1f, true, 0.04f, 0.06f, 0.08f, 0.88f * alpha);
+                    drawTriangle(matrix, sx, sy, 3.1f, true, blipR, blipG, blipB, 0.99f * alpha);
+                    drawFilledDiscAt(matrix, sx, sy + 0.35f, 0.85f, coreR, coreG, coreB, 0.82f * alpha);
                 } else if (dy < -HEIGHT_THRESHOLD) {
-                    // 目标在脚下：红色倒三角 ▼
-                    drawTriangle(matrix, sx, sy, 4.1f, false, 0.10f, 0.01f, 0.02f, 0.88f * alpha);
-                    drawTriangle(matrix, sx, sy, 3.1f, false, redR, redG, redB, 0.99f * alpha);
-                    drawFilledDiscAt(matrix, sx, sy - 0.35f, 0.85f, 1.0f, 0.78f, 0.76f, 0.78f * alpha);
+                    // 目标在脚下：阵营色倒三角 ▼
+                    drawTriangle(matrix, sx, sy, 4.1f, false, 0.04f, 0.06f, 0.08f, 0.88f * alpha);
+                    drawTriangle(matrix, sx, sy, 3.1f, false, blipR, blipG, blipB, 0.99f * alpha);
+                    drawFilledDiscAt(matrix, sx, sy - 0.35f, 0.85f, coreR, coreG, coreB, 0.82f * alpha);
                 } else {
-                    // 同水平面：红色圆形 ●
-                    drawFilledDiscAt(matrix, sx, sy, 3.3f, 0.10f, 0.01f, 0.02f, 0.86f * alpha);
-                    drawFilledDiscAt(matrix, sx, sy, 2.4f, redR, redG, redB, 0.99f * alpha);
-                    drawFilledDiscAt(matrix, sx, sy, 0.85f, 1.0f, 0.78f, 0.76f, 0.78f * alpha);
+                    // 同水平面：阵营色圆形 ●
+                    drawFilledDiscAt(matrix, sx, sy, 3.3f, 0.04f, 0.06f, 0.08f, 0.86f * alpha);
+                    drawFilledDiscAt(matrix, sx, sy, 2.4f, blipR, blipG, blipB, 0.99f * alpha);
+                    drawFilledDiscAt(matrix, sx, sy, 0.85f, coreR, coreG, coreB, 0.82f * alpha);
                 }
             }
         }
@@ -393,21 +435,9 @@ public final class SnowHunterMinimapHud {
         drawCenteredGlyph(g, mc, "S", cx + southX, cy + southY, 0x996EB6CC, false);
         drawCenteredGlyph(g, mc, "W", cx + westX, cy + westY, 0x996EB6CC, false);
 
-        // 15. 顶部微缩战术标题铭牌（与右下角 HUD 同色系）
-        String topTag = waveActive ? "SCAN" : "RADAR";
-        int topTagW = mc.font.width(topTag);
-        int topPillW = topTagW + 14;
-        int topPillH = 10;
-        int topPillX = Math.round(cx) - topPillW / 2;
-        int topPillY = Math.round(cy - RADAR_RADIUS - 13.5f);
-        g.fill(RenderType.guiOverlay(), topPillX, topPillY, topPillX + topPillW, topPillY + topPillH, 0xC807111A);
-        g.fill(RenderType.guiOverlay(), topPillX, topPillY, topPillX + topPillW, topPillY + 1, 0xAA4ECDF0);
-        float ledPulse = 0.45f + 0.55f * Mth.sin(now * 0.008f);
-        int ledCol = waveActive
-                ? 0xFFFFFFFF
-                : ((Math.round(255 * ledPulse) << 24) | 0x4CE8FF);
-        g.fill(RenderType.guiOverlay(), topPillX + 3, topPillY + 3, topPillX + 6, topPillY + 6, ledCol);
-        g.drawString(mc.font, topTag, topPillX + 9, topPillY + 1, waveActive ? 0xFFEFFFFF : 0xFF9BE6F8, false);
+        // 15. 顶部遥测信息铭牌：Wi-Fi 信号图标 + 实时距雷达格数 + 当前扫描周期（5s / 7s / 10s）
+        int signalLevel = comp != null ? comp.getRadarSignalLevel(self) : 3;
+        renderRadarTelemetryHeader(g, mc, cx, cy, now, waveActive, false, radarDist, periodSec, signalLevel);
 
         // 16. 底部精致遥测信息栏（量程 + 4 档能量格 + 下次扫描倒计时 + 侦测人数）
         String rangeText = activeRange + "m";
@@ -453,12 +483,12 @@ public final class SnowHunterMinimapHud {
         g.drawString(mc.font, timerText, pillX + pillW - timerW - 5, pillY + 3,
                 waveActive ? 0xFFFFFFFF : 0xFF8CDDF4, false);
 
-        // 若当前侦测到目标，在圆盘右上外角点亮紧凑红点计数徽章
+        // 若当前侦测到目标，在圆盘右上外缘点亮紧凑红点计数徽章（避开顶部遥测铭牌）
         if (visibleCount > 0) {
             String cntText = String.valueOf(visibleCount);
             int badgeW = mc.font.width(cntText) + 11;
-            int badgeX = Math.round(cx + RADAR_RADIUS - badgeW + 6.0f);
-            int badgeY = Math.round(cy - RADAR_RADIUS - 7.0f);
+            int badgeX = Math.round(cx + RADAR_RADIUS - badgeW + 10.0f);
+            int badgeY = Math.round(cy - RADAR_RADIUS + 2.0f);
             g.fill(RenderType.guiOverlay(), badgeX, badgeY, badgeX + badgeW, badgeY + 10, 0xCC1B0609);
             g.fill(RenderType.guiOverlay(), badgeX, badgeY, badgeX + badgeW, badgeY + 1, 0xCCFF4248);
             g.fill(RenderType.guiOverlay(), badgeX + 3, badgeY + 3, badgeX + 6, badgeY + 6, 0xFFFF3438);
@@ -471,6 +501,196 @@ public final class SnowHunterMinimapHud {
         int gx = Math.round(x) - mc.font.width(glyph) / 2;
         int gy = Math.round(y) - 4;
         g.drawString(mc.font, glyph, gx, gy, color, shadow);
+    }
+
+    /**
+     * 绘制雷达圆盘顶部的实时遥测铭牌：
+     * 左侧展示类 Wi-Fi 信号等级图标（3格≤50m / 2格50~100m / 1格100~150m / 0格失联），
+     * 右侧展示「距雷达 XXm | 周期 Ns」（雷达锁定时额外提示 LOCK）。
+     */
+    private static void renderRadarTelemetryHeader(GuiGraphics g, Minecraft mc,
+            float cx, float cy, long now, boolean flashActive, boolean lockMode,
+            double radarDist, int periodSec, int signalLevel) {
+        int distInt = radarDist >= 0.0D ? (int) Math.round(radarDist) : 0;
+        String distText = "距雷达 " + distInt + "m";
+        String sepText = " | ";
+        String periodText = lockMode ? ("LOCK · " + periodSec + "s") : ("周期 " + periodSec + "s");
+
+        int distColor;
+        if (signalLevel <= 0) {
+            distColor = 0xFFFF464E;
+        } else if (signalLevel >= 3) {
+            distColor = 0xFF7BE8FF;
+        } else if (signalLevel == 2) {
+            distColor = 0xFFFFD466;
+        } else {
+            distColor = 0xFFFF8855;
+        }
+        int periodColor = lockMode ? 0xFFFFD89A : (flashActive ? 0xFFFFFFFF : 0xFFB8EEFF);
+
+        int wifiSlotW = 14;
+        int distW = mc.font.width(distText);
+        int sepW = mc.font.width(sepText);
+        int periodW = mc.font.width(periodText);
+        int pillW = wifiSlotW + distW + sepW + periodW + 10;
+        int pillH = 12;
+        int pillX = Math.max(4, Math.round(cx) - pillW / 2);
+        int pillY = Math.round(cy - RADAR_RADIUS - 16.0f);
+
+        int bgCol = lockMode ? 0xD41B0709 : 0xCC07111A;
+        int topBorder = lockMode ? 0xDDFF5A42 : 0xBB4ECDF0;
+        g.fill(RenderType.guiOverlay(), pillX, pillY, pillX + pillW, pillY + pillH, bgCol);
+        g.fill(RenderType.guiOverlay(), pillX, pillY, pillX + pillW, pillY + 1, topBorder);
+        g.fill(RenderType.guiOverlay(), pillX, pillY + pillH - 1, pillX + pillW, pillY + pillH,
+                lockMode ? 0x66B8382A : 0x662B6F85);
+
+        // 左侧类 Wi-Fi 信号强度图标
+        drawWifiSignalIcon(g, pillX + 8.5f, pillY + 9.4f, signalLevel, flashActive);
+
+        int tx = pillX + wifiSlotW + 4;
+        int ty = pillY + 2;
+        g.drawString(mc.font, distText, tx, ty, distColor, false);
+        g.drawString(mc.font, sepText, tx + distW, ty, 0x886E8898, false);
+        g.drawString(mc.font, periodText, tx + distW + sepW, ty, periodColor, false);
+    }
+
+    /**
+     * 绘制矢量 Wi-Fi 扇形信号等级图标（底部圆点 + 3 级同心上扬弧线；0 级时带红色斜杠断连标记）。
+     *
+     * @param baseX 图标底部圆点中心 X
+     * @param baseY 图标底部圆点中心 Y
+     * @param level 信号等级：3=满格(≤50m), 2=中格(50~100m), 1=弱格(100~150m), 0=失联(>150m或黑入)
+     */
+    private static void drawWifiSignalIcon(GuiGraphics g, float baseX, float baseY, int level, boolean flash) {
+        float activeR, activeG, activeB;
+        if (level >= 3) {
+            activeR = 0.36f; activeG = 0.92f; activeB = 1.00f; // 满格：冰青
+        } else if (level == 2) {
+            activeR = 1.00f; activeG = 0.83f; activeB = 0.38f; // 中格：琥珀黄
+        } else if (level == 1) {
+            activeR = 1.00f; activeG = 0.52f; activeB = 0.30f; // 弱格：橙红
+        } else {
+            activeR = 1.00f; activeG = 0.24f; activeB = 0.28f; // 断连：警报红
+        }
+        if (flash && level > 0) {
+            activeR = Mth.lerp(0.45f, activeR, 1.0f);
+            activeG = Mth.lerp(0.45f, activeG, 1.0f);
+            activeB = Mth.lerp(0.45f, activeB, 1.0f);
+        }
+
+        g.pose().pushPose();
+        g.pose().translate(baseX, baseY, 0.0f);
+        Matrix4f mat = g.pose().last().pose();
+
+        // 底部信号发射点
+        if (level > 0) {
+            drawFilledDiscAt(mat, 0.0f, 0.0f, 1.15f, activeR, activeG, activeB, 0.98f);
+        } else {
+            drawFilledDiscAt(mat, 0.0f, 0.0f, 1.10f, 0.85f, 0.20f, 0.24f, 0.45f);
+        }
+
+        // 3 级上扬扇形弧（居中于 -90°，展开 ±46°）
+        float[] radii = { 2.75f, 4.75f, 6.75f };
+        for (int i = 0; i < 3; i++) {
+            boolean lit = level >= (i + 1);
+            float r = lit ? activeR : (level == 0 ? 0.85f : 0.45f);
+            float gr = lit ? activeG : (level == 0 ? 0.20f : 0.56f);
+            float b = lit ? activeB : (level == 0 ? 0.24f : 0.65f);
+            float a = lit ? 0.96f : 0.26f;
+            drawWifiArc(mat, radii[i] - 0.55f, radii[i] + 0.55f, r, gr, b, a);
+        }
+
+        // 0 级断连：红色斜杠穿过 Wi-Fi 图标
+        if (level <= 0) {
+            drawLine(mat, -4.6f, -6.4f, 4.6f, 0.9f, 1.15f, 1.00f, 0.22f, 0.26f, 0.96f);
+        }
+
+        g.pose().popPose();
+    }
+
+    /** 绘制向上开口的 Wi-Fi 扇形弧段（角度区间 [-136°, -44°]）。 */
+    private static void drawWifiArc(Matrix4f matrix, float innerR, float outerR,
+            float r, float g, float b, float a) {
+        if (a <= 0.005f || outerR <= innerR) {
+            return;
+        }
+        int segs = 12;
+        float startAng = (float) Math.toRadians(-136.0);
+        float endAng = (float) Math.toRadians(-44.0);
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        RenderSystem.setShader(GameRenderer::getPositionColorShader);
+        BufferBuilder buf = Tesselator.getInstance().begin(VertexFormat.Mode.TRIANGLE_STRIP, DefaultVertexFormat.POSITION_COLOR);
+        for (int i = 0; i <= segs; i++) {
+            float t = i / (float) segs;
+            float ang = Mth.lerp(t, startAng, endAng);
+            float cos = Mth.cos(ang);
+            float sin = Mth.sin(ang);
+            buf.addVertex(matrix, cos * outerR, sin * outerR, 0.0f).setColor(r, g, b, a);
+            buf.addVertex(matrix, cos * innerR, sin * innerR, 0.0f).setColor(r, g, b, a);
+        }
+        MeshData mesh = buf.build();
+        if (mesh != null) {
+            BufferUploader.drawWithShader(mesh);
+        }
+    }
+
+    /**
+     * 当警卫/平民阵营玩家用准星瞄准无线电雷达实体时，在准星下方显示拆毁提示。
+     */
+    private static void renderRadarCrosshairHint(GuiGraphics g, Minecraft mc, LocalPlayer self) {
+        if (mc.screen != null || SREClient.gameComponent == null) {
+            return;
+        }
+        var role = SREClient.gameComponent.getRole(self);
+        if (role == null) {
+            return;
+        }
+        boolean isGoodTeam = role.isInnocent() || role.isVigilanteTeam();
+        if (!isGoodTeam || role.canUseKiller() || role.isNeutralForKiller()) {
+            return;
+        }
+        if (!isAimingAtRadioRadar(mc, self, 6.5D)) {
+            return;
+        }
+        Component hint = Component.translatable("hud.noellesroles.snow_hunter.radar_crosshair_hint");
+        int textW = mc.font.width(hint);
+        int padX = 7;
+        int padY = 3;
+        int boxW = textW + padX * 2;
+        int boxH = mc.font.lineHeight + padY * 2;
+        int bx = (g.guiWidth() - boxW) / 2;
+        int by = g.guiHeight() / 2 + 16;
+
+        g.fill(RenderType.guiOverlay(), bx, by, bx + boxW, by + boxH, 0xC60A1018);
+        g.fill(RenderType.guiOverlay(), bx, by, bx + boxW, by + 1, 0xDDFFB84D);
+        g.fill(RenderType.guiOverlay(), bx, by + boxH - 1, bx + boxW, by + boxH, 0x77FFB84D);
+        g.drawString(mc.font, hint, bx + padX, by + padY, 0xFFFFE5A0, true);
+    }
+
+    private static boolean isAimingAtRadioRadar(Minecraft mc, LocalPlayer self, double maxRange) {
+        if (mc.crosshairPickEntity instanceof RadioRadarEntity radar && !radar.isRemoved()) {
+            return true;
+        }
+        if (mc.level == null) {
+            return false;
+        }
+        Vec3 eye = self.getEyePosition(1.0F);
+        Vec3 look = self.getViewVector(1.0F);
+        Vec3 end = eye.add(look.scale(maxRange));
+        HitResult blockHit = mc.level.clip(new ClipContext(
+                eye, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, self));
+        double reachSq = maxRange * maxRange;
+        if (blockHit.getType() != HitResult.Type.MISS) {
+            reachSq = blockHit.getLocation().distanceToSqr(eye);
+            end = blockHit.getLocation();
+        }
+        AABB box = self.getBoundingBox().expandTowards(look.scale(maxRange)).inflate(1.0D);
+        EntityHitResult entityHit = ProjectileUtil.getEntityHitResult(
+                self, eye, end, box,
+                e -> e instanceof RadioRadarEntity && !e.isRemoved() && e.isPickable(),
+                reachSq);
+        return entityHit != null && entityHit.getEntity() instanceof RadioRadarEntity;
     }
 
     /**
@@ -718,18 +938,12 @@ public final class SnowHunterMinimapHud {
         drawCenteredGlyph(g, mc, "S", rcx + southX, rcy + southY, 0x99D89688, false);
         drawCenteredGlyph(g, mc, "W", rcx + westX, rcy + westY, 0x99D89688, false);
 
-        // 13. 顶部锁定铭牌（"LOCK"）
-        String topTag = "LOCK";
-        int topTagW = mc.font.width(topTag);
-        int topPillW = topTagW + 14;
-        int topPillH = 10;
-        int topPillX = Math.round(rcx) - topPillW / 2;
-        int topPillY = Math.round(rcy - RADAR_RADIUS - 13.5f);
-        g.fill(RenderType.guiOverlay(), topPillX, topPillY, topPillX + topPillW, topPillY + topPillH, 0xD41B0709);
-        g.fill(RenderType.guiOverlay(), topPillX, topPillY, topPillX + topPillW, topPillY + 1, 0xDDFF5A42);
-        int ledCol = pulseBurst > 0.25f ? 0xFFFFFFFF : 0xFFFF3A3E;
-        g.fill(RenderType.guiOverlay(), topPillX + 3, topPillY + 3, topPillX + 6, topPillY + 6, ledCol);
-        g.drawString(mc.font, topTag, topPillX + 9, topPillY + 1, 0xFFFFE2B0, false);
+        // 13. 顶部锁定遥测铭牌（Wi-Fi 信号图标 + 距雷达格数与周期）
+        double lockRadarDist = comp != null ? comp.getDistanceToDeployedRadar(self) : -1.0D;
+        int lockPeriodSec = Math.max(1, Math.round(
+                (comp != null ? comp.currentScanIntervalTicks : SnowHunterPlayerComponent.MINIMAP_SCAN_INTERVAL_NEAR) / 20.0f));
+        int lockSignalLevel = comp != null ? comp.getRadarSignalLevel(self) : 3;
+        renderRadarTelemetryHeader(g, mc, rcx, rcy, now, pulseBurst > 0.25f, true, lockRadarDist, lockPeriodSec, lockSignalLevel);
 
         // 14. 底部遥测栏（量程 + 红金能量格 + 雷达锁定剩余时间）
         String rangeText = activeRange + "m";
@@ -760,12 +974,12 @@ public final class SnowHunterMinimapHud {
         g.drawString(mc.font, timerText, pillX + pillW - timerW - 5, pillY + 3,
                 warnT > 0.35f ? 0xFFFF4A52 : 0xFFFFD268, false);
 
-        // 右上角锁定目标总数徽章
+        // 右上外缘锁定目标总数徽章（避开顶部遥测铭牌）
         if (lockCount > 0) {
             String cntText = String.valueOf(lockCount);
             int badgeW = mc.font.width(cntText) + 11;
-            int badgeX = Math.round(rcx + RADAR_RADIUS - badgeW + 6.0f);
-            int badgeY = Math.round(rcy - RADAR_RADIUS - 7.0f);
+            int badgeX = Math.round(rcx + RADAR_RADIUS - badgeW + 10.0f);
+            int badgeY = Math.round(rcy - RADAR_RADIUS + 2.0f);
             g.fill(RenderType.guiOverlay(), badgeX, badgeY, badgeX + badgeW, badgeY + 10, 0xD222080A);
             g.fill(RenderType.guiOverlay(), badgeX, badgeY, badgeX + badgeW, badgeY + 1, 0xDDFF9A42);
             g.fill(RenderType.guiOverlay(), badgeX + 3, badgeY + 3, badgeX + 6, badgeY + 6, 0xFFFFC84A);
@@ -881,9 +1095,9 @@ public final class SnowHunterMinimapHud {
         g.drawString(mc.font, offText, pillX + pillW - offW - 5, pillY + 3, 0xFFFFD24A, false);
     }
 
-    /** 被黑客黑入时的红警干扰失联雷达盘面（显示醒目红字 "Signal Lost"） */
+    /** 被黑客黑入或距雷达实体超出 150 格时的红警失联雷达盘面（显示醒目红字 "SIGNAL LOST" + 0 格 Wi-Fi 断连图标） */
     private static void renderSignalLostRadar(GuiGraphics g, Minecraft mc, float cx, float cy, long now,
-            int activeRange, int activeTier, int unlockedTier) {
+            int activeRange, int activeTier, int unlockedTier, double radarDist, boolean outOfRange) {
         float alarmPulse = 0.5f + 0.5f * Mth.sin((now % 900L) / 900.0f * Mth.TWO_PI);
 
         g.pose().pushPose();
@@ -946,8 +1160,8 @@ public final class SnowHunterMinimapHud {
 
         g.pose().popPose();
 
-        // 中央醒目红字 "Signal Lost"（带暗红底带与脉冲高亮，确保清晰醒目）
-        String lostText = "Signal Lost";
+        // 中央醒目红字 "SIGNAL LOST"（带暗红底带与脉冲高亮，确保清晰醒目）
+        String lostText = "SIGNAL LOST";
         int lostW = mc.font.width(lostText);
         int bandHalfW = Math.min(Math.round(RADAR_RADIUS - 4.0f), lostW / 2 + 6);
         int icx = Math.round(cx);
@@ -959,18 +1173,20 @@ public final class SnowHunterMinimapHud {
         int lostCol = (textAlpha << 24) | 0xFF2E36;
         g.drawString(mc.font, lostText, icx - lostW / 2, icy - 4, lostCol, true);
 
-        // 顶部红警铭牌
-        String topTag = "OFFLINE";
+        // 顶部红警遥测铭牌（Wi-Fi 0 格断连图标 + 距雷达格数 + 断连状态）
+        int distInt = radarDist >= 0.0D ? (int) Math.round(radarDist) : 0;
+        String topTag = outOfRange ? ("距雷达 " + distInt + "m | >150m") : ("距雷达 " + distInt + "m | OFFLINE");
+        int wifiSlotW = 14;
         int topTagW = mc.font.width(topTag);
-        int topPillW = topTagW + 14;
-        int topPillH = 10;
-        int topPillX = icx - topPillW / 2;
-        int topPillY = Math.round(cy - RADAR_RADIUS - 13.5f);
+        int topPillW = wifiSlotW + topTagW + 10;
+        int topPillH = 12;
+        int topPillX = Math.max(4, icx - topPillW / 2);
+        int topPillY = Math.round(cy - RADAR_RADIUS - 16.0f);
         g.fill(RenderType.guiOverlay(), topPillX, topPillY, topPillX + topPillW, topPillY + topPillH, 0xD41B0508);
         g.fill(RenderType.guiOverlay(), topPillX, topPillY, topPillX + topPillW, topPillY + 1, 0xCCFF3840);
-        int ledCol = ((Math.round(255 * (0.35f + 0.65f * alarmPulse)) << 24) | 0xFF2E36);
-        g.fill(RenderType.guiOverlay(), topPillX + 3, topPillY + 3, topPillX + 6, topPillY + 6, ledCol);
-        g.drawString(mc.font, topTag, topPillX + 9, topPillY + 1, 0xFFFF6E74, false);
+        g.fill(RenderType.guiOverlay(), topPillX, topPillY + topPillH - 1, topPillX + topPillW, topPillY + topPillH, 0x66A8222A);
+        drawWifiSignalIcon(g, topPillX + 8.5f, topPillY + 9.4f, 0, alarmPulse > 0.65f);
+        g.drawString(mc.font, topTag, topPillX + wifiSlotW + 4, topPillY + 2, 0xFFFF7A80, false);
 
         // 底部遥测栏（红警失联样式）
         String rangeText = activeRange + "m";

@@ -120,6 +120,12 @@ public class RadioRadarEntity extends Entity implements GeoEntity, GunTarget {
         return false;
     }
 
+    /** 扩大客户端渲染距离（256 格），确保雪原猎手/杀手/杀手中立开启直觉时远距离也能透视到雷达轮廓。 */
+    @Override
+    public boolean shouldRenderAtSqrDistance(double distance) {
+        return distance < 256.0D * 256.0D;
+    }
+
     @Override
     public void tick() {
         super.tick();
