@@ -995,7 +995,8 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
                 if (!metaNoteRecorded[0] && (erasedRound ? erased : peacefulPlayers.isEmpty() || peace)) {
                     metaNoteRecorded[0] = CharaReplay.recordRoundMetaNote(level, d, erased, peace);
                 }
-                String recap = lobbyLine(d, erased, peace);
+                String recap = erased && !d.firstSavedName.isEmpty() ? "lobby_first_save"
+                        : erased && d.refusedErase ? "lobby_refused_erase" : lobbyLine(d, erased, peace);
                 CharaPackets.say(p, recap);
                 if (recap.equals("lobby_peace") && d.notebook.hesitations > 0) CharaPackets.say(p, "memory.peace");
                 if (peace && !d.peaceShown) {

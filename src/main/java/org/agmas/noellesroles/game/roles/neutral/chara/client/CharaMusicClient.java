@@ -134,7 +134,7 @@ public final class CharaMusicClient {
         boolean meta = CharaClientArchive.isSoulless() && !blocked
                 && (client.screen instanceof MailboxScreen mail && mail.isViewingGhostMail()
                 || client.screen instanceof RoleIntroduceScreen intro && intro.isVoidAmbienceActive());
-        float voidVolume = !enabled ? 0 : choice ? (CharaClientConfig.full() ? .48F : .30F)
+        float voidVolume = !enabled ? 0 : choice ? 0
                 : meta ? (CharaClientConfig.full() ? .22F : .14F) : 0;
         float nobodyVolume = 0;
         if (enabled && active && !blocked && !choice && !settlement(client) && voidVolume == 0 && pacifistTrack == null) {

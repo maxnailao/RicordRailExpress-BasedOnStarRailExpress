@@ -208,7 +208,7 @@ public final class CharaAfterlife {
         (judge ? CharaSprite.HEART_BLUE : CharaSprite.HEART).draw(g, 0, x, y, scale);
     }
 
-    private static void whiteHeart(GuiGraphics g, int x, int y, float scale) {
+    static void whiteHeart(GuiGraphics g, int x, int y, float scale) {
         g.pose().pushPose();
         g.pose().translate(x, y, 0);
         g.pose().scale(scale, scale, 1);
@@ -239,20 +239,6 @@ public final class CharaAfterlife {
     }
 
     static boolean won() { return won; }
-
-    static boolean erased(GuiGraphics g, long age) {
-        if (!won || !CharaClientConfig.enabled() || age > 3200 || Minecraft.getInstance().player == null) return false;
-        String name = Minecraft.getInstance().player.getScoreboardName();
-        int x = g.guiWidth() / 2, y = g.guiHeight() / 2;
-        g.fill(0, 0, x * 2 + 1, y * 2 + 1, 0xFF000000);
-        if (age < 350) whiteHeart(g, x, y, 1 - age / 350F);
-        else {
-            int cut = Math.clamp((int)((age - 900) * name.length() / 950), 0, name.length());
-            center(g, name.substring(0, name.length() - cut) + "_".repeat(cut), x, y - 10, RED);
-            if (age > 1950) typed(g, text("erased"), x, y + 15, age - 1950, -1);
-        }
-        return true;
-    }
 
     private static void typed(GuiGraphics g, String raw, int x, int y, long elapsed, int color) {
         center(g, raw.substring(0, Math.clamp((int)(elapsed / 32), 0, raw.length())), x, y, color);

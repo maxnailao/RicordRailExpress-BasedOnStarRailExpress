@@ -33,3 +33,15 @@ abstract class CharaAfterlifeTipMixin {
         if (CharaAfterlife.active()) ci.cancel();
     }
 }
+
+/** 抉择与案卷使用全屏黑幕，配方等原版提示留到返回大厅后显示。 */
+@Mixin(net.minecraft.client.gui.components.toasts.ToastComponent.class)
+abstract class CharaEndingToastMixin {
+    @Inject(method = "render", at = @At("HEAD"), cancellable = true)
+    private void chara$holdNotifications(net.minecraft.client.gui.GuiGraphics graphics, CallbackInfo ci) {
+        var screen = net.minecraft.client.Minecraft.getInstance().screen;
+        if (screen instanceof org.agmas.noellesroles.game.roles.neutral.chara.client.CharaEraseChoiceScreen
+                || screen instanceof io.wifi.starrailexpress.client.gui.settlement.RoundSettlementScreen desk && desk.erased())
+            ci.cancel();
+    }
+}

@@ -365,6 +365,14 @@ public final class CharaHud {
                 (packet, ctx) -> CharaClientArchive.receive(packet));
         EntityRendererRegistry.register(ModEntities.SAVE_STAR, SaveStarEntityRenderer::new);
         ClientPlayNetworking.registerGlobalReceiver(CharaPackets.State.ID, (packet, ctx) -> {
+            if (packet.data().getBoolean("eraseHandoff")) {
+                if (ctx.client().screen instanceof CharaEraseChoiceScreen screen) screen.handoff();
+                return;
+            }
+            if (packet.data().contains("finaleLoads")) {
+                CharaEraseChoiceScreen.remember(packet.data());
+                return;
+            }
             if (packet.data().contains("afterlife")) {
                 CharaAfterlife.receive(packet.data());
                 return;
@@ -455,7 +463,8 @@ public final class CharaHud {
                 (packet, ctx) -> {
                     if (packet.scene() == CharaPackets.Scene.ERASE || packet.scene() == CharaPackets.Scene.CLEAR) {
                         CharaAfterlife.endWait();
-                        if (ctx.client().screen instanceof CharaEraseChoiceScreen) ctx.client().setScreen(null);
+                        if (ctx.client().screen instanceof CharaEraseChoiceScreen screen && !screen.handingOff())
+                            ctx.client().setScreen(null);
                     }
                     if (packet.scene() == CharaPackets.Scene.WAIT && CharaAfterlife.won()) {
                         CharaAfterlife.waitForErase();
@@ -572,7 +581,9 @@ public final class CharaHud {
                 CharaScreenSensor.onScreenOpened(screen);
                 net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.afterRender(screen).register(
                         (rendered, graphics, mouseX, mouseY, partialTick) -> {
-                            if (CharaAfterlife.active() || CharaAfterlife.won() && rendered instanceof CharaEraseChoiceScreen) return;
+                            if (CharaAfterlife.active() || rendered instanceof CharaEraseChoiceScreen
+                                    || rendered instanceof io.wifi.starrailexpress.client.gui.settlement.RoundSettlementScreen desk
+                                    && desk.erased()) return;
                             if (CharaCombatOverlay.erasing()) CharaCombatOverlay.render(graphics, client.font);
                             else {
                                 CharaDialogueOverlay.renderOverScreen(rendered, graphics, mouseX, mouseY);

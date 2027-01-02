@@ -12,7 +12,33 @@ import static org.agmas.noellesroles.game.roles.neutral.chara.client.CharaClient
 
 public final class CharaEraseChoiceScreen extends Screen {
     private final boolean preview, deciding;
-    private long opened, chosen, revealed, lastHeartbeat;
+    private long opened, chosen, revealed;
+    private boolean upgraded, handingOff;
+    void handoff() { handingOff = true; }
+    boolean handingOff() { return handingOff; }
+    private final boolean victim = CharaAfterlife.won();
+    private record History(boolean hijack, String firstSavedName, int loads) {
+        String line() {
+            if (hijack) return "hijack";
+            if (!firstSavedName.isEmpty()) return "saved";
+            return loads >= 2 ? "loads" : loads == 0 ? "never" : "";
+        }
+    }
+
+    private static History pendingHistory;
+    private final History history;
+
+    static void remember(net.minecraft.nbt.CompoundTag data) {
+        pendingHistory = new History(data.getBoolean("hijack"), data.getString("firstSavedName"),
+                data.getInt("finaleLoads"));
+    }
+
+    boolean hijacked() { return history != null && history.hijack(); }
+
+    public boolean preview() { return preview; }
+    public boolean victim() { return victim; }
+    public boolean refused() { return refused; }
+    public boolean deciding() { return deciding; }
     private boolean refused, sent, stingPlayed, cutPlayed;
     private static final int CUT_DURATION = 880;
 
@@ -26,7 +52,7 @@ public final class CharaEraseChoiceScreen extends Screen {
     }
 
     private boolean cinematic() {
-        return !preview && revealed == 0 && chosen == 0 && CharaClientConfig.full();
+        return deciding && !preview && revealed == 0 && chosen == 0 && CharaEraseTheater.full();
     }
 
     private void lastCut(GuiGraphics g, float t) {
@@ -76,12 +102,17 @@ public final class CharaEraseChoiceScreen extends Screen {
         super(text("contract"));
         this.preview = preview;
         this.deciding = deciding;
+        history = deciding && !preview ? pendingHistory : null;
+        pendingHistory = null;
     }
 
     @Override protected void init() {
         if (opened == 0) {
             opened = Util.getMillis();
-            line = text(deciding ? "greet" : "wait_choice", minecraft.player.getScoreboardName()).getString();
+            String memory = history == null ? "" : history.line();
+            line = msg("greet") + (!memory.isEmpty() ? "\n" + msg(memory) : "")
+                    + "\n" + msg("end");
+            if (!deciding) silence();
         }
         if (!deciding || chosen != 0) return;
         addRenderableWidget(new Choice(0, "erase_button", button -> choose(false)));
@@ -90,13 +121,14 @@ public final class CharaEraseChoiceScreen extends Screen {
 
     private boolean skip() {
         if (!deciding || chosen != 0 || revealed != 0) return false;
+        if (Util.getMillis() - opened < intro()) return true;
         typed = CharaFont.plain(line).length();
         revealed = Util.getMillis();
         return true;
     }
 
     @Override public boolean mouseClicked(double x, double y, int button) {
-        return skip() || super.mouseClicked(x, y, button);
+        return chosen != 0 || skip() || super.mouseClicked(x, y, button);
     }
 
     private void choose(boolean refuse) {
@@ -104,12 +136,13 @@ public final class CharaEraseChoiceScreen extends Screen {
         chosen = Util.getMillis();
         refused = refuse;
         stingPlayed = false;
-        line = text(refuse ? "rebuke" : "partner").getString();
+        if (!preview) send(refuse ? CharaPackets.SoulAction.REFUSE_ERASE : CharaPackets.SoulAction.ACCEPT_ERASE);
         typed = 0;
         clearWidgets();
     }
 
     @Override public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (chosen != 0) return true;
         if (deciding && chosen == 0) {
             if (keyCode == GLFW.GLFW_KEY_LEFT || keyCode == GLFW.GLFW_KEY_A
                     || keyCode == GLFW.GLFW_KEY_RIGHT || keyCode == GLFW.GLFW_KEY_D) {
@@ -131,16 +164,26 @@ public final class CharaEraseChoiceScreen extends Screen {
         return super.keyPressed(keyCode, scanCode, modifiers);
     }
 
+    private int intro() { return (preview || !CharaEraseTheater.full() ? 0 : CUT_DURATION) + 1200; }
+
+    private String msg(String key) { return text("finale." + key).getString(); }
+
+    private void silence() {
+        var sounds = minecraft.getSoundManager();
+        for (var source : net.minecraft.sounds.SoundSource.values())
+            if (source != net.minecraft.sounds.SoundSource.MASTER && source != net.minecraft.sounds.SoundSource.VOICE)
+                sounds.stop(null, source);
+    }
+
     @Override public void tick() {
         long now = Util.getMillis();
-        if (chosen != 0 && refused && !stingPlayed && now - chosen >= 1050) {
+        if (chosen != 0 && refused && !stingPlayed && now - chosen >= 3440) {
             stingPlayed = true;
-            if (CharaClientConfig.full()) sound(FEAR_STING);
+            if (CharaClientConfig.enabled()) sound(FEAR_STING);
         }
-        boolean answered = chosen != 0 && now - chosen >= (refused ? 2100 : 1650);
-        if (sent || !answered && !(preview && now - opened >= 14000)) return;
+        if (sent || !(chosen != 0 && now - chosen >= (refused ? 3550 : 2320)
+                || preview && chosen == 0 && now - opened >= 14000)) return;
         sent = true;
-        CharaCombatOverlay.holdBlackUntilErase();
         if (preview) {
             minecraft.setScreen(null);
             CharaCombatOverlay.previewErase();
@@ -166,7 +209,7 @@ public final class CharaEraseChoiceScreen extends Screen {
                 sound(UI_HOVER);
             }
             over = hovered;
-            boolean active = hovered || selectedIndex == index;
+            boolean active = selectedIndex == index;
             int labelWidth = font.width(getMessage());
             int centerX = getX() + width / 2;
             if (active) CharaSprite.HEART.draw(graphics, 0, centerX - labelWidth / 2F - 14, getY() + 14, .75F);
@@ -181,76 +224,100 @@ public final class CharaEraseChoiceScreen extends Screen {
     @Override public void render(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
         long now = Util.getMillis();
         long age = now - opened;
-        if (!deciding && CharaAfterlife.erased(graphics, age)) return;
+        if (!deciding) {
+            waiting(graphics, age);
+            return;
+        }
         boolean cut = cinematic();
         if (cut && age < CUT_DURATION) {
             lastCut(graphics, age / (float)CUT_DURATION);
             return;
         }
-        long elapsed = chosen == 0 ? Math.max(0, age - (cut ? CUT_DURATION : 450)) : now - chosen;
-        float entry = revealed != 0 || chosen != 0 ? 1 : Math.min(1, age / 450F);
-        entry *= entry * (3 - 2 * entry);
-        int cx = width / 2, cy = height / 2;
-        graphics.fill(0, 0, width, height, (int) (255 * entry) << 24);
-        if (sent || chosen != 0 && !refused && elapsed >= 1640) return;
-        if (entry < 1) {
-            int radius = (int) (cx * (1 - entry));
-            graphics.fill(cx - radius, cy, cx + radius, cy + 1, (int) (220 * Math.sin(entry * Math.PI)) << 24 | 0xFF1836);
+        if (!upgraded) {
+            upgraded = true;
+            silence();
+            if (CharaClientConfig.enabled()) sound(LEVEL_UP);
+        }
+        graphics.fill(0, 0, width, height, 0xFF000000);
+        int x = width / 2, y = height / 2;
+        if (chosen != 0) {
+            answer(graphics, now - chosen, x, y);
+            return;
+        }
+        long elapsed = age - intro();
+        float bloom = Math.clamp((elapsed + 1200) / 310F, 0, 1);
+        int rise = Math.round(Math.clamp((elapsed + 240) / 380F, 0, 1) * 34);
+        CharaSprite.HEART.draw(graphics, 0, x, y - rise, bloom * (2.3F + .12F * (float)Math.cos(age * .007)));
+        if (elapsed < 0) {
+            center(graphics, "LV 19 → LV 20", y + 26, 0xFFFF263E);
+            if (elapsed > -890) center(graphics, msg("quiet"), y + 42, -1);
             return;
         }
         String plain = CharaFont.plain(line);
-        int boxW = Math.min(410, width - 24);
-        int boxH = Math.max(46, font.wordWrapHeight(CharaFont.text(plain), boxW - 24) + 20);
-        int left = cx - boxW / 2, top = deciding ? height - boxH - 48 : cy - boxH / 2;
-        int y = deciding ? top / 2 : cy;
-        if (!deciding && now - lastHeartbeat >= 1050) {
-            lastHeartbeat = now;
-            CharaGenocideHud.sound(net.minecraft.sounds.SoundEvents.WARDEN_HEARTBEAT, .23F, .84F);
-        }
-        float beat = (float) Math.pow(.5 + .5 * Math.cos(now * .006), 6);
-        float power = chosen == 0 ? 0 : Math.min(1, elapsed / (refused ? 1900F : 1500F));
-        float tremor = refused && CharaClientConfig.full() && !io.wifi.starrailexpress.SREClientConfig.instance().disableScreenShake
-                ? power * power * 6 : 0;
-        graphics.pose().pushPose();
-        graphics.pose().translate(cx + tremor * Math.sin(now * .085), y + tremor * Math.cos(now * .094), 0);
-        for (int i = 0; i < 8; i++) {
-            graphics.pose().pushPose();
-            graphics.pose().mulPose(com.mojang.math.Axis.ZP.rotationDegrees(i * 45 + 9 * (i % 3)));
-            int length = (int) ((deciding ? 36 : cx + 14) + i * 5 + beat * 8 + (refused ? power * width : 0));
-            int color = (int) (38 + beat * 32 + power * 170) << 24 | 0xFF102C;
-            graphics.fill(16, 0, length / 2, 1, color);
-            graphics.fill(length / 2, 0, length / 2 + 1, 4, color);
-            graphics.fill(length / 2, 3, length, 4, color);
-            graphics.pose().popPose();
-        }
-        if (deciding) {
-            if (!refused) graphics.pose().scale(Math.max(.035F, 1 - power * power), 1 + power * 1.9F, 1);
-            var heart = refused ? CharaSprite.HEART_BREAK : CharaSprite.HEART;
-            float size = 2.4F + beat * .18F;
-            graphics.setColor(1, 1, 1, .18F + power * .65F);
-            heart.draw(graphics, 0, 0, 0, size + .35F);
-            float light = refused ? 0 : 1;
-            graphics.setColor(light, light, light, 1);
-            heart.draw(graphics, 0, 0, 0, size);
-            graphics.setColor(1, 1, 1, 1);
-            if (!refused && power > .8F) graphics.fill(-1, -21, 1, 21, (int) ((power - .8F) * 1275) << 24 | 0xFFF5EE);
-        }
-        graphics.pose().popPose();
-        if (refused && elapsed >= 1900) {
-            graphics.fill(0, 0, width, height, elapsed >= 2050 ? 0xEEFF1234 : 0xC0000000);
-            return;
-        }
-        int count = Math.min(plain.length(), (int) (elapsed / (chosen == 0 ? 22 : 16)));
-        if (chosen == 0 && revealed != 0) count = plain.length();
-        if (deciding && count > typed) CharaDialogueOverlay.voice(plain.charAt(count - 1), TXT_CHARA);
+        int count = revealed == 0 ? Math.min(plain.length(), (int)(elapsed / 32)) : plain.length();
+        if (count > typed) CharaDialogueOverlay.voice(plain.charAt(count - 1), TXT_CHARA);
         typed = count;
-        CharaSprite.box(graphics, left, top, boxW, boxH);
-        graphics.drawWordWrap(font, CharaFont.rich(line, count), left + 12, top + 10, boxW - 24, -1);
-        if (deciding && chosen == 0 && count == plain.length()) {
+        int w = Math.min(410, width - 24);
+        int box = font.wordWrapHeight(CharaFont.text(plain), w - 24) + 22;
+        int top = height - box - 48;
+        CharaSprite.box(graphics, x - w / 2, top, w, box);
+        graphics.drawWordWrap(font, CharaFont.rich(line, count), x - w / 2 + 12, top + 10, w - 24, -1);
+        if (count == plain.length()) {
             if (revealed == 0) revealed = now;
             graphics.setColor(1, 1, 1, Math.clamp((now - revealed) / 180F, 0, 1));
             super.render(graphics, mouseX, mouseY, delta);
             graphics.setColor(1, 1, 1, 1);
         }
+    }
+
+    private void center(GuiGraphics g, String value, int y, int color) {
+        g.drawCenteredString(font, CharaFont.text(value), width / 2, y, color);
+    }
+
+    private void waiting(GuiGraphics g, long age) {
+        int x = width / 2, y = height / 2;
+        g.fill(0, 0, width, height, Math.clamp((int)(age * .52), 0, 255) << 24);
+        if (!victim) {
+            if (age > 490) center(g, msg("carriage"), y, -1);
+        } else if (age < 1600) {
+            center(g, msg("zero"), 16, -1);
+            CharaAfterlife.whiteHeart(g, x, y, Math.clamp((1600 - age) / 610F, 0, 1));
+            if (age > 300) center(g, msg("stopped"), y + 22, -1);
+        } else {
+            center(g, minecraft.player.getScoreboardName() + (age % 1100 < 600 ? "_" : " "), y - 4, -1);
+            center(g, msg(age > 7600 ? "still" : "name"), y + 20, -1);
+        }
+    }
+
+    private void answer(GuiGraphics g, long ms, int x, int y) {
+        if (!refused) {
+            float t = Math.clamp((ms - 690) / 870F, 0, 1);
+            if (t < 1) {
+                g.pose().pushPose();
+                g.pose().translate(x, y - 34 * (1 - t), 0);
+                g.pose().scale(1 - t, 1 + t * .7F, 1);
+                CharaSprite.HEART.draw(g, 0, 0, 0, 2.3F);
+                g.pose().popPose();
+            }
+            if (t > .7F) g.fill(x - 1, y - 26, x + 1, y + 26, 0xFFFF152D);
+            if (ms < 2200) center(g, msg(ms < 710 ? "knew" : ms < 1560 ? "thanks" : "bye"), y + 44, -1);
+            return;
+        }
+        if (ms >= 3440) {
+            if (ms < 3550 && CharaEraseTheater.full()) g.fill(0, 0, width, height, 0xFFFFE4E6);
+            return;
+        }
+        String yes = text("erase_button").getString(), no = text("do_not").getString();
+        float t = Math.clamp((ms - 900) / 2200F, 0, 1);
+        t = t * t * (3 - 2 * t);
+        int ny = height - 30;
+        int dx = x + 76 - font.width(no) / 2 - 14;
+        int end = x - 76 - font.width(yes) / 2 - 14;
+        int keep = Math.clamp((int)((1060 - ms) * no.length() / 520), 0, no.length());
+        g.drawString(font, CharaFont.text(no.substring(0, keep)), dx + 14, ny, -1);
+        g.drawString(font, CharaFont.text(yes), end + 14, ny, ms > 3260 ? 0xFFFF233A : -1);
+        CharaSprite.HEART.draw(g, 0, dx + t * (end - dx), ny + 4, .75F);
+        center(g, msg(ms < 880 ? "pause" : ms < 1570 ? "strange" : ms < 2370 ? "since" : "control"),
+                y, ms >= 2370 ? 0xFFFF263E : -1);
     }
 }

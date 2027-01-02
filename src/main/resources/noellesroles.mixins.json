@@ -153,6 +153,7 @@
   },
   "client": [
     "client.roles.chara.CharaAfterlifeHudMixin",
+    "client.roles.chara.CharaEndingToastMixin",
     "client.roles.chara.CharaAfterlifeTipMixin",
     "client.roles.chara.CharaSpectatorKeysMixin",
     "client.roles.chara.CharaAnonymousViewMixin",

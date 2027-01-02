@@ -82,6 +82,9 @@ public final class CharaRoleData extends SimpleRoleData {
     private record Timed(long due, Runnable action) {}
     private final PriorityQueue<Timed> events = new PriorityQueue<>(Comparator.comparingLong(Timed::due));
     boolean refugeeHijack;
+    int successfulLoads;
+    String firstSavedName = "";
+    boolean refusedErase;
     boolean soulless, peaceSaved, judgementActive, erased;
     long guardUntil, guardReady, stabUntil;
     CharaPackets.GenocideChoice genocideActMode = CharaPackets.GenocideChoice.CHECK;

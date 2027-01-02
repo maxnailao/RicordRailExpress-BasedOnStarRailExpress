@@ -1503,6 +1503,7 @@ public class GameUtils {
     // ── 音乐盒：播放胜利方击杀最多玩家的凯旋音乐 ──
     private static void playVictoryMusicBox(ServerLevel world, SREGameRoundEndComponent roundEnd,
             SREGameWorldComponent gameComponent) {
+        if (roundEnd.getWinStatus() == WinStatus.CUSTOM && "chara".equals(roundEnd.CustomWinnerID)) return;
         SRE.LOGGER.info("[MusicBox] playVictoryMusicBox 开始执行");
         try {
             // 收集胜利方玩家 UUID

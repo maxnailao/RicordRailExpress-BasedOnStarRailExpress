@@ -276,7 +276,7 @@ public final class CharaPackets {
     }
 
     public enum SyncReason { JOIN, START, UPDATE, WRITE, DELETE }
-    public enum SoulAction { ADVANCE, CLEANSE, MISSING, FILE_EMPTIED, FILE_EDITED }
+    public enum SoulAction { ADVANCE, CLEANSE, MISSING, FILE_EMPTIED, FILE_EDITED, ACCEPT_ERASE, REFUSE_ERASE }
 
     public record CharaArchiveSyncS2C(CompoundTag data, SyncReason reason) implements CustomPacketPayload {
         public static final Type<CharaArchiveSyncS2C> ID = new Type<>(Noellesroles.id("chara_archive"));
@@ -336,6 +336,8 @@ public final class CharaPackets {
         PayloadTypeRegistry.playC2S().register(SoulRequest.ID, SoulRequest.CODEC);
         ServerPlayNetworking.registerGlobalReceiver(SoulRequest.ID, (msg, ctx) -> {
             if (msg.action == SoulAction.ADVANCE) CharaMeta.chooseErase(ctx.player());
+            else if (msg.action == SoulAction.ACCEPT_ERASE || msg.action == SoulAction.REFUSE_ERASE)
+                CharaMeta.lockChoice(ctx.player(), msg.action == SoulAction.REFUSE_ERASE);
             else CharaArchiveSavedData.get(ctx.player().serverLevel()).request(ctx.player(), msg.action);
         });
         PayloadTypeRegistry.playS2C().register(Vision.ID, Vision.CODEC);

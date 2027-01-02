@@ -70,6 +70,8 @@ public final class RoundSettlementClient {
         ClientPlayNetworking.registerGlobalReceiver(RoundSettlementSnapshotPayload.ID, (payload, context) ->
                 context.client().execute(() -> {
                     cachedSnapshot = payload;
+                    if ("chara".equals(payload.customWinnerId()) && context.client().screen instanceof org.agmas.noellesroles.game.roles.neutral.chara.client.CharaEraseChoiceScreen
+                            && !pendingOpen) armForEnding();
                     if (context.client().screen instanceof RoundSettlementScreen screen) {
                         screen.applySnapshot(payload);
                     }
@@ -176,9 +178,7 @@ public final class RoundSettlementClient {
                     clear();
                     return;
                 }
-                if (org.agmas.noellesroles.game.roles.neutral.chara.client.CharaCombatOverlay.isWaitingForEraseCurtain()) {
-                    return;
-                }
+                boolean handoff = client.screen instanceof org.agmas.noellesroles.game.roles.neutral.chara.client.CharaEraseChoiceScreen choice && !choice.preview();
                 if (cachedSnapshot == null && (now - inactiveSeenAt) < SNAPSHOT_GRACE_MS) {
                     return;
                 }
@@ -189,7 +189,7 @@ public final class RoundSettlementClient {
                     clear();
                     return;
                 }
-                if (client.screen != null && !(client.screen instanceof RoundSettlementScreen)) {
+                if (!handoff && client.screen != null && !(client.screen instanceof RoundSettlementScreen)) {
                     return;
                 }
                 SREGameRoundEndComponent roundEnd = SREGameRoundEndComponent.KEY.get(client.level);

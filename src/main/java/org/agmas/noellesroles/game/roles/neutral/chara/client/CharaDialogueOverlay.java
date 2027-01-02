@@ -242,16 +242,21 @@ public final class CharaDialogueOverlay {
         } else if (key.startsWith("lobby_hijack_")) {
             String outcome = key.equals("lobby_hijack_win") ? "erase" : key.equals("lobby_hijack_timeout") ? "timeout" : "repel";
             CharaMetaMemory.onHijackOutcome(outcome);
-            if (!CharaMetaMemory.inCalm()) { queue.clear(); begin(pick(key)); }
+            if (outcome.equals("erase") && Minecraft.getInstance().screen instanceof CharaEraseChoiceScreen)
+                pendingEnding = key;
+            else if (!CharaMetaMemory.inCalm()) { queue.clear(); begin(pick(key)); }
         } else if (key.startsWith("lobby_")) {
             pendingPostMatchOutcome = switch (key) {
-                case "lobby_win", "lobby_betrayal", "lobby_flawless_blade" -> "win";
+                case "lobby_first_save", "lobby_refused_erase", "lobby_win", "lobby_betrayal", "lobby_flawless_blade" -> "win";
                 case "lobby_peace", "lobby_hesitant_saint" -> "peace";
                 case "lobby_judge_loss" -> "judge_loss";
                 case "lobby_timeout" -> "timeout";
                 default -> "loss";
             };
-            if (!CharaMetaMemory.inCalm()) { queue.clear(); begin(pick(key.equals("lobby_timeout") ? "genocide_timeout" : key)); }
+            if ("win".equals(pendingPostMatchOutcome) && Minecraft.getInstance().screen instanceof CharaEraseChoiceScreen choice) {
+                if (choice.hijacked()) CharaMetaMemory.onHijackOutcome("erase");
+                pendingEnding = key;
+            } else if (!CharaMetaMemory.inCalm()) { queue.clear(); begin(pick(key.equals("lobby_timeout") ? "genocide_timeout" : key)); }
         } else if (key.startsWith("meta.cmd_")) {
             receiveCommandMeta(key, args);
         } else if (key.startsWith("ui_")) react(key, args);
@@ -550,10 +555,22 @@ public final class CharaDialogueOverlay {
         current = null;
         owner = null;
     }
+    private static String pendingEnding;
+
     static void tick(Minecraft client) {
         boolean running = client.level != null && SREGameWorldComponent.KEY.get(client.level).isRunning();
-        if (running && !wasRunning) resetRound();
+        if (running && !wasRunning) { pendingEnding = null; resetRound(); }
         wasRunning = running;
+        if (client.level == null) pendingEnding = null;
+        if (!running && client.screen == null && pendingEnding != null && client.player != null
+                && !io.wifi.starrailexpress.client.gui.settlement.RoundSettlementClient.isHandlingCurrentEnd()) {
+            String key = pendingEnding;
+            pendingEnding = null;
+            if (CharaClientConfig.enabled() && !CharaMetaMemory.inCalm()) {
+                queue.clear();
+                begin(pick(key));
+            }
+        }
         if (!CharaClientConfig.enabled()) { intensityChanged(); return; }
         if (current != null && (!current.allowInteractive || current.isReply)
                 && Util.getMillis() - current.startedMs >= duration()) begin(queue.poll());

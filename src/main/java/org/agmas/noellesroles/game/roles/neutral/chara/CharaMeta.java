@@ -460,7 +460,7 @@ public final class CharaMeta {
         round.updateAtmosphere(level, atmosphereTier(highest[0]));
     }
 
-    private enum Finale { PHASE_CHOICE, PHASE_ERASE }
+    private enum Finale { PHASE_CHOICE, ANSWERED }
     private Finale phase;
     private final Map<UUID, Vec3> anchors = new HashMap<>();
     int bells, pulse, duration, eraseEnd;
@@ -521,8 +521,7 @@ public final class CharaMeta {
             if (round != null) {
                 round.vision.observers.remove(handler.player.getUUID());
                 round.sendAtmosphere(handler.player);
-                if (round.phase == Finale.PHASE_CHOICE) CharaPackets.play(handler.player, CharaPackets.Scene.WAIT);
-                if (round.phase == Finale.PHASE_ERASE) CharaPackets.play(handler.player, CharaPackets.Scene.ERASE);
+                if (round.phase != null) CharaPackets.play(handler.player, CharaPackets.Scene.WAIT);
             }
         });
         OnGameStarted.EVENT.register(level -> {
@@ -979,6 +978,7 @@ public final class CharaMeta {
         if (d.level == 20 && !locked(level)) {
             round.owner = p;
             d.erased = true;
+            d.refusedErase = false;
             round.stop(level);
             round.phase = Finale.PHASE_CHOICE;
             if (d.refugeeHijack) {
@@ -991,6 +991,11 @@ public final class CharaMeta {
             round.previouslyFrozen = SREGameTimeComponent.KEY.get(level).timeFrozen;
             SREGameTimeComponent.KEY.get(level).setTimeFrozen(true);
             CharaReplay.eraseChoice(p);
+            var context = new CompoundTag();
+            context.putInt("finaleLoads", d.successfulLoads);
+            context.putString("firstSavedName", d.firstSavedName);
+            context.putBoolean("hijack", d.refugeeHijack);
+            ServerPlayNetworking.send(p, new CharaPackets.State(context));
             each(level, viewer -> {
                 round.anchors.put(viewer.getUUID(), viewer.position());
                 CharaPackets.play(viewer, viewer == p ? CharaPackets.Scene.CHOICE : CharaPackets.Scene.WAIT);
@@ -998,17 +1003,40 @@ public final class CharaMeta {
         }
     }
 
-    static void chooseErase(ServerPlayer player) {
+    static void lockChoice(ServerPlayer player, boolean refused) {
         var round = ROUNDS.get(player.level());
-        if (round != null && round.owner == player && round.phase == Finale.PHASE_CHOICE)
-            round.startErase(player.serverLevel());
+        if (round == null || round.owner != player || round.phase != Finale.PHASE_CHOICE) return;
+        var d = data(player);
+        if (d == null) return;
+        d.refusedErase = refused;
+        round.phase = Finale.ANSWERED;
+        // 只给首次确认留出播放和网络缓冲，重复请求不能续期。
+        round.eraseEnd = Math.max(round.eraseEnd, player.serverLevel().getServer().getTickCount() + 120);
     }
 
-    private void startErase(ServerLevel level) {
-        phase = Finale.PHASE_ERASE;
-        eraseEnd = level.getServer().getTickCount() + 56;
+    static void chooseErase(ServerPlayer player) {
+        var round = ROUNDS.get(player.level());
+        if (round != null && round.owner == player && round.phase == Finale.ANSWERED)
+            round.finishErase(player.serverLevel());
+    }
+
+    private void finishErase(ServerLevel level) {
         CharaReplay.eraseDone(owner);
-        each(level, viewer -> CharaPackets.play(viewer, CharaPackets.Scene.ERASE));
+        var tag = new CompoundTag();
+        tag.putBoolean("eraseHandoff", true);
+        each(level, p -> ServerPlayNetworking.send(p, new CharaPackets.State(tag)));
+        unlock(level);
+        var end = SREGameRoundEndComponent.KEY.get(level);
+        end.CustomWinnerPlayers.clear();
+        // 结算统计晚于职业组件清理，必须在锁定结束时记下唯一胜者。
+        end.CustomWinnerPlayers.add(owner.getUUID());
+        end.CustomWinnerTitle = Component.translatable("message.noellesroles.chara.erase")
+                .withStyle(style -> style.withFont(org.agmas.noellesroles.Noellesroles.id("ut_pixel")));
+        end.CustomWinnerSubtitle = null;
+        RoleUtils.customWinnerWin(level, "chara", ModRoles.CHARA.color());
+        var game = SREGameWorldComponent.KEY.get(level);
+        if (game.getGameStatus() == SREGameWorldComponent.GameStatus.STOPPING)
+            game.setFade(GameConstants.FADE_TIME + GameConstants.FADE_PAUSE);
     }
 
     private void unlock(ServerLevel level) {
@@ -1791,25 +1819,7 @@ public final class CharaMeta {
                 if (viewer.position().distanceToSqr(anchor) > .0001)
                     viewer.teleportTo(anchor.x, anchor.y, anchor.z);
             });
-            if (level.getServer().getTickCount() - eraseEnd >= 0) {
-                if (phase == Finale.PHASE_CHOICE) {
-                    startErase(level);
-                    return;
-                }
-                unlock(level);
-                var end = SREGameRoundEndComponent.KEY.get(level);
-                end.CustomWinnerPlayers.clear();
-                // 结算统计晚于职业组件清理，必须在锁定结束时记下唯一胜者。
-                end.CustomWinnerPlayers.add(owner.getUUID());
-                end.CustomWinnerTitle = Component.translatable("message.noellesroles.chara.erase")
-                        .withStyle(style -> style.withFont(org.agmas.noellesroles.Noellesroles.id("ut_pixel")));
-                end.CustomWinnerSubtitle = null;
-                RoleUtils.customWinnerWin(level, "chara", ModRoles.CHARA.color());
-                // 抹除已经完成淡出，下一刻仍由正常停局流程生成结算快照。
-                var game = SREGameWorldComponent.KEY.get(level);
-                if (game.getGameStatus() == SREGameWorldComponent.GameStatus.STOPPING)
-                    game.setFade(GameConstants.FADE_TIME + GameConstants.FADE_PAUSE);
-            }
+            if (level.getServer().getTickCount() - eraseEnd >= 0) finishErase(level);
             return;
         }
         if (owner != null && owner.serverLevel() != level && CowboyDuelManager.isInDuel(owner.getUUID())) {
