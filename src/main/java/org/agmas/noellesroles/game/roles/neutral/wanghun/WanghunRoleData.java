@@ -53,6 +53,7 @@ public final class WanghunRoleData extends SimpleRoleData implements BloodScythe
     public Cause pendingCause;
     public Vec3 pendingAnchor;
     public UUID pendingVictim;
+    UUID resolvingImpaleVictim;
     public boolean confirmedPermanent;
     public final WanghunStatistics statistics=new WanghunStatistics();
     final java.util.Set<UUID> permanentVictims=new java.util.HashSet<>();
@@ -182,7 +183,7 @@ public final class WanghunRoleData extends SimpleRoleData implements BloodScythe
                 || !WanghunRole.visibleTo(target, owner()) || WanghunRole.aim(owner(), CHAIN_RANGE) != target) return false;
         chain = new Chain(target, now());
         chainReady = now() + CHAIN_CD;
-        if (WanghunInteractions.looseEnd(target)) {
+        if (WanghunInteractions.impaleTarget(target)) {
             chain=null;WanghunInteractions.intercept(this,target,WanghunRole.SACRIFICE);clearMark();publish();return true;
         }
         publish();
@@ -284,7 +285,7 @@ public final class WanghunRoleData extends SimpleRoleData implements BloodScythe
         if (target != null) {
             consumedHoles |= 1 << selected;
             holePositions[selected] = anchor;
-            if (WanghunInteractions.looseEnd(target)) {
+            if (WanghunInteractions.impaleTarget(target)) {
                 WanghunInteractions.intercept(this,target,WanghunRole.SACRIFICE);skills();publish();return true;
             }
             var restrictions = new WanghunRestrictions();
@@ -383,7 +384,7 @@ public final class WanghunRoleData extends SimpleRoleData implements BloodScythe
     /** 完成链锁后强制献祭；普通刀与镰刃仍使用各自的命中和护盾规则。 */
     public boolean submitKill(ServerPlayer target, Cause cause, Vec3 anchor) {
         if (!WanghunRole.activeTarget(target) || phase == Phase.FINISHED || finishing) return false;
-        if (WanghunInteractions.intercept(this, target, cause==Cause.SCYTHE
+        if (WanghunInteractions.intercept(this, target, cause==Cause.SCYTHE && !WanghunInteractions.impaleTarget(target)
                 ? io.wifi.starrailexpress.game.GameConstants.DeathReasons.KNIFE : WanghunRole.SACRIFICE)) { clearMarkIf(target.getUUID()); publish(); return true; }
         if (cause == Cause.CHAIN && secondPhase()) return captureSecondPhase(target, cause, anchor);
         pendingCause = cause;
@@ -417,7 +418,8 @@ public final class WanghunRoleData extends SimpleRoleData implements BloodScythe
     }
 
     public boolean interceptKill(ServerPlayer victim) {
-        if (!secondPhase() || finishing || !WanghunRole.activeTarget(victim)) return false;
+        if (!secondPhase() || finishing || victim.getUUID().equals(resolvingImpaleVictim)
+                || !WanghunRole.activeTarget(victim)) return false;
         Cause cause = pendingCause == null ? Cause.DIRECT : pendingCause;
         Vec3 anchor = pendingAnchor == null ? victim.position() : pendingAnchor;
         return captureSecondPhase(victim, cause, anchor);

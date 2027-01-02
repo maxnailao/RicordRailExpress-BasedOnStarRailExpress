@@ -86,8 +86,8 @@ public final class InteropSmoke {
             aim(rescuer,victim);new io.wifi.starrailexpress.network.original.KnifeStabPayload.Receiver().receive(new io.wifi.starrailexpress.network.original.KnifeStabPayload(victim.getId()),context(rescuer));
             check(data.chain!=null,"knife cooldown rejects another rescue");data.cancelChain();
             data.chainReady=0;owner.setYRot(180);check(!data.startChain()&&data.chainReady==0,"chain requires aimed character and consumes no cooldown on miss");
-            data.markReady=0;var oldMark=data.mark;var oldCd=data.chainReady;RoleUtils.changeRoleSilently(bots.get(2),ModRoles.CHARA);at(bots.get(2),1,3);
-            check(!data.mark(bots.get(2))&&oldMark.equals(data.mark)&&oldCd==data.chainReady,"Chara cannot be marked and existing mark survives");
+            data.markReady=0;RoleUtils.changeRoleSilently(bots.get(2),ModRoles.CHARA);at(bots.get(2),1,3);
+            check(data.mark(bots.get(2))&&bots.get(2).getUUID().equals(data.mark),"Chara can now receive mark before health-aware skill resolution");
             data.sacrificeCount=8;check(data.summon(),"summoning begins");data.markReady=data.chainReady=0;
             check(!data.mark(victim)&&!data.startChain()&&!data.thrust()&&data.selectableSlots().isEmpty(),"all skills blocked in summoning");
             data.resetRound();RoleUtils.changeRoleSilently(bots.get(2),TMMRoles.CIVILIAN);at(bots.get(2),17,8);
@@ -164,6 +164,7 @@ public final class InteropSmoke {
         }
         if(tick==224)check(rescuer.getCooldowns().isOnCooldown(TMMItems.KNIFE),"knife rescue still cooling at 199 ticks");
         if(tick==225)check(!rescuer.getCooldowns().isOnCooldown(TMMItems.KNIFE),"knife rescue cooldown ends at exactly 200 ticks");
-        if(tick==230){check(sawTitle,"title verified on actual client");System.out.println("WANGHUN_INTEROP_SMOKE_PASS");mc.execute(mc::stop);}
+        if(tick==230){check(sawTitle,"title verified on actual client");System.out.println("WANGHUN_INTEROP_SMOKE_PASS");}
+        if(tick>=230)CharaImpaleSmoke.tick(mc,owner,bots);
     }
 }

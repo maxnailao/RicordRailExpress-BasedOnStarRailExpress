@@ -91,9 +91,9 @@ public final class WanghunRole extends CustomWinnerRole {
                 && !net.exmo.sre.meeting.MeetingManager.isActive(player.serverLevel());
     }
 
-    /** 标记仅接受真实参赛角色，Chara 不进入献祭链锁。 */
+    /** 标记仅接受真实参赛角色，Chara 的虚拟生命由命中交互单独处理。 */
     public static boolean markable(Player target) {
-        return activeTarget(target) && SREGameWorldComponent.KEY.get(target.level()).getRole(target) != ModRoles.CHARA;
+        return activeTarget(target);
     }
 
     /** 在武器消耗和误伤判定前消费合法救援；射线仍须命中锁链或受缚者。 */
@@ -192,6 +192,8 @@ public final class WanghunRole extends CustomWinnerRole {
     public static boolean interceptDeath(Player victim, Player killer, ResourceLocation reason, boolean forced) {
         if (victim instanceof ServerPlayer target && killer != victim) {
             var source = data(killer);
+            // 尖刺已将虚拟生命扣至零，放行这一次死亡，避免再生成尖刺或转入暂存。
+            if (source != null && forced && target.getUUID().equals(source.resolvingImpaleVictim)) return false;
             if (source != null && (forced || source.pendingCause!=null || WanghunInteractions.projection(target))
                     && WanghunInteractions.intercept(source, target, reason)) return true;
             if (forced && source != null && source.secondPhase() && !source.finishing && source.interceptKill(target)) return true;

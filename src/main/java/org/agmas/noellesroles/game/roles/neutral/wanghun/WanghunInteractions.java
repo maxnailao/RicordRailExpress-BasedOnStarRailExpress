@@ -10,16 +10,21 @@ import net.minecraft.world.phys.Vec3;
 import org.agmas.noellesroles.component.ModComponents;
 import org.agmas.noellesroles.role.ModRoles;
 import org.agmas.noellesroles.role_data.neutral.AmonRoleData;
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaRole;
 import java.util.List;
 import java.util.UUID;
 
-/** 献祭前处理分身、宿主逃生与亡命徒的非致死破盾，避免触发错误的死亡后复活。 */
+/** 献祭前处理分身、宿主逃生、亡命徒破盾与 Chara 虚拟生命。 */
 public final class WanghunInteractions {
     public record Impale(UUID target, SRERole role, Vec3 anchor, long end, WanghunRestrictions restrictions) {}
     private WanghunInteractions() {}
     public static boolean looseEnd(ServerPlayer target) {
         var role=SREGameWorldComponent.KEY.get(target.level()).getRole(target);
         return ModRoles.isLooseEndVariant(role) || role==io.wifi.starrailexpress.game.roles.SpecialGameModeRoles.SUPER_LOOSE_END;
+    }
+    /** 亡命徒与已经拥有虚拟生命的 Chara 使用同一套两秒虫洞控制。 */
+    public static boolean impaleTarget(ServerPlayer target) {
+        return looseEnd(target) || CharaRole.fallen(target);
     }
     public static boolean projection(ServerPlayer target) {
         return SREGameWorldComponent.KEY.get(target.level()).isRole(target,ModRoles.RAVEN)
@@ -32,7 +37,7 @@ public final class WanghunInteractions {
             ModComponents.RAVEN.get(target).returnFromHunt();source.clearMarkIf(target.getUUID());return true;
         }
         boolean skill=WanghunRole.SACRIFICE.equals(reason) || source.pendingCause!=null;
-        if (skill && looseEnd(target)) {
+        if (skill && impaleTarget(target)) {
             if (source.impales.stream().noneMatch(p->p.target.equals(target.getUUID()))) {
                 var restrictions=new WanghunRestrictions();restrictions.apply(target,false);target.stopUsingItem();
                 source.impales.add(new Impale(target.getUUID(),SREGameWorldComponent.KEY.get(target.level()).getRole(target),
@@ -54,11 +59,19 @@ public final class WanghunInteractions {
         for (var entry:List.copyOf(source.impales)) {
             var target=owner.server.getPlayerList().getPlayer(entry.target);
             boolean valid=target!=null && WanghunRole.rawAlive(target) && target.level()==owner.level()
-                    && SREGameWorldComponent.KEY.get(target.level()).getRole(target)==entry.role;
+                    && SREGameWorldComponent.KEY.get(target.level()).getRole(target)==entry.role
+                    && impaleTarget(target);
             if (!valid || now>=entry.end) {
                 source.impales.remove(entry);if(target!=null)entry.restrictions.restore(target,false);
                 if (valid) {
-                    SREArmorPlayerComponent.KEY.get(target).removeArmor(1);
+                    if (CharaRole.fallen(target)) {
+                        if (CharaRole.takeWanghunImpaleDamage(target,owner)) {
+                            source.resolvingImpaleVictim=target.getUUID();
+                            try {
+                                io.wifi.starrailexpress.game.GameUtils.forceKillPlayer(target,true,owner,WanghunRole.SACRIFICE);
+                            } finally { source.resolvingImpaleVictim=null; }
+                        }
+                    } else SREArmorPlayerComponent.KEY.get(target).removeArmor(1);
                     WanghunPackets.effect(owner,"impale_hit",target.getUUID(),entry.anchor);
                 } else WanghunPackets.effect(owner,"impale_cancel",entry.target,entry.anchor);
                 continue;

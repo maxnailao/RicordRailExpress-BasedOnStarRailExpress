@@ -16,6 +16,7 @@ gradle.projectsEvaluated {
         options.encoding = 'UTF-8'
         source p.files('tools/wanghun/smoke/InteropSmoke.java')
         source p.files('tools/wanghun/smoke/ImpaleSmoke.java')
+        source p.files('tools/wanghun/smoke/CharaImpaleSmoke.java')
         options.release = 21
     }
     def jarSmoke = p.tasks.register('jarScytheSmoke', Jar) {
