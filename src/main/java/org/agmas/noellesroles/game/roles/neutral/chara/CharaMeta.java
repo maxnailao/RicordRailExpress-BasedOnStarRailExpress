@@ -1231,6 +1231,9 @@ public final class CharaMeta {
         int killsRemaining = slash.count();
         for (var target : candidates) {
             try {
+                // 反震会同步触发死亡、回溯或停局，不能继续结算旧斩击中的其他目标。
+                if (!GameUtils.isPlayerAliveAndSurvival(caster) || caster.level() != level || locked(level)
+                        || CharaRole.blocked(caster)) break;
                 if (target.hasDisconnected() || target.level() != level || !GameUtils.isPlayerAliveAndSurvival(target)) continue;
                 hits.add(target);
                 var impact = target.position().add(0, target.getBbHeight() * .6, 0);

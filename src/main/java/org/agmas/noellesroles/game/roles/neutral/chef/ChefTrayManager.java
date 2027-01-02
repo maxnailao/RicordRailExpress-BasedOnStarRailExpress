@@ -8,6 +8,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
@@ -16,6 +17,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.BundleItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.BundleContents;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import org.agmas.harpymodloader.component.WorldModifierComponent;
 import org.agmas.noellesroles.game.modifier.NRModifiers;
@@ -58,12 +60,14 @@ public final class ChefTrayManager {
         public final UUID id;
         public final BlockPos pos;
         public final boolean drink;
+        private final ResourceKey<Level> dimension;
         public final List<ItemStack> items = new ArrayList<>();
 
-        public Tray(UUID id, BlockPos pos, boolean drink) {
+        public Tray(UUID id, BlockPos pos, boolean drink, ResourceKey<Level> dimension) {
             this.id = id;
             this.pos = pos.immutable();
             this.drink = drink;
+            this.dimension = dimension;
         }
 
         public boolean isEmpty() {
@@ -135,7 +139,7 @@ public final class ChefTrayManager {
         }
 
         UUID id = UUID.randomUUID();
-        Tray tray = new Tray(id, pos, drink);
+        Tray tray = new Tray(id, pos, drink, level.dimension());
         TRAYS.put(id, tray);
         INDEX.put(pos, id);
 
@@ -161,6 +165,7 @@ public final class ChefTrayManager {
             return;
         }
         ServerLevel level = player.serverLevel();
+        if (!tray.dimension.equals(level.dimension())) return;
         if (!isActiveGame(level) || !GameUtils.isPlayerAliveAndSurvival(player) || player.isSpectator()) {
             return;
         }
@@ -372,31 +377,35 @@ public final class ChefTrayManager {
         return TRAYS.size();
     }
 
-    /** 返回当前场上全部盘子的快照副本。 */
-    public static List<Tray> allTrays() {
-        return new ArrayList<>(TRAYS.values());
-    }
-
-    /** 返回当前场上已放入食物/饮料的盘子快照副本。 */
-    public static List<Tray> stockedTrays() {
+    /** 返回指定世界全部盘子的快照副本。 */
+    public static List<Tray> allTrays(ServerLevel level) {
         List<Tray> list = new ArrayList<>();
         for (Tray tray : TRAYS.values()) {
-            if (!tray.isEmpty()) list.add(tray);
+            if (tray.dimension.equals(level.dimension())) list.add(tray);
         }
         return list;
     }
 
-    public static int stockedTrayCount() {
+    /** 返回指定世界已放入食物/饮料的盘子快照副本。 */
+    public static List<Tray> stockedTrays(ServerLevel level) {
+        List<Tray> list = new ArrayList<>();
+        for (Tray tray : TRAYS.values()) {
+            if (tray.dimension.equals(level.dimension()) && !tray.isEmpty()) list.add(tray);
+        }
+        return list;
+    }
+
+    public static int stockedTrayCount(ServerLevel level) {
         int count = 0;
         for (Tray tray : TRAYS.values()) {
-            if (!tray.isEmpty()) count++;
+            if (tray.dimension.equals(level.dimension()) && !tray.isEmpty()) count++;
         }
         return count;
     }
 
     /** 服务端移除指定盘子并广播客户端同步销毁。 */
     public static boolean removeTray(ServerLevel level, Tray tray) {
-        if (tray == null || TRAYS.remove(tray.id) == null) {
+        if (tray == null || !tray.dimension.equals(level.dimension()) || !TRAYS.remove(tray.id, tray)) {
             return false;
         }
         INDEX.remove(tray.pos);

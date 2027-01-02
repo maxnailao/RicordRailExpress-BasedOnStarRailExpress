@@ -308,7 +308,10 @@ public final class CharaCrossRole {
             round(level);
         });
         OnGameEnd.EVENT.register((level, game) -> reset(level));
-        ServerWorldEvents.UNLOAD.register((server, level) -> ROUNDS.remove(level));
+        ServerWorldEvents.UNLOAD.register((server, level) -> {
+            CharaSoulEchoes.reset(level);
+            ROUNDS.remove(level);
+        });
         ServerTickEvents.END_WORLD_TICK.register(level -> {
             var current = ROUNDS.get(level);
             if (current != null) current.tick(level);

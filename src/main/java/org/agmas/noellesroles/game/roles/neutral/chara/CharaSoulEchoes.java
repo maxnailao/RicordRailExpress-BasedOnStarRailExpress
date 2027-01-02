@@ -145,7 +145,7 @@ public final class CharaSoulEchoes {
         var game = SREGameWorldComponent.KEY.get(level);
         var current = round(level);
         long now = level.getGameTime();
-        int stocked = ChefTrayManager.stockedTrayCount();
+        int stocked = ChefTrayManager.stockedTrayCount(level);
         CharaRole.each(level, p -> {
             if (!GameUtils.isPlayerAliveAndSurvival(p) || p.isSpectator()) return;
             if (game.isRole(p, ModRoles.CHEF)) {
@@ -300,7 +300,7 @@ public final class CharaSoulEchoes {
         for (var entry : orangeActive.entrySet()) {
             try {
                 var boxer = level.getServer().getPlayerList().getPlayer(entry.getKey());
-                if (boxer == null || boxer.hasDisconnected() || !GameUtils.isPlayerAliveAndSurvival(boxer)
+                if (boxer == null || boxer.hasDisconnected() || boxer.serverLevel() != level || !GameUtils.isPlayerAliveAndSurvival(boxer)
                         || !game.isRole(boxer, ModRoles.FIGHTER)) {
                     finished.add(entry.getKey());
                     continue;
@@ -394,7 +394,7 @@ public final class CharaSoulEchoes {
 
     private void tickGreen(ServerLevel level, long now) {
         if (now % 10 != 0 || greenShieldsGranted >= 3) return;
-        for (var tray : ChefTrayManager.stockedTrays()) {
+        for (var tray : ChefTrayManager.stockedTrays(level)) {
             double x = tray.pos.getX() + 0.5;
             double y = tray.pos.getY() + 0.35;
             double z = tray.pos.getZ() + 0.5;
@@ -441,7 +441,7 @@ public final class CharaSoulEchoes {
     public static void shatterTraysAlongSlash(ServerLevel level, ServerPlayer caster,
                                               Vec3 s1, Vec3 e1, Vec3 s2, Vec3 e2, boolean single) {
         if (caster == null || !CharaCrossRole.isLv19Chara(caster)) return;
-        for (var tray : ChefTrayManager.allTrays()) {
+        for (var tray : ChefTrayManager.allTrays(level)) {
             Vec3 center = Vec3.atCenterOf(tray.pos);
             boolean hit = nearSegment(center, s1, e1) || (!single && nearSegment(center, s2, e2));
             if (hit) shatterChefTray(caster, tray);
@@ -656,7 +656,8 @@ public final class CharaSoulEchoes {
         cyanStates.remove(vet.getUUID());
         VeteranKnifeHandler.removeKnife(vet);
         ServerPlayer chara = charaId == null ? findLv19Chara(level) : level.getServer().getPlayerList().getPlayer(charaId);
-        if (chara != null && CharaCrossRole.isLv19Chara(chara)) {
+        if (chara != null && chara.serverLevel() == level && GameUtils.isPlayerAliveAndSurvival(chara)
+                && CharaCrossRole.isLv19Chara(chara)) {
             var data = CharaRole.data(chara);
             if (data != null) {
                 CharaRole.knifeCooldown(chara, data, 0);
@@ -710,7 +711,9 @@ public final class CharaSoulEchoes {
 
     /** 老兵在 LV 19 静息/突刺衔接/反刺窗内用小刀命中时接管结算（无视弹反削 35% 最大 HP 并崩断小刀）。 */
     public static boolean resolveVeteranPatienceStab(ServerPlayer vet, ServerPlayer target) {
-        if (vet == null || target == null || !GameUtils.isPlayerAliveAndSurvival(vet)) return false;
+        if (vet == null || target == null || vet == target || vet.level() != target.level()
+                || !GameUtils.isPlayerAliveAndSurvival(vet) || !GameUtils.isPlayerAliveAndSurvival(target)
+                || CharaRole.blocked(vet)) return false;
         var game = SREGameWorldComponent.KEY.get(vet.level());
         if (!game.isRole(vet, ModRoles.VETERAN) || !VeteranKnifeHandler.isVeteranKnife(vet.getMainHandItem())) return false;
         ServerLevel level = vet.serverLevel();
@@ -730,13 +733,13 @@ public final class CharaSoulEchoes {
             return false;
         }
 
-        current.cyanUsed.add(vet.getUUID());
-        current.cyanStates.remove(vet.getUUID());
-        VeteranKnifeHandler.removeKnife(vet);
-        vet.swing(InteractionHand.MAIN_HAND);
-
         var data = CharaRole.data(target);
         if (data == null) return false;
+
+        current.cyanUsed.add(vet.getUUID());
+        current.cyanStates.remove(vet.getUUID());
+        vet.swing(InteractionHand.MAIN_HAND);
+
         int damage = Math.max(1, Math.round(data.maxHp * 0.35F));
         CharaPackets.fx(vet, CharaPackets.FxType.SOUL_CYAN, target.position().add(0, 1.1, 0));
         CharaRole.soundWorld(target, CharaSounds.HEAVY_DAMAGE);
@@ -747,8 +750,12 @@ public final class CharaSoulEchoes {
             CharaCrossRole.line(vet, "cyan_kill_other");
             CharaReplay.cross("cyan_kill", vet, target);
             recordSoulTriggered(level, target, SoulKind.CYAN);
+            ItemStack usedKnife = vet.getMainHandItem();
             GameUtils.forceKillPlayer(target, true, vet, GameConstants.DeathReasons.KNIFE);
+            // 死亡回调已消费主手刀时，不能再误删副手的第二把刀。
+            if (vet.getMainHandItem() == usedKnife) VeteranKnifeHandler.removeKnife(vet);
         } else {
+            VeteranKnifeHandler.removeKnife(vet);
             data.frenzyUntil = 0;
             CharaCrossRole.applySkillDamage(target, data, damage);
             target.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 40, 1));
