@@ -263,5 +263,6 @@
   "item.noellesroles.chara_cut.brief.switch": "Slot 3 hidden in hand · Independent CDs · LV 7+: E / Sneak+Right-Click to switch, right-click bell to cut",
   "item.noellesroles.chara_cut.shift.2": "ERASE (LV 13) · 15 blocks, 18 at LV 19 · Marked or broken targets first, pierces 1 shield",
   "item.noellesroles.chara_cut.shift.3": "I  Single · 1 kill  |  0.60s / 28s  →  Finale 0.55s / 16s",
-  "item.noellesroles.chara_cut.shift.4": "X  Cross · 2 kills  |  0.70s / 40s  →  Finale 0.60s / 22s"
+  "item.noellesroles.chara_cut.shift.4": "X  Cross · 2 kills  |  0.70s / 40s  →  Finale 0.60s / 22s",
+  "item.noellesroles.wanghun_blood_scythe.desc": "Hold right-click to spin and raise. Release to attack. Cancelling or missing spins directly back to the held pose. Creative preview outside matches until role integration."
 }

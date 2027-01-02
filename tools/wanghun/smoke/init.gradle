@@ -1,0 +1,36 @@
+gradle.projectsEvaluated {
+    def p = rootProject
+    // 显式隔离运行时 class 目录，防止正式构建覆盖正在启动客户端所读取的类。
+    def runtimeClasses = p.layout.buildDirectory.dir('classes/java/main')
+    p.tasks.named('compileJava', JavaCompile).configure { destinationDirectory = runtimeClasses }
+    p.sourceSets.main.output.classesDirs.setFrom(runtimeClasses)
+    p.loom.runs.configureEach {
+        if (name == 'client') runDir = 'out/wanghun-runtime/client'
+        if (name == 'server') runDir = 'out/wanghun-runtime/server'
+    }
+    def compileSmoke = p.tasks.register('compileScytheSmoke', JavaCompile) {
+        dependsOn p.tasks.named('classes')
+        source = p.files('tools/wanghun/smoke/SmokeClient.java', 'tools/wanghun/smoke/RoleSmoke.java', 'tools/wanghun/smoke/EffectSmoke.java', 'tools/wanghun/smoke/UpgradeSmoke.java', 'tools/wanghun/smoke/UiSmoke.java', 'tools/wanghun/smoke/PolishSmoke.java', 'tools/wanghun/smoke/AssignmentSmoke.java', 'tools/wanghun/smoke/VisionSmoke.java')
+        classpath = p.sourceSets.main.compileClasspath + p.sourceSets.main.output
+        destinationDirectory = p.layout.projectDirectory.dir('out/wanghun-runtime/smoke-classes')
+        options.encoding = 'UTF-8'
+        options.release = 21
+    }
+    def jarSmoke = p.tasks.register('jarScytheSmoke', Jar) {
+        dependsOn compileSmoke
+        from p.file('out/wanghun-runtime/smoke-classes')
+        from p.file('tools/wanghun/smoke/resources')
+        destinationDirectory = p.layout.projectDirectory.dir('out/wanghun-runtime/client/mods')
+        archiveFileName = 'scythe-smoke.jar'
+    }
+    p.tasks.named('runClient').configure {
+        dependsOn jarSmoke
+        jvmArgs '-Dsmoke.id=' + java.util.UUID.randomUUID().toString()
+        if (p.hasProperty('roleSmoke')) jvmArgs '-Dwanghun.roleSmoke=true'
+        if (p.hasProperty('uiSmoke')) jvmArgs '-Dwanghun.uiSmokeOnly=true'
+        if (p.hasProperty('polishSmoke')) jvmArgs '-Dwanghun.polishSmokeOnly=true'
+        if (p.hasProperty('assignmentSmoke')) jvmArgs '-Dwanghun.assignmentSmoke=true'
+        if (p.hasProperty('visionSmoke')) jvmArgs '-Dwanghun.visionSmoke=true'
+        args '--width', '1280', '--height', '800'
+    }
+}
