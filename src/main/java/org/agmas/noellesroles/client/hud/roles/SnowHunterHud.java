@@ -113,7 +113,7 @@ public abstract class SnowHunterHud {
             // ==================== 2. 准备「声呐雷达」状态文案与进度 ====================
             boolean radarDeployed = comp.isRadarDeployed();
             boolean radarNoConn = !radarDeployed;
-            boolean radarJammed = radarDeployed && BlackkePlayerComponent.isHacked(client.player);
+            boolean radarJammed = radarDeployed && comp.isRadarSignalLost(client.player);
             Component radarKey = Component.translatable("hud.noellesroles.snow_hunter.key_radar");
             Component radarName = Component.translatable("skill.noellesroles.snow_hunter.vision");
             Component radarStatus;

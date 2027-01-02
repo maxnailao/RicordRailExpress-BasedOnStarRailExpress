@@ -228,6 +228,10 @@ public final class SnowHunterRadarShopEntries {
             } else {
                 lore.add(Component.translatable("tooltip.noellesroles.snow_hunter.radar_deploy_desc")
                         .withStyle(style -> style.withItalic(false).withColor(ChatFormatting.GRAY)));
+                if (!SnowHunterPlayerComponent.hasClearSkyForRadar(player)) {
+                    lore.add(Component.translatable("tooltip.noellesroles.snow_hunter.radar_blocked_above")
+                            .withStyle(style -> style.withItalic(false).withColor(ChatFormatting.RED)));
+                }
             }
             if (cost > 0) {
                 lore.add(Component.translatable("tooltip.noellesroles.snow_hunter.radar_deploy_cost_paid", cost)
@@ -247,12 +251,20 @@ public final class SnowHunterRadarShopEntries {
                 setFailedMessage(Component.translatable("message.noellesroles.snow_hunter.radar_already_deployed"));
                 return false;
             }
+            if (!SnowHunterPlayerComponent.hasClearSkyForRadar(player)) {
+                setFailedMessage(Component.translatable("message.noellesroles.snow_hunter.radar_blocked_above"));
+                return false;
+            }
             return true;
         }
 
         @Override
         public boolean onBuy(@NotNull Player player) {
             if (!(player instanceof ServerPlayer sp)) {
+                return false;
+            }
+            if (!SnowHunterPlayerComponent.hasClearSkyForRadar(sp)) {
+                setFailedMessage(Component.translatable("message.noellesroles.snow_hunter.radar_blocked_above"));
                 return false;
             }
             SnowHunterPlayerComponent comp = ModComponents.SNOW_HUNTER.maybeGet(sp).orElse(null);
