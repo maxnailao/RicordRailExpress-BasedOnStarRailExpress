@@ -120,6 +120,7 @@ abstract class SeventhExecutionMixin {
     private boolean seventh$AllowPlayerDeathWithKillerallowDeath(AllowPlayerDeathWithKiller hook, Player p, Player killer, ResourceLocation reason) {
         if (CharaMeta.isGenocideOverwrite(killer, p, reason))
             return !CharaMeta.dodge(p, killer, !CharaRole.isRiposteImpact(killer, p))
+                    && !org.agmas.noellesroles.game.roles.neutral.chara.CharaSoulEchoes.interceptGenocideHit(p, killer, reason)
                     && CharaRole.critBreak(p, killer, reason);
         return SeventhSealManager.isAshDeath(reason) || hook.allowDeath(p, killer, reason);
     }

@@ -167,6 +167,9 @@ public final class ChefTrayManager {
         if (player.distanceToSqr(pos.getCenter()) > 36.0D) {
             return;
         }
+        if (org.agmas.noellesroles.game.roles.neutral.chara.CharaSoulEchoes.tryShatterChefTray(player, tray)) {
+            return;
+        }
 
         ItemStack held = player.getMainHandItem();
         if (!held.isEmpty() && canPut(held, tray.drink)) {
@@ -258,6 +261,7 @@ public final class ChefTrayManager {
         player.setItemInHand(InteractionHand.MAIN_HAND, taken);
         player.playNotifySound(SoundEvents.ITEM_PICKUP, SoundSource.BLOCKS, 1.0F, 0.9F);
         TAKE_READY_AT.put(cooldownKey, now + TAKE_COOLDOWN_TICKS);
+        org.agmas.noellesroles.game.roles.neutral.chara.CharaSoulEchoes.onChefTrayTaken(player, tray);
         // 取用不消耗存货 → 盘子内容没有变化，不需要再广播 UPDATE
     }
 
@@ -366,5 +370,39 @@ public final class ChefTrayManager {
     /** 供调试 / 其它逻辑查询当前场上盘子数量。 */
     public static int trayCount() {
         return TRAYS.size();
+    }
+
+    /** 返回当前场上全部盘子的快照副本。 */
+    public static List<Tray> allTrays() {
+        return new ArrayList<>(TRAYS.values());
+    }
+
+    /** 返回当前场上已放入食物/饮料的盘子快照副本。 */
+    public static List<Tray> stockedTrays() {
+        List<Tray> list = new ArrayList<>();
+        for (Tray tray : TRAYS.values()) {
+            if (!tray.isEmpty()) list.add(tray);
+        }
+        return list;
+    }
+
+    public static int stockedTrayCount() {
+        int count = 0;
+        for (Tray tray : TRAYS.values()) {
+            if (!tray.isEmpty()) count++;
+        }
+        return count;
+    }
+
+    /** 服务端移除指定盘子并广播客户端同步销毁。 */
+    public static boolean removeTray(ServerLevel level, Tray tray) {
+        if (tray == null || TRAYS.remove(tray.id) == null) {
+            return false;
+        }
+        INDEX.remove(tray.pos);
+        String suffix = ":" + tray.id;
+        TAKE_READY_AT.keySet().removeIf(k -> k.endsWith(suffix));
+        broadcast(level, ChefTrayS2CPacket.remove(tray.id, tray.pos));
+        return true;
     }
 }

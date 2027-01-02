@@ -202,6 +202,9 @@ public record KnifeStabPayload(int target) implements CustomPacketPayload {
                     return;
                 }
             }
+            if (!chara && org.agmas.noellesroles.game.roles.neutral.chara.CharaSoulEchoes.resolveVeteranPatienceStab(player, target)) {
+                return;
+            }
             GameUtils.killPlayer(target, true, player, GameConstants.DeathReasons.KNIFE);
             if (chara) {
                 player.swing(InteractionHand.MAIN_HAND);

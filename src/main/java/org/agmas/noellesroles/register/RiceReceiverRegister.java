@@ -968,6 +968,7 @@ public class RiceReceiverRegister {
         ServerPlayNetworking.send(player, rollPacket);
 
         ability.setCooldown(VETERAN_DASH_COOLDOWN_TICKS);
+        org.agmas.noellesroles.game.roles.neutral.chara.CharaSoulEchoes.onVeteranDash(player);
         ConfigWorldComponent.onPlayerUsedSkill(player);
     }
 

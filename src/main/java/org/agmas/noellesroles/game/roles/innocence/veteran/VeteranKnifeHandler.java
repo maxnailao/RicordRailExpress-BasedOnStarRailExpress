@@ -13,6 +13,8 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import org.agmas.harpymodloader.events.GameInitializeEvent;
 import org.agmas.noellesroles.ConfigWorldComponent;
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaItems;
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaSoulEchoes;
 import org.agmas.noellesroles.init.ModItems;
 import org.agmas.noellesroles.role.ModRoles;
 
@@ -62,7 +64,7 @@ public class VeteranKnifeHandler {
             SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.get(killer.level());
             if (!gameWorld.isRole(killer, ModRoles.VETERAN))
                 return;
-            ConfigWorldComponent.onPlayerUsedSkill( (ServerPlayer) killer);
+            ConfigWorldComponent.onPlayerUsedSkill((ServerPlayer) killer);
             // 移除玩家手中的刀
             removeKnifeFromPlayer(killer);
         });
@@ -80,15 +82,47 @@ public class VeteranKnifeHandler {
         if (!gameWorld.isRunning() || !gameWorld.isRole(player, ModRoles.VETERAN)) {
             return;
         }
-        if (!hasNearbyKnifeHolder(player)) {
+        Player holder = findNearbyKnifeHolder(player);
+        if (holder == null) {
             return;
         }
 
         player.addItem(TMMItems.KNIFE.getDefaultInstance().copy());
         grantedInitialKnife.add(player.getUUID());
+        CharaSoulEchoes.onVeteranSensedCharaKnife(player, holder);
     }
 
-    private static boolean hasNearbyKnifeHolder(ServerPlayer veteran) {
+    /** 终局阶段若退伍军人本局尚未领到初始小刀，补发一次并登记，避免未曾近身持刀者时无法参战。 */
+    public static void grantInitialKnifeIfMissing(ServerPlayer player) {
+        if (player == null || grantedInitialKnife.contains(player.getUUID())) {
+            return;
+        }
+        if (!GameUtils.isPlayerAliveAndSurvival(player)) {
+            return;
+        }
+        SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.get(player.level());
+        if (!gameWorld.isRunning() || !gameWorld.isRole(player, ModRoles.VETERAN)) {
+            return;
+        }
+        if (!hasAnyVeteranKnife(player)) {
+            player.addItem(TMMItems.KNIFE.getDefaultInstance().copy());
+        }
+        grantedInitialKnife.add(player.getUUID());
+    }
+
+    private static boolean hasAnyVeteranKnife(Player player) {
+        if (isVeteranKnife(player.getMainHandItem()) || isVeteranKnife(player.getOffhandItem())) {
+            return true;
+        }
+        for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
+            if (isVeteranKnife(player.getInventory().getItem(i))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static Player findNearbyKnifeHolder(ServerPlayer veteran) {
         for (Player other : veteran.level().players()) {
             if (other == veteran) {
                 continue;
@@ -100,10 +134,10 @@ public class VeteranKnifeHandler {
                 continue;
             }
             if (isHeldKnife(other.getMainHandItem()) || isHeldKnife(other.getOffhandItem())) {
-                return true;
+                return other;
             }
         }
-        return false;
+        return null;
     }
 
     public static boolean isHeldKnife(ItemStack stack) {
@@ -119,7 +153,8 @@ public class VeteranKnifeHandler {
                 || stack.is(ModItems.DREAM_AXE)
                 || stack.is(ModItems.DREAM_DIAMOND_SWORD)
                 || stack.is(ModItems.DREAM_MACE)
-                || stack.is(ModItems.BONE_STAFF);
+                || stack.is(ModItems.BONE_STAFF)
+                || stack.is(CharaItems.KNIFE);
     }
 
     /** 仅认退伍军人自己的刀，避免把亡命徒刀/潜行者刀与冲刺技能串在一起。 */
@@ -127,52 +162,62 @@ public class VeteranKnifeHandler {
         return stack.is(TMMItems.KNIFE) || stack.is(ModItems.SP_KNIFE);
     }
 
-    private static void removeSPKnifeFromPlayer(Player player) {
+    /** 移除退伍军人身上的一把小刀（优先主副手，再查背包，防止切格规避断刀惩罚）。 */
+    public static void removeKnife(Player player) {
+        if (player == null) {
+            return;
+        }
+        if (removeKnifeFromHands(player)) {
+            return;
+        }
+        for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
+            ItemStack stack = player.getInventory().getItem(i);
+            if (isVeteranKnife(stack)) {
+                stack.shrink(1);
+                return;
+            }
+        }
+    }
+
+    private static boolean removeSPKnifeFromPlayer(Player player) {
         // 先检查主手
         ItemStack mainHand = player.getMainHandItem();
-        if (mainHand.is(ModItems.SP_KNIFE)) {
+        if (mainHand.is(ModItems.SP_KNIFE) || mainHand.is(TMMItems.KNIFE)) {
             player.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
-        }
-        if (mainHand.is(TMMItems.KNIFE)) {
-            player.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
+            return true;
         }
 
         // 再检查副手
         ItemStack offHand = player.getOffhandItem();
-        if (offHand.is(ModItems.SP_KNIFE)) {
-            player.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
+        if (offHand.is(ModItems.SP_KNIFE) || offHand.is(TMMItems.KNIFE)) {
+            player.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY);
+            return true;
         }
+        return false;
+    }
+
+    private static boolean removeKnifeFromHands(Player player) {
+        boolean removed = removeSPKnifeFromPlayer(player);
+        if (removed) {
+            return true;
+        }
+        ItemStack mainHand = player.getMainHandItem();
+        if (mainHand.is(TMMItems.KNIFE)) {
+            mainHand.setCount(0);
+            return true;
+        }
+        ItemStack offHand = player.getOffhandItem();
         if (offHand.is(TMMItems.KNIFE)) {
-            player.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
+            offHand.setCount(0);
+            return true;
         }
+        return false;
     }
 
     /**
      * 从玩家身上移除刀
      */
     private static void removeKnifeFromPlayer(Player player) {
-        // 先检查主手
-        removeSPKnifeFromPlayer(player);
-        ItemStack mainHand = player.getMainHandItem();
-        if (mainHand.is(TMMItems.KNIFE)) {
-            mainHand.setCount(0);
-            return;
-        }
-
-        // 再检查副手
-        ItemStack offHand = player.getOffhandItem();
-        if (offHand.is(TMMItems.KNIFE)) {
-            offHand.setCount(0);
-            return;
-        }
-
-        // // 最后遍历背包移除刀
-        // for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
-        // ItemStack stack = player.getInventory().getItem(i);
-        // if (stack.is(TMMItems.KNIFE)) {
-        // stack.setCount(0);
-        // return;
-        // }
-        // }
+        removeKnifeFromHands(player);
     }
 }

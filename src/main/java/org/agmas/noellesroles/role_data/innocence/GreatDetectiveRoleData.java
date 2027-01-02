@@ -455,7 +455,7 @@ public class GreatDetectiveRoleData extends SimpleRoleData {
         }
     }
 
-    private void cancelChannel() {
+    public void cancelChannel() {
         this.channelEndTime = 0;
         this.channelBodyId = null;
         this.channelStartPos = null;

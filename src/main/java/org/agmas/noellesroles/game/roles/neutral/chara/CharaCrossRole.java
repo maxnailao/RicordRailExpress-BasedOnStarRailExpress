@@ -133,6 +133,7 @@ public final class CharaCrossRole {
         current.justiceDraws.put(cowboy.getUUID(), new JusticeDraw(target));
         justiceReady(cowboy, 6);
         CharaPackets.mark(target, cowboy, 120, RED);
+        CharaSoulEchoes.onYellowVisual(cowboy, cowboy.position().add(0, 1.1, 0));
         cowboy.serverLevel().playSound(null, cowboy.getX(), cowboy.getY(), cowboy.getZ(),
                 SoundEvents.BELL_RESONATE, SoundSource.PLAYERS, 1F, 1.1F);
         CharaRole.soundWorld(target, CharaSounds.CUT_BUTTON);
@@ -201,6 +202,7 @@ public final class CharaCrossRole {
             line(target, "cowboy_justice_kill");
             line(cowboy, "cowboy_justice_kill_other");
             CharaReplay.cross("cowboy_justice_kill", cowboy, target);
+            CharaSoulEchoes.onYellowTriggered(cowboy, target);
             // 仍经统一死亡入口完成击杀、审判者计数与回溯，避免再次经过多击血条。
             GameUtils.forceKillPlayer(target, true, cowboy, GameConstants.DeathReasons.REVOLVER);
         } else {
@@ -211,6 +213,7 @@ public final class CharaCrossRole {
             CharaPackets.play(target, CharaPackets.Scene.REFUSE_LITE);
             exchange(target, cowboy, "cowboy_justice_hit");
             CharaReplay.cross("cowboy_justice_hit", cowboy, target);
+            CharaSoulEchoes.onYellowTriggered(cowboy, target);
             onCharaDamagedBy(target, cowboy);
         }
         return true;
@@ -327,6 +330,7 @@ public final class CharaCrossRole {
     }
 
     private static void reset(ServerLevel level) {
+        CharaSoulEchoes.reset(level);
         var current = ROUNDS.remove(level);
         if (current == null) return;
         CharaRole.each(level, player -> {
@@ -336,6 +340,7 @@ public final class CharaCrossRole {
     }
 
     private static void leave(ServerPlayer player) {
+        CharaSoulEchoes.leave(player);
         var level = player.serverLevel();
         var current = ROUNDS.get(level);
         if (current == null) return;
@@ -367,14 +372,14 @@ public final class CharaCrossRole {
         if (player != null) CharaPackets.say(player, "cross." + key);
     }
 
-    private static void exchange(ServerPlayer chara, ServerPlayer attacker, String key) {
+    static void exchange(ServerPlayer chara, ServerPlayer attacker, String key) {
         line(chara, key);
         line(attacker, key + "_other");
         CharaRole.sound(chara, CharaSounds.HEART_CRACK);
         if (attacker != null) CharaRole.sound(attacker, CharaSounds.HEART_CRACK);
     }
 
-    private static void pushAway(ServerPlayer source, ServerPlayer target) {
+    static void pushAway(ServerPlayer source, ServerPlayer target) {
         var direction = target.position().subtract(source.position()).normalize();
         target.push(direction.x * .65, .18, direction.z * .65);
         target.hurtMarked = true;
@@ -720,7 +725,7 @@ public final class CharaCrossRole {
             if (role == ModRoles.ROULETTE_DEVIL) key = "devil";
             else if (role == ModRoles.MUNAIYI_DESERT) key = "mummy";
             else if (MieRole.immune(victim, reason)) key = "reality";
-            else if (protectedFromHit(victim, killer, role, reason)) key = "pierce";
+            else if (!CharaSoulEchoes.suppressPierceLine(victim) && protectedFromHit(victim, killer, role, reason)) key = "pierce";
         } catch (RuntimeException | LinkageError error) {
             SRE.LOGGER.warn("Chara protection snapshot {}", victim.getUUID(), error);
         }
@@ -905,7 +910,7 @@ public final class CharaCrossRole {
         return true;
     }
 
-    private static void applySkillDamage(ServerPlayer target, CharaRoleData data, int damage) {
+    static void applySkillDamage(ServerPlayer target, CharaRoleData data, int damage) {
         data.hp = Math.max(1, data.hp - damage);
         data.safeUntil = target.level().getGameTime() + 25;
         data.publish();
@@ -981,6 +986,7 @@ public final class CharaCrossRole {
 
     private void tick(ServerLevel level) {
         tickJustice(level);
+        CharaSoulEchoes.tick(level);
         overwrites.clear();
         if (level.getGameTime() % 4 == 0) scanSight(level);
         if (backlash.isEmpty()) return;

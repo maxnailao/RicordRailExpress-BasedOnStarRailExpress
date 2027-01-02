@@ -1206,6 +1206,8 @@ public final class CharaMeta {
                 single ? warning.start() : entry.impactEnd(1),
                 warning.impact(), true, warning.warnTicks(), true, warning.lv19(), warning.count());
         broadcastSlash(level, slash);
+        CharaSoulEchoes.shatterTraysAlongSlash(level, caster, slash.start(), slash.end(),
+                slash.secondStart(), slash.secondEnd(), single);
         var origin = single ? slash.start() : slash.start().lerp(slash.secondStart(), .5);
         level.playSound(null, origin.x, origin.y, origin.z, CharaSounds.ERASE_SLASH, SoundSource.PLAYERS, .95F, 1F);
         level.playSound(null, origin.x, origin.y, origin.z, CharaSounds.HEAVY_DAMAGE, SoundSource.PLAYERS, .85F, 1F);
@@ -1235,7 +1237,7 @@ public final class CharaMeta {
                 var judge = judges.get(target.getUUID());
                 boolean protectedJudge = running && judge != null && level.getGameTime() < judge.safeUntil;
                 if (killsRemaining <= 0) {
-                    if (!protectedJudge) {
+                    if (!protectedJudge && !CharaSoulEchoes.isSoulSafe(target)) {
                         CharaPackets.fx(caster, CharaPackets.FxType.KNIFE_SHOCKWAVE, impact);
                         pushSlashTarget(target, direction);
                     }
@@ -1246,6 +1248,7 @@ public final class CharaMeta {
                     if (protectedJudge) CharaPackets.fx(caster, CharaPackets.FxType.BLOCK, impact);
                     continue;
                 }
+                if (CharaSoulEchoes.interceptGenocideHit(target, caster, ERASE_SLASH)) continue;
                 var casterData = data(caster);
                 if (casterData != null) casterData.notebook.strike(caster, target);
                 boolean exposed = eraseExposed(caster, target);
@@ -1455,6 +1458,7 @@ public final class CharaMeta {
         timeRemaining = initialDuration;
         duration = initialDuration;
         CharaReplay.genocideStart(owner, officers, initialDuration);
+        CharaSoulEchoes.onGenocideStart(level, owner);
         each(level, officer -> {
             if (!judges.containsKey(officer.getUUID())) return;
             if (!officer.getInventory().hasAnyMatching(CharaItems::gun)) {

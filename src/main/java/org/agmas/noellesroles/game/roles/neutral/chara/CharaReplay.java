@@ -383,7 +383,13 @@ public final class CharaReplay {
                     "star_corrupt", "star_corrupt_unknown", "judge_miss", "genocide_timeout",
                     "conspiracy_refused", "manipulator_blocked", "voodoo_refused", "voodoo_survived",
                     "genocide_rewind_repel", "genocide_rewind_timeout",
-                    "refugee_hijack_repel", "refugee_hijack_timeout" -> "CHARA_EVENT";
+                    "refugee_hijack_repel", "refugee_hijack_timeout",
+                    "cross.cowboy_justice", "cross.cowboy_justice_hit", "cross.cowboy_justice_kill", "cross.cowboy_justice_miss",
+                    "cross.orange_counter", "cross.orange_kill", "cross.orange_still", "cross.orange_whiff",
+                    "cross.green_block", "cross.green_tray_smash",
+                    "cross.purple_persist",
+                    "cross.cyan_dodge", "cross.cyan_stab", "cross.cyan_kill", "cross.cyan_flinch", "cross.cyan_whiff",
+                    "cross.souls_echo" -> "CHARA_EVENT";
             default -> null;
         };
     }
