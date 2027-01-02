@@ -5010,6 +5010,9 @@ public class ModRoles {
             .setCanBeRandomedByOtherRoles(false)
             .setDefaultEnableChance(100);
 
+    public static final ResourceLocation WANGHUN_ID = org.agmas.noellesroles.game.roles.neutral.wanghun.WanghunRole.ID;
+    public static final SRERole WANGHUN = TMMRoles.registerRole(new org.agmas.noellesroles.game.roles.neutral.wanghun.WanghunRole());
+
     public static final ResourceLocation ROULETTE_DEVIL_ID = Noellesroles.id("roulette_devil");
     public static final SRERole ROULETTE_DEVIL = TMMRoles.registerRole(new RouletteDevilRole(ROULETTE_DEVIL_ID))
             .setDefaultEnableChance(3000);
@@ -5083,6 +5086,7 @@ public class ModRoles {
         BounsRoles.init();
         RouletteDevilRole.register();
         CharaRole.register();
+        org.agmas.noellesroles.game.roles.neutral.wanghun.WanghunRole.register();
         SREPlayerPoisonComponent.canSyncedRolePaths.add(ModRoles.POISONER_ID.getPath());
         SREPlayerPoisonComponent.canSyncedRolePaths.add(ModRoles.BARTENDER_ID.getPath());
         SREArmorPlayerComponent.canSyncedRolePaths.add(ModRoles.BARTENDER_ID.getPath());

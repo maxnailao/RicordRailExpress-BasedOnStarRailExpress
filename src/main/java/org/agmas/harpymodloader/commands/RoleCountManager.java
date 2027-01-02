@@ -110,13 +110,14 @@ public class RoleCountManager {
     }
 
     public static int getNeutralCount(int playerCount) {
+        if (playerCount <= 0) return 0;
         HarpyModLoaderConfig config = HarpyModLoaderConfig.HANDLER.instance();
         int minPlayer = config.neutralMinPlayerCount;
 
         if (forcedNeutralCount >= 0) {
             return Math.min(forcedNeutralCount, playerCount);
         } else {
-            if (playerCount <= minPlayer)
+            if (playerCount < minPlayer)
                 return 0;
             return Math.max(1, playerCount / 6);
         }

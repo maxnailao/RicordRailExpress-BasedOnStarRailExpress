@@ -2492,6 +2492,7 @@ public class ModEventsRegister {
             boolean hasBee = false;
             boolean hasConvict = false;
             boolean hasKidnapper = false;
+            boolean hasWanghun = false;
             final var all_players = serverLevel.players();
             for (var p : all_players) {
                 if (!gameWorldComponent.isJumpAvailable() && GameUtils.isPlayerAliveAndSurvivalIgnoreShitSplit(p)) {
@@ -2536,6 +2537,8 @@ public class ModEventsRegister {
                     hasConvict = true;
                 } else if (gameWorldComponent.isRole(p, ModRoles.kidnapper)) {
                     hasKidnapper = true;
+                } else if (gameWorldComponent.isRole(p, ModRoles.WANGHUN)) {
+                    hasWanghun = true;
                 }
             }
             final boolean fHasRecorder = hasRecorder;
@@ -2550,6 +2553,7 @@ public class ModEventsRegister {
             final boolean fHasDualGunner = hasDualGunner;
             final boolean fHasConvict = hasConvict;
             final boolean fHasKidnapper = hasKidnapper;
+            final boolean fHasWanghun = hasWanghun;
 
             if (hasDio) {
                 GameUtils.serverAsynTaskLists.add(new ServerTaskInfoClasses.SchedulerTask(20 * 8, () -> {
@@ -2679,6 +2683,14 @@ public class ModEventsRegister {
                         if (p != null) {
                             BroadcastCommand.BroadcastMessage(p, Component
                                     .translatable("message.noellesroles.kidnapper.entry").withStyle(ChatFormatting.YELLOW));
+                        }
+                    });
+                }
+                if (fHasWanghun) {
+                    livePlayers.forEach((p) -> {
+                        if (p != null) {
+                            BroadcastCommand.BroadcastMessage(p, Component
+                                    .translatable("message.noellesroles.wanghun.enter").withStyle(ChatFormatting.YELLOW));
                         }
                     });
                 }

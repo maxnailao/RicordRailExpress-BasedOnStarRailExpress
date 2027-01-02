@@ -52,6 +52,12 @@ public class ClientAbilityHandler {
             return;
 
         var currentRole = gameWorldComponent.getRole(client.player);
+        if (currentRole == ModRoles.WANGHUN && (client.player.isShiftKeyDown() || client.options.keyShift.isDown())) {
+            unifiedSkillHeld = false;
+            heldSlot = -1;
+            selectNextSkill(client);
+            return;
+        }
 
         // 乌鸦的普通技能键仍按尸体 UUID 食尸，潜行技能键和切换键走独立的战无不胜。
         if (currentRole == ModRoles.WUYAGE_NANBANJIUUBIEBAN
@@ -182,6 +188,16 @@ public class ClientAbilityHandler {
         }
         var gameWorld = SREGameWorldComponent.KEY.get(client.level);
         var role = gameWorld.getRole(client.player);
+        if (role == ModRoles.WANGHUN) {
+            var data = org.agmas.noellesroles.game.roles.neutral.wanghun.WanghunRole.data(client.player);
+            if (data == null) return;
+            var slots = data.selectableSlots();
+            if (slots.isEmpty()) return;
+            int selected = io.wifi.starrailexpress.cca.SREAbilityPlayerComponent.KEY.get(client.player).getSelectedSkill();
+            int next = slots.get((slots.indexOf(selected) + 1) % slots.size());
+            ClientPlayNetworking.send(new UnifiedSkillSelectC2SPacket(next));
+            return;
+        }
 
         // JiaLe 杀手：切换技能键（Y）在自己的已解锁主动能力之间循环，
         // 选择界面由 Shift+G 的 shifted 技能打开。

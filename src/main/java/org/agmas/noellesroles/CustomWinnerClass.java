@@ -56,6 +56,7 @@ public class CustomWinnerClass {
             boolean hasThiefAlive = false;
             boolean hasPelicanAlive = false;
             boolean hasKidnapperAlive = false;
+            boolean hasWanghunAlive = false;
             boolean hasMonokumaAlive = false;
             boolean hasDualGunnerAlive = false;
 
@@ -64,6 +65,10 @@ public class CustomWinnerClass {
             for (var player : serverLevel.players()) {
                 if (gameComponent.isRole(player, ModRoles.kidnapper) && !GameUtils.isPlayerEliminated(player)) {
                     hasKidnapperAlive = true;
+                }
+                if (gameComponent.getRole(player) instanceof org.agmas.noellesroles.game.roles.neutral.wanghun.WanghunRole
+                        && !GameUtils.isPlayerEliminated(player)) {
+                    hasWanghunAlive = true;
                 }
                 if (GameUtils.isPlayerAliveAndSurvival(player)) {
                     alivePlayerCount++;
@@ -219,9 +224,10 @@ public class CustomWinnerClass {
                             return WinStatus.LOOSE_END;
                         }
                 }
-                return hasKidnapperAlive ? WinStatus.NONE : WinStatus.PASSENGERS;
+                return hasKidnapperAlive || hasWanghunAlive ? WinStatus.NONE : WinStatus.PASSENGERS;
             }
-            if (hasKidnapperAlive && winStatus == WinStatus.PASSENGERS) {
+            // 在既有独立胜利检查之后拦截常规阵营结局；超时同样属于好人胜利。
+            if ((hasKidnapperAlive || hasWanghunAlive) && regularEnding) {
                 return WinStatus.NONE;
             }
             return deferredNone ? WinStatus.NONE : WinStatus.NOT_MODIFY;

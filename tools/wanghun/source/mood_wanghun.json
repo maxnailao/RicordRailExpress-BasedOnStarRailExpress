@@ -1,0 +1,38 @@
+{
+  "name": "wanghun",
+  "frame": {
+    "K": "#DCC3C6",
+    "G": "#BA6A78",
+    "E": "#8D3044",
+    "H": "#602333",
+    "D": "#3E1722",
+    "N": "#1C1016"
+  },
+  "palette": {
+    "r": "#6E1830",
+    "R": "#CF2948",
+    "p": "#F27587",
+    "w": "#F1DDD3",
+    "s": "#7D6675",
+    "t": "#B9A1AE"
+  },
+  "grid": [
+    ".ABCCAAAACCBA.",
+    "BBDAACCCCAADBB",
+    "BEECFFFFFFCEEB",
+    "AGHAAAAAAAAHGA",
+    "ADHArCCCCrAHDA",
+    "ABGCwrFFrwCGBA",
+    ".BGFwpFFpwFGB.",
+    ".JKFrRFFRrFKJ.",
+    ".JGFFrFFrFFGJ.",
+    ".JHCCFFFFCCHJ.",
+    ".BHCstRRtsCHB.",
+    ".BECrCrrCrCEB.",
+    ".BEDBCCCCBDEB.",
+    "..BENBBBBNEB..",
+    "...ADNJJNDA...",
+    "....ADDDDA....",
+    ".....AAAA....."
+  ]
+}
