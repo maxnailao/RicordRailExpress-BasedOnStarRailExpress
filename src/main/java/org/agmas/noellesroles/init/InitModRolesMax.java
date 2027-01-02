@@ -633,6 +633,11 @@ public class InitModRolesMax {
                 if (base > 0 && boost > 1) Harpymodloader.setRoleWeight(host, base * boost);
             }
             RoleRateUpManager.broadcastRoundAnnouncement(serverLevel, players);
+            SRE.LOGGER.info("[wanghun] 参与人数={} 最低人数={} 中立名额={} 启用概率={}/10000 本局上限={} 禁用={}",
+                    players.size(), ModRoles.WANGHUN.spawnInfo.minEnabledPlayer,
+                    RoleCountManager.getNeutralCount(players.size()), ModRoles.WANGHUN.spawnInfo.enableChance,
+                    Harpymodloader.ROLE_MAX.getOrDefault(ModRoles.WANGHUN_ID, 0),
+                    SREDisableManager.isRoleDisabled(ModRoles.WANGHUN));
         });
     }
 
@@ -921,7 +926,7 @@ public class InitModRolesMax {
             }
         } else if (neutralSlots <= 0) {
             SRE.LOGGER.warn(
-                    "[pre_witch] 中立槽位为 0（玩家数 {} ≤ harpymodloader.json 的 neutralMinPlayerCount {}），本局任何中立职业都不会刷新",
+                    "[pre_witch] 中立槽位为 0（参与人数={}，harpymodloader.json 的 neutralMinPlayerCount={}，也请检查强制中立名额），本局任何中立职业都不会刷新",
                     playersCount, HarpyModLoaderConfig.HANDLER.instance().neutralMinPlayerCount);
         }
     }

@@ -1085,7 +1085,9 @@ public class ModPacketsReciever {
     ServerPlayNetworking.registerGlobalReceiver(UnifiedSkillSelectC2SPacket.ID,
         (payload, context) -> {
           if (!FakeSteveDirector.isReplaced(context.player())) {
-            RoleSkill.selectSkill(context.player(), payload.slot());
+            if (org.agmas.noellesroles.game.roles.neutral.wanghun.WanghunRole.data(context.player()) != null)
+              org.agmas.noellesroles.game.roles.neutral.wanghun.WanghunRole.selectSkill(context.player(), payload.slot());
+            else RoleSkill.selectSkill(context.player(), payload.slot());
           }
         });
     ServerPlayNetworking.registerGlobalReceiver(AbilityWithTargetC2SPacket.ID, (payload, context) -> {

@@ -1,0 +1,1 @@
+{"schemaVersion":1,"id":"scythe_smoke","version":"1.0.0","name":"Local scythe smoke test","environment":"client","entrypoints":{"client":["org.agmas.noellesroles.smoke.SmokeClient"]}}

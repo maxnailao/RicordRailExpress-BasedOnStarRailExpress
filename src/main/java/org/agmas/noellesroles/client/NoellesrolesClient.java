@@ -248,6 +248,8 @@ public class NoellesrolesClient implements ClientModInitializer {
         RouletteDevilClient.register();
         io.wifi.starrailexpress.content.item.KnifeItem.releaseHandler = KnifeReleaseHandler::release;
         org.agmas.noellesroles.game.roles.neutral.chara.client.CharaHud.register();
+        org.agmas.noellesroles.game.roles.neutral.wanghun.client.BloodScytheClient.register();
+        org.agmas.noellesroles.game.roles.neutral.wanghun.client.WanghunClient.register();
         IdentityScannerClient.register();
         net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT.register((handler, client) ->
                 org.agmas.noellesroles.content.effects.GravityFlipManager.clearClient());

@@ -1661,6 +1661,7 @@ public class ModItems {
     }
 
     public static void init() {
+        org.agmas.noellesroles.game.roles.neutral.wanghun.BloodScytheAssets.init();
         org.agmas.noellesroles.game.apocalypse.ApocalypseItems.initialize();
         org.agmas.noellesroles.game.roles.neutral.chara.CharaItems.init();
         registrar.registerEntries();
