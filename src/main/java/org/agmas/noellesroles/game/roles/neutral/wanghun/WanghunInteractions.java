@@ -1,5 +1,7 @@
 package org.agmas.noellesroles.game.roles.neutral.wanghun;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaCrossRole;
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaRole;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.api.data.RoleData;
 import io.wifi.starrailexpress.cca.SREArmorPlayerComponent;
@@ -27,18 +29,30 @@ public final class WanghunInteractions {
     }
     /** 返回 true 表示本次攻击已被职业交互消费，不能继续献祭或暂存。 */
     public static boolean intercept(WanghunRoleData source, ServerPlayer target, ResourceLocation reason) {
+        // 强制死亡会再次经过 GameMode 的前置拦截，只在技能主动提交时结算一次血条。
+        return intercept(source, target, null, reason);
+    }
+
+    static boolean intercept(WanghunRoleData source, ServerPlayer target, WanghunRules.Cause cause, ResourceLocation reason) {
         if (source.finishing || source.phase==WanghunRules.Phase.FINISHED) return false;
+        if (cause == WanghunRules.Cause.CHAIN && CharaCrossRole.interceptWanghunChain(source, target)) return true;
+        if (cause == WanghunRules.Cause.THRUST && CharaCrossRole.isChara(target)) {
+            if (CharaCrossRole.isLv19Chara(target)) {
+                CharaCrossRole.handleWanghunThrustLv19(source.owner(), target, source);
+                return true;
+            }
+            if (CharaRole.fallen(target)) {
+                impale(source, target);
+                return true;
+            }
+            return CharaCrossRole.refuseWanghunThrust(target, source.owner());
+        }
         if (projection(target)) {
             ModComponents.RAVEN.get(target).returnFromHunt();source.clearMarkIf(target.getUUID());return true;
         }
         boolean skill=WanghunRole.SACRIFICE.equals(reason) || source.pendingCause!=null;
         if (skill && looseEnd(target)) {
-            if (source.impales.stream().noneMatch(p->p.target.equals(target.getUUID()))) {
-                var restrictions=new WanghunRestrictions();restrictions.apply(target,false);target.stopUsingItem();
-                source.impales.add(new Impale(target.getUUID(),SREGameWorldComponent.KEY.get(target.level()).getRole(target),
-                        target.position(),target.level().getGameTime()+40,restrictions));
-                WanghunPackets.effect((ServerPlayer)source.getPlayer(),"impale",target.getUUID(),target.position());
-            }
+            impale(source, target);
             return true;
         }
         if (WanghunRole.SACRIFICE.equals(reason) && SREGameWorldComponent.KEY.get(target.level()).isRole(target,ModRoles.AMON)) {
@@ -49,6 +63,17 @@ public final class WanghunInteractions {
         }
         return false;
     }
+
+    static void impale(WanghunRoleData source, ServerPlayer target) {
+        if (source.impales.stream().anyMatch(p -> p.target.equals(target.getUUID()))) return;
+        var restrictions = new WanghunRestrictions();
+        restrictions.apply(target, false);
+        target.stopUsingItem();
+        source.impales.add(new Impale(target.getUUID(), SREGameWorldComponent.KEY.get(target.level()).getRole(target),
+                target.position(), source.now() + 40, restrictions));
+        WanghunPackets.effect(source.owner(), "impale", target.getUUID(), target.position());
+    }
+
     static void tick(WanghunRoleData source) {
         var owner=(ServerPlayer)source.getPlayer();long now=owner.level().getGameTime();
         for (var entry:List.copyOf(source.impales)) {
@@ -58,7 +83,10 @@ public final class WanghunInteractions {
             if (!valid || now>=entry.end) {
                 source.impales.remove(entry);if(target!=null)entry.restrictions.restore(target,false);
                 if (valid) {
-                    SREArmorPlayerComponent.KEY.get(target).removeArmor(1);
+                    if (entry.role == ModRoles.CHARA) {
+                        if (CharaCrossRole.resolveWanghunImpale(source, target)
+                                && source.stashDirect(target, WanghunRules.Cause.THRUST, entry.anchor)) continue;
+                    } else SREArmorPlayerComponent.KEY.get(target).removeArmor(1);
                     WanghunPackets.effect(owner,"impale_hit",target.getUUID(),entry.anchor);
                 } else WanghunPackets.effect(owner,"impale_cancel",entry.target,entry.anchor);
                 continue;

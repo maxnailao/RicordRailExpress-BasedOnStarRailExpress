@@ -117,6 +117,11 @@ public final class CharaSoulEchoes {
         current.cyanStates.remove(id);
     }
 
+    static void protectWanghun(ServerPlayer target, ServerPlayer chara) {
+        cancelCharaFollowup(chara);
+        round(target.serverLevel()).soulSafeUntil.put(target.getUUID(), target.level().getGameTime() + 25);
+    }
+
     public static boolean isSoulSafe(ServerPlayer player) {
         if (player == null) return false;
         var current = ROUNDS.get(player.serverLevel());

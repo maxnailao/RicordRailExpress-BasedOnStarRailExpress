@@ -372,6 +372,7 @@ public final class CharaReplay {
             if ("replay.event.chara.meta.erase_slash".equals(key)) return "CHARA_ERASE";
             return "CHARA_META";
         }
+        if (key.startsWith(KEY_PREFIX + "cross.wanghun_")) return "CHARA_EVENT";
         return switch (key.substring(KEY_PREFIX.length())) {
             case "erase_choice", "erase_done", "refugee_hijack_erase" -> "CHARA_ERASE";
             case "fall", "lv7", "lv13", "parry_counter", "bell_cut",

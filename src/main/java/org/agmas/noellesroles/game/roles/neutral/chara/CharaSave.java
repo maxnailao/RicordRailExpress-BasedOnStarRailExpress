@@ -1,5 +1,6 @@
 package org.agmas.noellesroles.game.roles.neutral.chara;
 
+import org.agmas.noellesroles.game.roles.neutral.wanghun.WraithStashManager;
 import io.wifi.starrailexpress.cca.SREAbilityPlayerComponent;
 import io.wifi.starrailexpress.game.GameUtils;
 import net.minecraft.server.level.ServerPlayer;
@@ -58,12 +59,12 @@ final class CharaSave {
         if (PelicanManager.isStashed(player) && (!cause.equals("digest") || !PelicanManager.isStashedAlive(player))) return false;
         if (!tryAutoRefuse(player, data, true)) return false;
         CharaReplay.starRefuse(player, attacker);
-        if (cause.equals("cowboy")) {
-            CharaReplay.cross("cowboy_frisk_refuse", player, attacker);
-            CharaCrossRole.line(attacker, "cowboy_frisk_refuse_other");
-            data.later(26, () -> CharaCrossRole.line(player, "cowboy_frisk_refuse"));
+        String key = cause.equals("cowboy") ? "cowboy_frisk_refuse" : cause;
+        CharaReplay.cross(key, player, attacker);
+        if (cause.equals("cowboy") || cause.startsWith("wanghun_")) {
+            CharaCrossRole.line(attacker, key + "_other");
+            data.later(26, () -> CharaCrossRole.line(player, key));
         } else {
-            CharaReplay.cross(cause, player, attacker);
             CharaCrossRole.line(attacker, "star_attacker");
             data.later(26, () -> CharaCrossRole.line(player, "star_frisk"));
         }
@@ -175,7 +176,10 @@ final class CharaSave {
     static boolean load(ServerPlayer player, CharaRoleData data, boolean restrained) {
         var star = data.star;
         var ability = SREAbilityPlayerComponent.KEY.get(player);
-        boolean belly = PelicanManager.isStashed(player);
+        var holder = WraithStashManager.owner(player.getUUID());
+        boolean belly = holder != null || PelicanManager.isStashed(player);
+        if (holder != null && (!restrained || data.level >= 19 || holder.finishing || !holder.secondPhase()
+                || CharaCrossRole.escapedWanghun(player))) return false;
         if (star == null || data.restoring || data.bond != null || data.refugeeHijack || ability.hasCooldown()
                 || data.loadLockUntil > player.level().getGameTime() || CharaCrossRole.controlled(player)
                 || !(restrained ? CharaRole.loadAllowed(player, belly) : CharaRole.active(player))) return false;
@@ -188,22 +192,31 @@ final class CharaSave {
             return false;
         }
         var witness = data.restraint.witness(player);
-        var captor = belly ? player.serverLevel().getPlayerByUUID(PelicanManager.getPelicanForStashed(player.getUUID())) : null;
+        var captor = holder == null && belly
+                ? player.serverLevel().getPlayerByUUID(PelicanManager.getPelicanForStashed(player.getUUID())) : null;
+        var origin = player.position();
+        var starPos = star.position();
+        if (holder != null) WraithStashManager.release(holder, player, starPos, false);
         if (data.level == 1) {
-            if (!restore(player, data)) return false;
+            if (!restore(player, data) && holder == null) return false;
         } else {
-            var origin = player.position();
-            player.stopRiding();
-            player.teleportTo(star.getX(), star.getY(), star.getZ());
-            player.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
-            player.fallDistance = 0;
             player.serverLevel().playSound(player, origin.x, origin.y, origin.z,
                     CharaSounds.TIME_TEAR, SoundSource.PLAYERS, .58F, 1.05F);
             player.serverLevel().playSound(player, star.getX(), star.getY(), star.getZ(),
                     CharaSounds.TIME_TEAR, SoundSource.PLAYERS, .58F, 1.05F);
         }
-        if (belly) PelicanManager.releasePlayer(player);
-        if (restrained) data.restraint.loaded(player, data, witness, captor);
+        if (data.level != 1 || holder != null) {
+            // 释放时会寻找附近的实心地面，最终落点以已通过碰撞校验的星为准。
+            player.stopRiding();
+            player.teleportTo(starPos.x, starPos.y, starPos.z);
+            player.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
+            player.fallDistance = 0;
+        }
+        if (holder != null) CharaCrossRole.escapeWanghun(player, (ServerPlayer) holder.getPlayer(), data);
+        else {
+            if (belly) PelicanManager.releasePlayer(player);
+            if (restrained) data.restraint.loaded(player, data, witness, captor);
+        }
         if (data.level == 1) data.clearStar();
         else ability.setCooldown(2000);
         CharaPackets.play(player, CharaPackets.Scene.LOAD);

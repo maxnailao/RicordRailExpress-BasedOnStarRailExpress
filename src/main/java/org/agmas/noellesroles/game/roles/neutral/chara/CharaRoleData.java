@@ -600,7 +600,7 @@ public final class CharaRoleData extends SimpleRoleData {
             }
         }
         if (CharaRole.data(p) == this && stashed) {
-            // 胃袋用旁观模式锁定视角，不能走死亡清理，也不能推进普通职业动作。
+            // 胃袋与亡魂暂存共用存活查询。锁镜时保留存档星，停止普通职业动作。
             resetKnife();
             events.clear();
             cancelBond(p, false, null);
@@ -791,6 +791,7 @@ public final class CharaRoleData extends SimpleRoleData {
         notebook.writePrivate(tag, level >= 2);
         tag.putString("rival", CharaArchiveSavedData.get(p.serverLevel()).profile(p.getUUID()).getString("lastNemesisName"));
         tag.putBoolean("star", star != null);
+        tag.putBoolean("wanghunEscaped", CharaCrossRole.escapedWanghun(p));
         if (star != null) tag.putUUID("starId", star.getUUID());
         if (star != null) {
             tag.putDouble("starX", star.getX());

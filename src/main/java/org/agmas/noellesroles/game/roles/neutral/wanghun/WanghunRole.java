@@ -1,5 +1,8 @@
 package org.agmas.noellesroles.game.roles.neutral.wanghun;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaMeta;
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaRole;
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaCrossRole;
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.api.CustomWinnerRole;
 import io.wifi.starrailexpress.api.RoleSkill;
@@ -91,9 +94,9 @@ public final class WanghunRole extends CustomWinnerRole {
                 && !net.exmo.sre.meeting.MeetingManager.isActive(player.serverLevel());
     }
 
-    /** 标记仅接受真实参赛角色，Chara 不进入献祭链锁。 */
+    /** 标记仅接受真实参赛角色，终局碎印在施放时判定。 */
     public static boolean markable(Player target) {
-        return activeTarget(target) && SREGameWorldComponent.KEY.get(target.level()).getRole(target) != ModRoles.CHARA;
+        return activeTarget(target);
     }
 
     /** 在武器消耗和误伤判定前消费合法救援；射线仍须命中锁链或受缚者。 */
@@ -134,7 +137,7 @@ public final class WanghunRole extends CustomWinnerRole {
         if (target == null || observer == null || target == observer) return true;
         var data = data(target);
         if (data == null || data.phase != Phase.PHASE_ONE) return true;
-        if (observer.isSpectator()) return true;
+        if (observer.isSpectator() || CharaRole.isGenocideActive(observer)) return true;
         var role = SREGameWorldComponent.KEY.get(observer.level()).getRole(observer);
         return !WanghunRules.hiddenFrom(data.phase, role != null && role.canUseKiller(),
                 SREGameTimeComponent.KEY.get(observer.level()).getTime(), SREPlayerMoodComponent.KEY.get(observer).getMood(),
@@ -266,16 +269,49 @@ public final class WanghunRole extends CustomWinnerRole {
                 net.minecraft.world.level.ClipContext.Fluid.NONE, owner)).getLocation()
                 : target.position();
         tag.putDouble("ex", end.x); tag.putDouble("ey", end.y); tag.putDouble("ez", end.z);
-        if (target != null) tag.putUUID("target", target.getUUID());
+        // 客户端收到目标 UUID 会复制并拉动模型，终局只显示锁链轨迹。
+        if (target != null && !CharaCrossRole.isLv19Chara(target)) tag.putUUID("target", target.getUUID());
         for (var observer : owner.serverLevel().players())
             net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.send(observer, new WanghunPackets.State(tag));
     }
 
     public static void each(ServerLevel level, Consumer<WanghunRoleData> action) {
         for (var player : List.copyOf(level.players())) {
-            var data = data(player);
-            if (data != null) action.accept(data);
+            try {
+                var data = data(player);
+                if (data != null) action.accept(data);
+            } catch (RuntimeException | LinkageError error) {
+                Noellesroles.LOGGER.warn("Wanghun {}", player.getUUID(), error);
+            }
         }
+    }
+
+    public static boolean hasActiveSecondPhase(ServerLevel level) {
+        for (var player : level.players()) {
+            try {
+                var data = data(player);
+                if (data != null && data.secondPhase() && !data.finishing && rawAlive(player)) return true;
+            } catch (RuntimeException | LinkageError error) {
+                Noellesroles.LOGGER.warn("Wanghun phase {}", player.getUUID(), error);
+            }
+        }
+        return false;
+    }
+
+    /** 抹除接管时钟，返回召唤前的状态，避免抉择结束后仍然冻结。 */
+    public static boolean abortForWorldErase(ServerLevel level) {
+        boolean frozen = SREGameTimeComponent.KEY.get(level).timeFrozen;
+        for (var player : List.copyOf(level.players())) {
+            try {
+                var data = data(player);
+                if (data == null || !data.secondPhase() || data.finishing) continue;
+                frozen = data.frozenBeforeSummon();
+                data.finish(false, false);
+            } catch (RuntimeException | LinkageError error) {
+                Noellesroles.LOGGER.warn("Wanghun erase {}", player.getUUID(), error);
+            }
+        }
+        return frozen;
     }
 
     /** 复用统一技能选择包，服务端只允许选择当前阶段的技能。 */
@@ -317,6 +353,8 @@ public final class WanghunRole extends CustomWinnerRole {
                 }).noCastCCA(true).build());
         ServerTickEvents.END_WORLD_TICK.register(level -> each(level, WanghunRoleData::step));
         AfterShieldAllowPlayerDeathWithKiller.EVENT.addPhaseOrdering(Event.DEFAULT_PHASE, STASH_PHASE);
+        AfterShieldAllowPlayerDeathWithKiller.EVENT.addPhaseOrdering(CharaRole.CHARA_REFUSE_PHASE, STASH_PHASE);
+        AfterShieldAllowPlayerDeathWithKiller.EVENT.addPhaseOrdering(CharaRole.CHARA_HP_PHASE, STASH_PHASE);
         AfterShieldAllowPlayerDeathWithKiller.EVENT.register(STASH_PHASE, (victim, killer, reason) -> {
             var data = data(killer);
             return !(victim instanceof ServerPlayer target) || data == null || !data.interceptKill(target);
@@ -335,6 +373,7 @@ public final class WanghunRole extends CustomWinnerRole {
         });
         AllowGameEnd.EVENT.addPhaseOrdering(END_PHASE, Event.DEFAULT_PHASE);
         AllowGameEnd.EVENT.register(END_PHASE, (level, status, loose) -> {
+            if (CharaMeta.locked(level)) return GameUtils.WinStatus.NOT_MODIFY;
             for (var player : level.players()) {
                 var data = data(player);
                 if (data == null) continue;

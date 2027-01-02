@@ -1,5 +1,6 @@
 package org.agmas.noellesroles.game.roles.neutral.chara;
 
+import org.agmas.noellesroles.game.roles.neutral.wanghun.WraithStashManager;
 import io.wifi.starrailexpress.cca.SREAbilityPlayerComponent;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.game.GameUtils;
@@ -125,6 +126,13 @@ final class CharaRestraint {
 
     void input(ServerPlayer p, CharaRoleData d, int action) {
         long now = p.level().getGameTime();
+        if (WraithStashManager.isStashed(p)) {
+            if (action == 1 && now >= nextAttempt) {
+                nextAttempt = now + 8;
+                CharaSave.load(p, d, true);
+            }
+            return;
+        }
         if (action == 0) {
             if (loading != null) {
                 cancel();

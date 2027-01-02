@@ -1,5 +1,9 @@
 package org.agmas.noellesroles.game.roles.neutral.chara;
 
+import org.agmas.noellesroles.game.roles.neutral.wanghun.WanghunRole;
+import org.agmas.noellesroles.game.roles.neutral.wanghun.WanghunRules;
+import org.agmas.noellesroles.game.roles.neutral.wanghun.BloodScytheItem;
+import org.agmas.noellesroles.game.roles.neutral.wanghun.WraithStashManager;
 import io.wifi.starrailexpress.SREConfig;
 import io.wifi.starrailexpress.anticheat.ClickAntiCheat;
 import io.wifi.starrailexpress.network.original.KnifeStabPayload;
@@ -70,8 +74,8 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
 
     static final ResourceLocation CHARA_CRIT_BREAK_PHASE = Noellesroles.id("chara_crit_break");
     static final ResourceLocation CHARA_WARD_PHASE = Noellesroles.id("chara_ward");
-    static final ResourceLocation CHARA_HP_PHASE = Noellesroles.id("chara_hp");
-    static final ResourceLocation CHARA_REFUSE_PHASE = Noellesroles.id("chara_refuse");
+    public static final ResourceLocation CHARA_HP_PHASE = Noellesroles.id("chara_hp");
+    public static final ResourceLocation CHARA_REFUSE_PHASE = Noellesroles.id("chara_refuse");
     public CharaRole() {
         super(Noellesroles.id("chara"), 0xED2539, false, false, MoodType.FAKE,
                 BASE_MAX_SPRINT_TIME, true);
@@ -163,7 +167,8 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
         var game = SREGameWorldComponent.KEY.get(p.level());
         return p.isAlive() && !p.hasDisconnected() && game.getGameStatus() == SREGameWorldComponent.GameStatus.ACTIVE
                 && (game.isSkillAvailable || RefugeeComponent.allowsCombat(p))
-                && !blocked(p) && !p.hasEffect(ModEffects.SAFE_TIME) && !p.hasEffect(ModEffects.MOVE_BANED)
+                && !blocked(p) && !p.hasEffect(ModEffects.SAFE_TIME)
+                && (!p.hasEffect(ModEffects.MOVE_BANED) || belly && WraithStashManager.isStashed(p))
                 && !ModEffects.isInAnyDomain(p)
                 && (belly ? p.isSpectator() && !p.hasEffect(ModEffects.GHOST_CURSE)
                         && !p.hasEffect(ModEffects.OTHERWORLD_AURA) && !p.hasEffect(ModEffects.TAROT_ASSEMBLY)
@@ -236,6 +241,12 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
         };
     }
 
+    private static boolean bloodScythe(Player killer) {
+        var source = WanghunRole.data(killer);
+        return source != null && (source.pendingCause == WanghunRules.Cause.SCYTHE
+                || BloodScytheItem.isScythe(killer.getMainHandItem()));
+    }
+
     private static boolean allowDeath(Player victim, Player killer, ResourceLocation reason) {
         if (!(victim instanceof ServerPlayer player) || bypassHealth(player, reason)) return true;
         var data = data(player);
@@ -256,7 +267,8 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
         // 整数除法向下取整，避免低等级满血时将 99% 四舍五入成致死伤害。
         if (blastOrPoison) damage = data.maxHp * 99 / 100;
         else if (judgementWeapon(path)) damage = (data.maxHp + 1) / 2;
-        else if (isHeavyWeapon(reason)) damage = 18 + Math.round(data.maxHp * .32F);
+        else if (isHeavyWeapon(reason) || GameConstants.DeathReasons.KNIFE.equals(reason) && bloodScythe(killer))
+            damage = 18 + Math.round(data.maxHp * .32F);
         else damage = 12 + Math.round(data.maxHp * .25F);
         data.hp = Math.max(0, data.hp - damage);
         data.publish();
@@ -408,17 +420,19 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
         // 无来源爆炸也能成功格挡，只是没有可被反击的攻击者。
         data.knifeAt = 0;
         player.getCooldowns().removeCooldown(CharaItems.KNIFE);
-        boolean shot = canCounter && (CharaItems.gun(attacker.getMainHandItem()) || CharaItems.gun(attacker.getOffhandItem()));
+        boolean scythe = !blast && attacker instanceof ServerPlayer && bloodScythe(attacker);
+        boolean shot = canCounter && !scythe && (CharaItems.gun(attacker.getMainHandItem()) || CharaItems.gun(attacker.getOffhandItem()));
         CharaPackets.knifeAction(player, shot ? "deflect" : "parry", 10);
         if (canCounter) repel(player, attacker, 40);
         soundWorld(player, CharaSounds.BLOCK);
-        CharaPackets.fx(player, shot ? CharaPackets.FxType.DEFLECT : CharaPackets.FxType.BLOCK, player.getEyePosition().add(player.getLookAngle().scale(.85)));
+        CharaPackets.fx(player, shot || scythe ? CharaPackets.FxType.DEFLECT : CharaPackets.FxType.BLOCK, player.getEyePosition().add(player.getLookAngle().scale(.85)));
         boolean countered = canCounter && CharaMeta.counter(player, attacker, data);
+        if (scythe) CharaCrossRole.parryWanghun(player, (ServerPlayer) attacker, countered);
         if (canCounter && attacker instanceof ServerPlayer sp) CharaKillerAlerts.onContact(player, sp, data, true);
         data.parryStreak++;
         data.maxParryStreak = Math.max(data.maxParryStreak, data.parryStreak);
         data.publish();
-        if (!countered) {
+        if (!countered && !scythe) {
             if (data.parryStreak >= 2) CharaPackets.say(player, "parry_streak");
             else if (canCounter) data.narrate(player, shot ? "deflect" : "parry", attacker.getScoreboardName());
         }

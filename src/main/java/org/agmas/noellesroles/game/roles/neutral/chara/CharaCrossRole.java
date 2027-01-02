@@ -1,5 +1,8 @@
 package org.agmas.noellesroles.game.roles.neutral.chara;
 
+import org.agmas.noellesroles.game.roles.neutral.wanghun.WanghunRole;
+import org.agmas.noellesroles.game.roles.neutral.wanghun.WanghunRoleData;
+import org.agmas.noellesroles.game.roles.neutral.wanghun.WanghunRules;
 import org.agmas.noellesroles.game.roles.vigilante.cowboy.CowboyDuelManager;
 import org.agmas.noellesroles.game.roles.vigilante.cowboy.CowboyPlayerComponent;
 import io.wifi.starrailexpress.index.TMMItems;
@@ -324,7 +327,10 @@ public final class CharaCrossRole {
         OnPlayerDeathWithKiller.FINAL_EVENT.register((victim, killer, reason) -> {
             if (victim instanceof ServerPlayer player) {
                 var current = ROUNDS.get(player.serverLevel());
-                if (current != null) current.finishOverwrite(player, killer, reason);
+                if (current != null) {
+                    current.wanghunDeath(player, killer);
+                    current.finishOverwrite(player, killer, reason);
+                }
                 if (reason != null && !reason.getPath().equals("poison") && !CharaRole.bypassHealth(victim, reason))
                     onCharaDamagedBy(player, killer);
                 leave(player);
@@ -386,6 +392,181 @@ public final class CharaCrossRole {
         var direction = target.position().subtract(source.position()).normalize();
         target.push(direction.x * .65, .18, direction.z * .65);
         target.hurtMarked = true;
+    }
+
+    private final Set<UUID> wanghunMarked = new HashSet<>();
+    private final Set<UUID> wanghunMet = new HashSet<>();
+    private final Set<UUID> wanghunShattered = new HashSet<>();
+    private final Set<UUID> wanghunParried = new HashSet<>();
+    private final Set<UUID> wanghunSlain = new HashSet<>();
+    private final Set<UUID> wanghunEscaped = new HashSet<>();
+
+    static boolean escapedWanghun(ServerPlayer chara) {
+        var current = ROUNDS.get(chara.serverLevel());
+        return current != null && current.wanghunEscaped.contains(chara.getUUID());
+    }
+
+    static void escapeWanghun(ServerPlayer chara, ServerPlayer owner, CharaRoleData data) {
+        round(chara.serverLevel()).wanghunEscaped.add(chara.getUUID());
+        boolean frisk = data.level == 1;
+        data.safeUntil = chara.level().getGameTime() + (frisk ? 40 : 25);
+        if (!frisk) {
+            data.hp = Math.max(1, Math.min(data.hp, data.maxHp / 2));
+            chara.addEffect(new MobEffectInstance(MobEffects.GLOWING, 80));
+            CharaPackets.mark(owner, chara, 120, RED);
+        }
+        wanghunExchange(chara, owner, frisk ? "wanghun_frisk_load" : "wanghun_load");
+    }
+
+    static void wanghunExchange(ServerPlayer chara, ServerPlayer owner, String key) {
+        line(chara, key);
+        line(owner, key + "_other");
+        CharaReplay.cross(key, chara, owner);
+    }
+
+    static void meetWanghun(ServerPlayer chara, CharaRoleData data) {
+        if (round(chara.serverLevel()).wanghunMet.add(chara.getUUID()))
+            line(chara, data.level == 1 ? "wanghun_frisk_meet" : "wanghun_meet");
+    }
+
+    public static void onWanghunMark(ServerPlayer target) {
+        var data = CharaRole.data(target);
+        if (data == null || !round(target.serverLevel()).wanghunMarked.add(target.getUUID())) return;
+        String key = data.level == 1 ? "wanghun_frisk_mark" : "wanghun_mark";
+        data.later(18, () -> line(target, key));
+    }
+
+    public static void shatterWanghunMark(ServerPlayer chara, ServerPlayer owner) {
+        CharaRole.sound(chara, CharaSounds.CUT_BUTTON);
+        CharaRole.sound(owner, CharaSounds.HEART_CRACK);
+        if (round(chara.serverLevel()).wanghunShattered.add(chara.getUUID()))
+            wanghunExchange(chara, owner, "wanghun_shatter");
+    }
+
+    public static boolean interceptWanghunChain(WanghunRoleData source, ServerPlayer target) {
+        var data = CharaRole.data(target);
+        if (data == null) return false;
+        var owner = (ServerPlayer) source.getPlayer();
+        if (data.level == 1) return CharaSave.tryExternalRefuse(target, owner, "wanghun_frisk_chain");
+        boolean finale = isLv19Chara(target);
+        int damage = Math.max(1, Math.round(data.maxHp * (finale ? .25F : .75F)));
+        if (data.hp <= damage) {
+            data.hp = 0;
+            data.publish();
+            wanghunExchange(target, owner, finale ? "wanghun_end" : "wanghun_sacrifice");
+            return false;
+        }
+        if (!finale) {
+            target.addEffect(new MobEffectInstance(MobEffects.GLOWING, 80));
+            CharaRole.ensureKnifeCooldown(target, data, 80);
+            pushAway(owner, target);
+        }
+        applySkillDamage(target, data, damage);
+        pushAway(target, owner);
+        CharaPackets.play(target, CharaPackets.Scene.REFUSE_LITE);
+        CharaRole.soundWorld(target, finale ? CharaSounds.CUT_BUTTON : CharaSounds.HEART_CRACK);
+        source.chainReady = owner.level().getGameTime() + WanghunRules.CHAIN_CD / 2;
+        SREAbilityPlayerComponent.KEY.get(owner).setSkillCooldown(WanghunRole.CHAIN, WanghunRules.CHAIN_CD / 2);
+        wanghunExchange(target, owner, finale ? "wanghun_chain_cut" : "wanghun_chain");
+        return true;
+    }
+
+    /** 镰刃打空血条后只是暂存，释放时仍需保留存活血量。 */
+    public static void stashedByScythe(ServerPlayer target) {
+        var data = CharaRole.data(target);
+        if (data != null && data.level >= 2 && data.hp == 0) {
+            data.hp = 1;
+            data.publish();
+        }
+    }
+
+    public static boolean refuseWanghunThrust(ServerPlayer target, ServerPlayer owner) {
+        return CharaSave.tryExternalRefuse(target, owner, "wanghun_frisk_thrust");
+    }
+
+    /** 绞刺到期时重读等级。只有返回真时才直接暂存，不能再走强抓拦截。 */
+    public static boolean resolveWanghunImpale(WanghunRoleData source, ServerPlayer target) {
+        var owner = (ServerPlayer) source.getPlayer();
+        var data = CharaRole.data(target);
+        if (data == null) return false;
+        if (isLv19Chara(target)) {
+            handleWanghunThrustLv19(owner, target, source);
+            return false;
+        }
+        if (data.level == 1) return !refuseWanghunThrust(target, owner);
+        int damage = Math.max(1, Math.round(data.maxHp * .50F));
+        if (data.hp <= damage) {
+            data.hp = 1;
+            data.publish();
+            wanghunExchange(target, owner, "wanghun_impale_stash");
+            return true;
+        }
+        applySkillDamage(target, data, damage);
+        target.addEffect(new MobEffectInstance(MobEffects.GLOWING, 60));
+        CharaPackets.play(target, CharaPackets.Scene.REFUSE_LITE);
+        pushAway(owner, target);
+        pushAway(target, owner);
+        wanghunExchange(target, owner, "wanghun_impale");
+        return false;
+    }
+
+    public static void handleWanghunThrustLv19(ServerPlayer owner, ServerPlayer target, WanghunRoleData source) {
+        var data = CharaRole.data(target);
+        if (data == null || source.finishing || !source.secondPhase()) return;
+        CharaRole.soundWorld(target, CharaSounds.CUT_BUTTON);
+        CharaPackets.fx(target, CharaPackets.FxType.KNIFE_SHIELD, target.position().add(0, 1, 0));
+        int damage = Math.max(1, Math.round(data.maxHp * .30F));
+        if (data.hp <= damage) {
+            data.hp = 0;
+            data.publish();
+            wanghunExchange(target, owner, "wanghun_end");
+            GameUtils.forceKillPlayer(target, true, owner, WanghunRole.SACRIFICE);
+            return;
+        }
+        applySkillDamage(target, data, damage);
+        target.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 30));
+        owner.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 30));
+        owner.addEffect(new MobEffectInstance(MobEffects.GLOWING, 60));
+        CharaPackets.play(target, CharaPackets.Scene.REFUSE_LITE);
+        wanghunExchange(target, owner, "wanghun_thrust_cut");
+    }
+
+    static void parryWanghun(ServerPlayer chara, ServerPlayer owner, boolean countered) {
+        if (!countered) {
+            owner.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 40));
+            CharaRole.soundWorld(owner, CharaSounds.HEAVY_DAMAGE);
+        }
+        if (round(chara.serverLevel()).wanghunParried.add(chara.getUUID()))
+            wanghunExchange(chara, owner, "wanghun_parry");
+    }
+
+    public static boolean interceptGenocideHitWanghun(Player victim, Player killer, ResourceLocation reason) {
+        if (!(victim instanceof ServerPlayer target) || !(killer instanceof ServerPlayer chara)
+                || !CharaMeta.isGenocideOverwrite(chara, target, reason)) return false;
+        var source = WanghunRole.data(target);
+        if (source == null || source.phase != WanghunRules.Phase.TRIAL || source.shieldBroken) return false;
+        var armor = SREArmorPlayerComponent.KEY.get(target);
+        if (armor.getPermanentArmor() <= 0) return false;
+        CharaSoulEchoes.protectWanghun(target, chara);
+        armor.setArmor(armor.getPermanentArmor() - 1, false);
+        source.breakShield();
+        pushAway(chara, target);
+        pushAway(target, chara);
+        CharaRole.soundWorld(target, CharaSounds.BLOCK);
+        CharaRole.soundWorld(target, CharaSounds.HEAVY_DAMAGE);
+        CharaPackets.fx(chara, CharaPackets.FxType.KNIFE_SHIELD, target.position().add(0, 1, 0));
+        wanghunExchange(chara, target, "wanghun_shield");
+        return true;
+    }
+
+    private void wanghunDeath(ServerPlayer victim, Player killer) {
+        if (!(killer instanceof ServerPlayer attacker)) return;
+        var source = WanghunRole.data(attacker);
+        if (source != null && source.pendingCause == WanghunRules.Cause.SCYTHE
+                && victim.getUUID().equals(source.pendingVictim) && isLv19Chara(victim))
+            wanghunExchange(victim, attacker, "wanghun_end");
+        if (WanghunRole.data(victim) != null && CharaRole.fallen(attacker) && !isLv19Chara(attacker)
+                && wanghunSlain.add(attacker.getUUID())) line(attacker, "wanghun_slain");
     }
 
     public static boolean blockDomain(ServerPlayer caster) {
@@ -725,7 +906,8 @@ public final class CharaCrossRole {
         var role = SREGameWorldComponent.KEY.get(level).getRole(victim);
         String key = null;
         try {
-            if (role == ModRoles.ROULETTE_DEVIL) key = "devil";
+            if (role == ModRoles.WANGHUN) key = "wanghun_overwrite";
+            else if (role == ModRoles.ROULETTE_DEVIL) key = "devil";
             else if (role == ModRoles.MUNAIYI_DESERT) key = "mummy";
             else if (MieRole.immune(victim, reason)) key = "reality";
             else if (!CharaSoulEchoes.suppressPierceLine(victim) && protectedFromHit(victim, killer, role, reason)) key = "pierce";
@@ -796,6 +978,10 @@ public final class CharaCrossRole {
                 || !hit.reason.equals(reason)) return;
         var level = victim.serverLevel();
         SRERole role = hit.role;
+        if (role == ModRoles.WANGHUN) {
+            var source = WanghunRole.data(victim);
+            if (source != null && source.phase != WanghunRules.Phase.FINISHED) source.finish(false, false);
+        }
         TarotAssemblyManager.clearTrackedTarget(level, victim.getUUID());
         if (role instanceof RouletteDevilRole devil) devil.onRemove(victim);
         if (role == ModRoles.MUNAIYI_DESERT) ModComponents.MUNAIYI_DESERT.get(victim).clear();

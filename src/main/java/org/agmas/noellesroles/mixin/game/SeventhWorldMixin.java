@@ -121,6 +121,7 @@ abstract class SeventhExecutionMixin {
         if (CharaMeta.isGenocideOverwrite(killer, p, reason))
             return !CharaMeta.dodge(p, killer, !CharaRole.isRiposteImpact(killer, p))
                     && !org.agmas.noellesroles.game.roles.neutral.chara.CharaSoulEchoes.interceptGenocideHit(p, killer, reason)
+                    && !CharaCrossRole.interceptGenocideHitWanghun(p, killer, reason)
                     && CharaRole.critBreak(p, killer, reason);
         return SeventhSealManager.isAshDeath(reason) || hook.allowDeath(p, killer, reason);
     }

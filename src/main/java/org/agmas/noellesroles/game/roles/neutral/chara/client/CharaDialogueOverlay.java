@@ -207,7 +207,7 @@ public final class CharaDialogueOverlay {
                         "cross.corpse_copy_chara", "cross.cowboy_lv19_other", "cross.cowboy_lv19_repeat",
                         "cross.cowboy_justice_hit_other", "cross.cowboy_justice_miss_other",
                         "cross.cowboy_frisk_refuse_other", "cross.cowboy_survive_other" -> true;
-                default -> false;
+                default -> key.startsWith("cross.wanghun_") && key.endsWith("_other");
             }) player.displayClientMessage(Component.literal(CharaFont.plain(pick(key, args).message)), true);
             return;
         }
@@ -602,7 +602,8 @@ public final class CharaDialogueOverlay {
         Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(event, 1F, .33F));
     }
     private static SoundEvent voiceFor(String key) {
-        if (key == null) return CharaSounds.TXT_NARRATOR;
+        if (key == null || key.startsWith("cross.wanghun_frisk_") && !key.endsWith("_other"))
+            return CharaSounds.TXT_NARRATOR;
         return switch (key) {
             case "cross.conspirator_lv1_target", "cross.manipulator_frisk", "cross.psychologist_frisk",
                     "cross.corpse_copy_frisk", "cross.voodoo_frisk_refuse_chara" -> CharaSounds.TXT_NARRATOR;

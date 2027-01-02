@@ -1,5 +1,9 @@
 package org.agmas.noellesroles.game.roles.neutral.chara;
 
+import org.agmas.noellesroles.role.ModRoles;
+import org.agmas.noellesroles.game.roles.neutral.wanghun.WanghunRole;
+import org.agmas.noellesroles.game.roles.neutral.wanghun.WanghunRules;
+import org.agmas.noellesroles.game.roles.neutral.wanghun.WraithStashManager;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.content.entity.PlayerBodyEntity;
 import io.wifi.starrailexpress.game.GameUtils;
@@ -136,11 +140,12 @@ final class CharaVisionManager {
         }
         var aliveTargets = new ArrayList<ServerPlayer>();
         var publicTargets = new ArrayList<ServerPlayer>();
+        var game = SREGameWorldComponent.KEY.get(level);
         if (meta.running) {
-            var game = SREGameWorldComponent.KEY.get(level);
             each(level, target -> {
                 if (target == meta.owner || meta.judges.containsKey(target.getUUID())) publicTargets.add(target);
-                if (target != meta.owner && CharaMeta.isCountedAlive(target) && !CharaMeta.isExemptRole(game, target))
+                if (target != meta.owner && GameUtils.isPlayerAliveAndSurvival(target)
+                        && !WraithStashManager.isStashed(target) && !CharaMeta.isExemptRole(game, target))
                     aliveTargets.add(target);
             });
         }
@@ -164,6 +169,13 @@ final class CharaVisionManager {
                 if (viewer == target || !GameUtils.isPlayerAliveAndSurvival(target)
                         || (!(meta.running && viewer == meta.owner) && target.isInvisibleTo(viewer))) return;
                 double dist = viewer.distanceToSqr(target);
+                if (!meta.running && game.isRole(target, ModRoles.WANGHUN)) {
+                    if (!WanghunRole.visibleTo(target, viewer)) return;
+                    var wanghun = WanghunRole.data(target);
+                    if (wanghun != null && wanghun.phase == WanghunRules.Phase.PHASE_ONE && dist <= 9
+                            && !viewer.isInvisibleTo(target) && viewer.hasLineOfSight(target) && target.hasLineOfSight(viewer))
+                        CharaCrossRole.meetWanghun(viewer, d);
+                }
                 var sensed = sense(viewer, target, d, now, dist, endgameSprint);
                 if (sensed != null) candidates.put(target, new Candidate(sensed, dist, target == meta.owner));
                 if (finalKill && dist > 400 && (sensed == null || !sensed.distant())) previews.add(target);

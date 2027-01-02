@@ -86,8 +86,9 @@ public final class InteropSmoke {
             aim(rescuer,victim);new io.wifi.starrailexpress.network.original.KnifeStabPayload.Receiver().receive(new io.wifi.starrailexpress.network.original.KnifeStabPayload(victim.getId()),context(rescuer));
             check(data.chain!=null,"knife cooldown rejects another rescue");data.cancelChain();
             data.chainReady=0;owner.setYRot(180);check(!data.startChain()&&data.chainReady==0,"chain requires aimed character and consumes no cooldown on miss");
-            data.markReady=0;var oldMark=data.mark;var oldCd=data.chainReady;RoleUtils.changeRoleSilently(bots.get(2),ModRoles.CHARA);at(bots.get(2),1,3);
-            check(!data.mark(bots.get(2))&&oldMark.equals(data.mark)&&oldCd==data.chainReady,"Chara cannot be marked and existing mark survives");
+            data.markReady=0;RoleUtils.changeRoleSilently(bots.get(2),ModRoles.CHARA);at(bots.get(2),1,3);
+            check(data.mark(bots.get(2)) && bots.get(2).getUUID().equals(data.mark)
+                    && data.chainReady == owner.level().getGameTime() + WanghunRules.CHAIN_CD, "Frisk takes a normal mark and chain cooldown");
             data.sacrificeCount=8;check(data.summon(),"summoning begins");data.markReady=data.chainReady=0;
             check(!data.mark(victim)&&!data.startChain()&&!data.thrust()&&data.selectableSlots().isEmpty(),"all skills blocked in summoning");
             data.resetRound();RoleUtils.changeRoleSilently(bots.get(2),TMMRoles.CIVILIAN);at(bots.get(2),17,8);

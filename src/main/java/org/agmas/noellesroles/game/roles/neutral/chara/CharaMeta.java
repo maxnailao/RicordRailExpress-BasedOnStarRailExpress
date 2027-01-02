@@ -1,5 +1,7 @@
 package org.agmas.noellesroles.game.roles.neutral.chara;
 
+import org.agmas.noellesroles.game.roles.neutral.wanghun.WanghunRole;
+import org.agmas.noellesroles.game.roles.neutral.wanghun.WraithStashManager;
 import net.minecraft.resources.ResourceLocation;
 import org.agmas.noellesroles.game.roles.neutral.roulette_devil.RouletteDevilSessions;
 import org.agmas.noellesroles.game.roles.innocence.fool.TarotAssemblyManager;
@@ -988,7 +990,7 @@ public final class CharaMeta {
             var refugee = RefugeeComponent.KEY.get(level);
             if (refugee.isCharaRewindOwner(p.getUUID())) refugee.onCharaRewindEraseWin();
             round.eraseEnd = level.getServer().getTickCount() + 300;
-            round.previouslyFrozen = SREGameTimeComponent.KEY.get(level).timeFrozen;
+            round.previouslyFrozen = WanghunRole.abortForWorldErase(level);
             SREGameTimeComponent.KEY.get(level).setTimeFrozen(true);
             CharaReplay.eraseChoice(p);
             var context = new CompoundTag();
@@ -1042,7 +1044,7 @@ public final class CharaMeta {
     private void unlock(ServerLevel level) {
         phase = null;
         anchors.clear();
-        SREGameTimeComponent.KEY.get(level).setTimeFrozen(previouslyFrozen);
+        SREGameTimeComponent.KEY.get(level).setTimeFrozen(previouslyFrozen || WanghunRole.hasActiveSecondPhase(level));
     }
 
     static void castHuntCheck(ServerPlayer owner, ServerPlayer target, CharaRoleData data, long now) {
@@ -1252,6 +1254,7 @@ public final class CharaMeta {
                     continue;
                 }
                 if (CharaSoulEchoes.interceptGenocideHit(target, caster, ERASE_SLASH)) continue;
+                if (CharaCrossRole.interceptGenocideHitWanghun(target, caster, ERASE_SLASH)) continue;
                 var casterData = data(caster);
                 if (casterData != null) casterData.notebook.strike(caster, target);
                 boolean exposed = eraseExposed(caster, target);
@@ -1375,7 +1378,8 @@ public final class CharaMeta {
         return net.exmo.sre.meeting.MeetingManager.isActive(level)
                 || refugee.isPendingRestore || SeventhSealManager.frozen(level) || SeventhSealManager.isBuffering(level)
                 || SeventhSealManager.battle(level)
-                || SREGameTimeComponent.KEY.get(level).isTimeFrozen();
+                || SREGameTimeComponent.KEY.get(level).isTimeFrozen()
+                        && (locked(level) || !WanghunRole.hasActiveSecondPhase(level));
     }
 
     public static boolean isExemptRole(SREGameWorldComponent game, ServerPlayer player) {
@@ -1384,7 +1388,8 @@ public final class CharaMeta {
     }
 
     public static boolean isCountedAlive(ServerPlayer player) {
-        return GameUtils.isPlayerAliveAndSurvival(player) || PelicanManager.isStashedAlive(player);
+        return GameUtils.isPlayerAliveAndSurvival(player) || WraithStashManager.isStashed(player)
+                || PelicanManager.isStashedAlive(player);
     }
 
     /** 以主世界职业表统计对手。无法确认存活状态时保留该名额，避免误判清场。 */
@@ -1431,7 +1436,8 @@ public final class CharaMeta {
         var others = new ArrayList<ServerPlayer>();
         var rivals = new ArrayList<ServerPlayer>();
         initialSurvivors = countSurvivors(level, owner, null, player -> {
-            if (CowboyDuelManager.isDueling(player) || PelicanManager.isStashed(player)) return;
+            if (CowboyDuelManager.isDueling(player) || WraithStashManager.isStashed(player)
+                    || PelicanManager.isStashed(player)) return;
             var role = game.getRole(player);
             if (role == null || role instanceof CharaRole) return;
             if (role.isVigilanteTeam()) officers.add(player);

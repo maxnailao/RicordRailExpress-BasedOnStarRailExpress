@@ -1,5 +1,6 @@
 package org.agmas.noellesroles.game.roles.neutral.wanghun.client;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaRole;
 import io.wifi.starrailexpress.api.RoleSkill;
 import io.wifi.starrailexpress.client.SREClient;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -145,7 +146,7 @@ public final class WanghunClient {
         if (targetRole != null && !(targetRole instanceof WanghunRole)) return false;
         boolean first = state != null ? "PHASE_ONE".equals(state.getString("phase"))
                 : targetRole instanceof WanghunRole;
-        if (!first) return false;
+        if (!first || CharaRole.isGenocideActive(observer)) return false;
         var role = SREClient.gameComponent.getRole(observer);
         return WanghunRules.hiddenFrom(WanghunRules.Phase.PHASE_ONE, role != null && role.canUseKiller(),
                 io.wifi.starrailexpress.cca.SREGameTimeComponent.KEY.get(observer.level()).getTime(),

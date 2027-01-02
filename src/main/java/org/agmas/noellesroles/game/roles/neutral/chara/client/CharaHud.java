@@ -1,5 +1,6 @@
 package org.agmas.noellesroles.game.roles.neutral.chara.client;
 
+import org.agmas.noellesroles.game.roles.neutral.wanghun.WraithStashManager;
 import org.agmas.noellesroles.client.transition.LooseEndCinematicClient;
 
 import org.agmas.noellesroles.game.roles.neutral.chara.CharaMeta;
@@ -670,9 +671,24 @@ public final class CharaHud {
     private static int escapeHeld;
     private static long escapeFlash;
 
+    private static boolean wanghunPrison(Minecraft client) {
+        int lv = state.getInt("lv");
+        return lv > 0 && lv < 19 && !state.getBoolean("refugeeHijack")
+                && client.player.isSpectator() && WraithStashManager.isStashed(client.player);
+    }
+
     private static void tickEscape(Minecraft client) {
         if (client.player == null || !ClientPlayNetworking.canSend(CharaPackets.EscapeHold.ID)) {
             escapeHeld = 0;
+            return;
+        }
+        if (wanghunPrison(client)) {
+            // 禁技仍拦截通用技能键。只取按下沿，复用胃袋的专用读档包。
+            boolean pressed = client.screen == null && !client.options.keyShift.isDown()
+                    && ((CharaKeyAccessor) NoellesrolesClient.abilityBind).chara$held();
+            if (pressed && escapeHeld == 0 && !state.getBoolean("wanghunEscaped"))
+                ClientPlayNetworking.send(new CharaPackets.EscapeHold(1));
+            escapeHeld = pressed ? 1 : 0;
             return;
         }
         boolean down = client.screen == null && state.getInt("escapeTicks") > 0
@@ -696,20 +712,26 @@ public final class CharaHud {
 
     private static void renderEscape(GuiGraphics g, Minecraft client) {
         int total = state.getInt("escapeTicks");
-        if (total == 0 || SREGameWorldComponent.KEY.get(client.player.level()).getGameStatus()
+        boolean prison = wanghunPrison(client);
+        if ((!prison && total == 0) || SREGameWorldComponent.KEY.get(client.player.level()).getGameStatus()
                 != SREGameWorldComponent.GameStatus.ACTIVE) return;
         int wait = Math.max(Math.max(state.getInt("load"), state.getInt("loadLock")),
                 Math.max(state.getInt("escapeWait"), state.getInt("starWarm")));
         boolean hasStar = state.getBoolean("star");
-        var text = !hasStar ? Component.translatable("hud.noellesroles.chara.escape_missing")
+        boolean spent = prison && state.getBoolean("wanghunEscaped");
+        var text = spent ? Component.translatable("hud.noellesroles.chara.cross.wanghun_spent")
+                : !hasStar ? Component.translatable("hud.noellesroles.chara.escape_missing")
                 : wait > 0 ? Component.translatable("hud.noellesroles.chara.load_locked", seconds(wait))
+                : prison ? Component.translatable(state.getInt("lv") == 1
+                        ? "hud.noellesroles.chara.cross.wanghun_frisk_load" : "hud.noellesroles.chara.cross.wanghun_load",
+                        NoellesrolesClient.abilityBind.getTranslatedKeyMessage())
                 : Component.translatable("hud.noellesroles.chara.escape_hold",
                         NoellesrolesClient.abilityBind.getTranslatedKeyMessage(), total / 20F);
         int x = g.guiWidth() / 2, y = g.guiHeight() / 2 - 39;
-        int color = hasStar && wait == 0 ? 0xFFFFDA6A : 0xFFAAAAAA;
+        int color = !spent && hasStar && wait == 0 ? 0xFFFFDA6A : 0xFFAAAAAA;
         if (hasStar && wait == 0 && Util.getMillis() - escapeFlash < 450) color = 0xFFFFFFCF;
         g.drawCenteredString(client.font, text, x, y, color);
-        if (escapeHeld > 0 && state.contains("escapeProgress")) {
+        if (!prison && escapeHeld > 0 && state.contains("escapeProgress")) {
             g.fill(x - 51, y + 11, x + 51, y + 15, 0xDD151515);
             g.fill(x - 50, y + 12, x - 50 + 100 * state.getInt("escapeProgress") / total, y + 14, color);
         }

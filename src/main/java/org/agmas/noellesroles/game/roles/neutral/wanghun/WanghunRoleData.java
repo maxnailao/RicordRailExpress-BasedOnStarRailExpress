@@ -1,5 +1,8 @@
 package org.agmas.noellesroles.game.roles.neutral.wanghun;
 
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaCrossRole;
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaRole;
+import org.agmas.noellesroles.game.roles.neutral.chara.CharaMeta;
 import io.wifi.starrailexpress.api.RoleSkill;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.api.data.RoleDataContext;
@@ -96,6 +99,7 @@ public final class WanghunRoleData extends SimpleRoleData implements BloodScythe
     ServerPlayer owner() { return (ServerPlayer) player; }
     long now() { return player.level().getGameTime(); }
     public boolean secondPhase() { return phase == Phase.SUMMONING || phase == Phase.TRIAL; }
+    boolean frozenBeforeSummon() { return oldTimeFrozen; }
     public int remainingHoles() { return shieldBroken ? 0 : HOLES - Integer.bitCount(consumedHoles); }
 
     @Override public void init() {
@@ -144,9 +148,17 @@ public final class WanghunRoleData extends SimpleRoleData implements BloodScythe
     public boolean mark(ServerPlayer target) {
         if (!WanghunRole.canAct(owner()) || phase != Phase.PHASE_ONE || chain != null
                 || now() < markReady || target == null || target == player || !WanghunRole.markable(target)
-                || target.getUUID().equals(mark)
                 || player.distanceToSqr(target) > MARK_RANGE * MARK_RANGE || !player.hasLineOfSight(target)
                 || !WanghunRole.visibleTo(target, owner())) return false;
+        if (CharaCrossRole.isLv19Chara(target)) {
+            markReady = now() + MARK_CD / 2;
+            SREAbilityPlayerComponent.KEY.get(player).setSkillCooldown(WanghunRole.MARK, MARK_CD / 2);
+            CharaCrossRole.shatterWanghunMark(target, owner());
+            publish();
+            // 返回成功会让 RoleSkill.markSkillUsed 用全额冷却覆盖碎印冷却。
+            return false;
+        }
+        if (target.getUUID().equals(mark)) return false;
         mark = target.getUUID();
         markedRole = SREGameWorldComponent.KEY.get(target.level()).getRole(target);
         markedDimension = target.level().dimension().location();
@@ -159,6 +171,7 @@ public final class WanghunRoleData extends SimpleRoleData implements BloodScythe
         target.connection.send(new net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket(
                 Component.translatable("message.noellesroles.wanghun.marked")));
         WanghunPackets.markEffect(owner(), target);
+        CharaCrossRole.onWanghunMark(target);
         publish();
         return true;
     }
@@ -234,7 +247,7 @@ public final class WanghunRoleData extends SimpleRoleData implements BloodScythe
     }
 
     public boolean summon() {
-        if (phase != Phase.PHASE_ONE || sacrificeCount < SACRIFICES || chain != null || !WanghunRole.canAct(owner())) return false;
+        if (CharaMeta.locked(player.level()) || phase != Phase.PHASE_ONE || sacrificeCount < SACRIFICES || chain != null || !WanghunRole.canAct(owner())) return false;
         phase = Phase.SUMMONING;
         summonEnd = now() + SUMMON_TICKS;
         var time = SREGameTimeComponent.KEY.get(player.level());
@@ -284,6 +297,15 @@ public final class WanghunRoleData extends SimpleRoleData implements BloodScythe
         if (target != null) {
             consumedHoles |= 1 << selected;
             holePositions[selected] = anchor;
+            if (CharaRole.fallen(target)) {
+                if (CharaCrossRole.isLv19Chara(target)) {
+                    WanghunRole.sendThrust(owner(), anchor, target);
+                    CharaCrossRole.handleWanghunThrustLv19(owner(), target, this);
+                } else WanghunInteractions.impale(this, target);
+                skills();
+                publish();
+                return true;
+            }
             if (WanghunInteractions.looseEnd(target)) {
                 WanghunInteractions.intercept(this,target,WanghunRole.SACRIFICE);skills();publish();return true;
             }
@@ -383,13 +405,13 @@ public final class WanghunRoleData extends SimpleRoleData implements BloodScythe
     /** 完成链锁后强制献祭；普通刀与镰刃仍使用各自的命中和护盾规则。 */
     public boolean submitKill(ServerPlayer target, Cause cause, Vec3 anchor) {
         if (!WanghunRole.activeTarget(target) || phase == Phase.FINISHED || finishing) return false;
-        if (WanghunInteractions.intercept(this, target, cause==Cause.SCYTHE
+        confirmedPermanent = false;
+        if (WanghunInteractions.intercept(this, target, cause, cause == Cause.SCYTHE
                 ? io.wifi.starrailexpress.game.GameConstants.DeathReasons.KNIFE : WanghunRole.SACRIFICE)) { clearMarkIf(target.getUUID()); publish(); return true; }
-        if (cause == Cause.CHAIN && secondPhase()) return captureSecondPhase(target, cause, anchor);
+        if (cause == Cause.CHAIN && secondPhase()) return stashDirect(target, cause, anchor);
         pendingCause = cause;
         pendingAnchor = anchor;
         pendingVictim = target.getUUID();
-        confirmedPermanent = false;
         List<Gun> held = phase == Phase.PHASE_ONE && cause == Cause.CHAIN ? extractGuns(target, anchor, false) : List.of();
         try {
             if (cause == Cause.SCYTHE) {
@@ -417,6 +439,7 @@ public final class WanghunRoleData extends SimpleRoleData implements BloodScythe
     }
 
     public boolean interceptKill(ServerPlayer victim) {
+        if (CharaCrossRole.isLv19Chara(victim)) return false;
         if (!secondPhase() || finishing || !WanghunRole.activeTarget(victim)) return false;
         Cause cause = pendingCause == null ? Cause.DIRECT : pendingCause;
         Vec3 anchor = pendingAnchor == null ? victim.position() : pendingAnchor;
@@ -425,13 +448,19 @@ public final class WanghunRoleData extends SimpleRoleData implements BloodScythe
 
     private boolean captureSecondPhase(ServerPlayer victim, Cause cause, Vec3 anchor) {
         if (!secondPhase() || finishing || !WanghunRole.activeTarget(victim)) return false;
-        if (WanghunInteractions.intercept(this, victim, cause==Cause.DIRECT
+        if (WanghunInteractions.intercept(this, victim, cause, cause == Cause.DIRECT
                 ? io.wifi.starrailexpress.game.GameConstants.DeathReasons.KNIFE : WanghunRole.SACRIFICE)) { clearMarkIf(victim.getUUID()); publish(); return true; }
+        return stashDirect(victim, cause, anchor);
+    }
+
+    boolean stashDirect(ServerPlayer victim, Cause cause, Vec3 anchor) {
+        if (CharaCrossRole.isLv19Chara(victim)) return false;
         var appearance = cause == Cause.SCYTHE ? WanghunPackets.appearance(victim) : null;
         if (!WraithStashManager.stash(this, victim, cause, anchor, cause != Cause.SCYTHE)) return false;
         if (cause == Cause.CHAIN || cause == Cause.THRUST)
             WanghunPackets.effect(owner(), "sacrifice", victim.getUUID(), anchor);
         if (cause == Cause.SCYTHE) {
+            CharaCrossRole.stashedByScythe(victim);
             scytheKills++;
             WanghunPackets.effect(owner(), "scythe_corpse", victim.getUUID(), anchor, appearance);
         }
@@ -459,8 +488,14 @@ public final class WanghunRoleData extends SimpleRoleData implements BloodScythe
 
     void takeGuns(ServerPlayer target, Vec3 anchor, boolean temporary) { guns.addAll(extractGuns(target, anchor, temporary)); }
 
+    private boolean heldForLoad(Gun gun) {
+        var entry = gun.temporary ? stashed.get(gun.target) : null;
+        return entry != null && entry.role instanceof CharaRole;
+    }
+
     private void spitGuns() {
-        var due = guns.stream().filter(g -> now() >= g.due).toList();
+        // 破牢可晚于吐枪时间，暂存中的 Chara 必须保留原枪到释放时，避免复制或丢失。
+        var due = guns.stream().filter(g -> now() >= g.due && !heldForLoad(g)).toList();
         for (var gun : due) {
             guns.remove(gun);
             var item = new ItemEntity(owner().serverLevel(), gun.anchor.x, gun.anchor.y + .15, gun.anchor.z, WanghunRewind.stamp(gun.stack,player.getUUID()));
@@ -496,7 +531,7 @@ public final class WanghunRoleData extends SimpleRoleData implements BloodScythe
     }
 
     public void resolve() {
-        if (restoring || org.agmas.noellesroles.api.time.TimeRewind.isSmoothRewinding(owner())
+        if (restoring || CharaMeta.locked(player.level()) || org.agmas.noellesroles.api.time.TimeRewind.isSmoothRewinding(owner())
                 || phase != Phase.TRIAL || finishing || !WanghunRole.activeOwner(owner())) return;
         switch (WanghunRules.outcome(phase, cleared(), now(), trialEnd, won || timeoutDefeated)) {
             case WIN -> win();
@@ -519,7 +554,7 @@ public final class WanghunRoleData extends SimpleRoleData implements BloodScythe
     /** 超时先锁定并强制死亡，再释放暂存，最后恢复时间和普通结算。 */
     public void finish(boolean timeout, boolean leaving) {
         if (finishing || phase == Phase.FINISHED) return;
-        boolean calm = phase == Phase.SUMMONING;
+        boolean calm = phase == Phase.SUMMONING && !CharaMeta.locked(player.level());
         finishing = true;
         phase = Phase.FINISHED;
         timeoutDefeated |= timeout;
@@ -562,7 +597,10 @@ public final class WanghunRoleData extends SimpleRoleData implements BloodScythe
             if (!shieldBroken && armor.getPermanentArmor() > oldArmor) armor.setArmor(armor.getPermanentArmor() - 1, false);
             ownShield = false;
         }
-        if (frozeTime) { SREGameTimeComponent.KEY.get(player.level()).setTimeFrozen(oldTimeFrozen); frozeTime = false; }
+        if (frozeTime) {
+            SREGameTimeComponent.KEY.get(player.level()).setTimeFrozen(oldTimeFrozen || CharaMeta.locked(player.level()));
+            frozeTime = false;
+        }
         removeWeapon();
         guns.removeIf(g -> g.temporary);
         BloodScytheAssets.animate(owner(), BloodScytheAssets.Action.CLEAR, 0);
@@ -672,6 +710,7 @@ public final class WanghunRoleData extends SimpleRoleData implements BloodScythe
         }
         var pending = new ListTag();
         for (var gun : guns) {
+            if (heldForLoad(gun)) continue;
             var g = new CompoundTag();
             g.putDouble("x", gun.anchor.x); g.putDouble("y", gun.anchor.y); g.putDouble("z", gun.anchor.z); g.putLong("due", gun.due);
             pending.add(g);
@@ -783,7 +822,7 @@ public final class WanghunRoleData extends SimpleRoleData implements BloodScythe
         }
         speed(phase==Phase.TRIAL?(shieldBroken?BROKEN_SPEED_BONUS:SPEED_BONUS):0);
         player.setGlowingTag(secondPhase()||oldGlowing);
-        SREGameTimeComponent.KEY.get(player.level()).setTimeFrozen(secondPhase()||oldTimeFrozen);
+        SREGameTimeComponent.KEY.get(player.level()).setTimeFrozen(secondPhase() || oldTimeFrozen || CharaMeta.locked(player.level()));
         if(phase==Phase.TRIAL&&shieldBroken)ensureWeapon();else removeWeapon();
         lastStep=Long.MIN_VALUE;skills();publish();
     }
