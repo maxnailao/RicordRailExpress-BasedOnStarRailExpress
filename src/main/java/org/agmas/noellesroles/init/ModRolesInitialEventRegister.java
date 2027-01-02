@@ -2177,6 +2177,13 @@ public class ModRolesInitialEventRegister {
                                         true);
                                 return false;
                             }
+                            if (comp.isRadarOutOfRange(player)) {
+                                player.displayClientMessage(
+                                        Component.translatable("message.noellesroles.snow_hunter.radar_out_of_range")
+                                                .withStyle(net.minecraft.ChatFormatting.RED),
+                                        true);
+                                return false;
+                            }
                             if (comp.skillCooldownTicks > 0) return false;
                             if (comp.isSkillActive()) return false;
                             io.wifi.starrailexpress.cca.SREPlayerShopComponent shop = io.wifi.starrailexpress.cca.SREPlayerShopComponent.KEY.get(player);

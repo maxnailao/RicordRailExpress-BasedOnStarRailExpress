@@ -99,7 +99,7 @@ public final class SnowHunterRadarLockRenderer {
         }
         long elapsedSincePulse = Math.max(0L, Util.getMillis() - lastPulseMs);
         SnowHunterPlayerComponent comp = ModComponents.SNOW_HUNTER.maybeGet(self).orElse(null);
-        if (comp == null || !comp.isRadarDeployed()) {
+        if (comp == null || !comp.isRadarDeployed() || comp.isRadarSignalLost(self)) {
             clear();
             return;
         }

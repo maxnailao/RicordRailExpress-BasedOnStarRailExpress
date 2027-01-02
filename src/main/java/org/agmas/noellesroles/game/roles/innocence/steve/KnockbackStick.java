@@ -10,7 +10,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
 public final class KnockbackStick extends Item implements SREItemProperties.LeftClickHurtable {
-    static final int LEVEL = 3;
+    static final int LEVEL = 5;
 
     public KnockbackStick() {
         super(new Properties().durability(3));

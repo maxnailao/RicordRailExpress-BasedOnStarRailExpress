@@ -37,6 +37,7 @@ public final class UpgradeSmoke {
         return (net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.Context)java.lang.reflect.Proxy.newProxyInstance(UpgradeSmoke.class.getClassLoader(),new Class[]{net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.Context.class},
                 (proxy,method,args)->method.getName().equals("player")?player:method.getName().equals("server")?player.server:null);
     }
+    private static boolean chain(ServerPlayer owner,WanghunRoleData data) { if(data.mark!=null){var target=owner.server.getPlayerList().getPlayer(data.mark);if(target!=null){var d=target.getBoundingBox().getCenter().subtract(owner.getEyePosition());owner.setYRot((float)Math.toDegrees(Math.atan2(-d.x,d.z)));owner.setXRot((float)-Math.toDegrees(Math.atan2(d.y,Math.sqrt(d.x*d.x+d.z*d.z))));}} return data.startChain(); }
     public static void tick(Minecraft client,ServerPlayer owner,List<ServerPlayer> bots){
         if(tick>=210){UiSmoke.tick(client,owner,bots);return;}
         tick++;var data=WanghunRole.data(owner);var level=owner.serverLevel();var game=SREGameWorldComponent.KEY.get(level);
@@ -47,7 +48,7 @@ public final class UpgradeSmoke {
             knife=BuiltInRegistries.ITEM.stream().filter(i->i instanceof io.wifi.starrailexpress.content.item.KnifeItem&&!(i instanceof org.agmas.noellesroles.content.item.FakeKnifeItem)).map(ItemStack::new).findFirst().orElseThrow();
             gun=BuiltInRegistries.ITEM.stream().map(ItemStack::new).filter(WanghunRole::realGun).findFirst().orElseThrow();gun.set(DataComponents.CUSTOM_NAME,Component.literal("Rewind provenance test"));
             for(var entity:level.getAllEntities())if(entity instanceof ItemEntity)entity.discard();
-            at(bots.get(0),0,2.5);check(data.mark(bots.get(0)),"upgrade initial mark");data.chainReady=0;check(data.startChain(),"upgrade initial chain");
+            at(bots.get(0),0,2.5);check(data.mark(bots.get(0)),"upgrade initial mark");data.chainReady=0;check(chain(owner,data),"upgrade initial chain");
         }
         if(tick==10){
             bound=TimeRewind.capture(owner);chainAge=level.getGameTime()-data.chain.start;check(data.chain.bound,"capture bound chain");
@@ -62,7 +63,7 @@ public final class UpgradeSmoke {
             new io.wifi.starrailexpress.network.original.KnifeStabPayload.Receiver().receive(new io.wifi.starrailexpress.network.original.KnifeStabPayload(targets.getFirst().getId()),context(rescuer));
             check(data.chain==null&&WanghunRole.rawAlive(bots.get(0)),"real knife packet rescues by chain hit area without damage");
         }
-        if(tick==19){data.chainReady=0;check(data.startChain(),"prepare gun chain rescue");}
+        if(tick==19){data.chainReady=0;check(chain(owner,data),"prepare gun chain rescue");}
         if(tick==24){
             var targets=level.getEntitiesOfClass(WanghunChainTarget.class,owner.getBoundingBox().inflate(8));
             var rescuer=bots.get(1);rescuer.getCooldowns().removeCooldown(knife.getItem());rescuer.getInventory().setItem(0,gun.copy());aim(rescuer,targets.getFirst().getBoundingBox().getCenter());
@@ -141,7 +142,7 @@ public final class UpgradeSmoke {
             check(statistics.mvpContribution()==0,"failed temporary kills give no MVP kill contribution");
             statistics.add("victory");check(statistics.mvpContribution()>0,"successful clear counts confirmed temporary victims for MVP");
             var snapshot=statistics.snapshot();statistics.restore(snapshot);check(statistics.snapshot().equals(snapshot),"statistics snapshot roundtrip");
-            var entries=List.of(new io.wifi.starrailexpress.network.original.RoundSettlementSnapshotPayload.PlayerEntry(owner.getUUID(),"test",WanghunRole.ID.toString(),3,true,false,0,0));
+            var entries=List.of(new io.wifi.starrailexpress.network.original.RoundSettlementSnapshotPayload.PlayerEntry(owner.getUUID(),"test",WanghunRole.ID.toString(),3,true,false,false,0,0));
             var packet=new io.wifi.starrailexpress.network.original.RoundSettlementSnapshotPayload("","",10,0,"wanghun",0,"",java.util.Optional.of(owner.getUUID()),entries,List.of(),List.of());
             var decorated=WanghunStatistics.decorate(owner,packet);check(decorated.awards().size()==1&&!decorated.timeline().isEmpty(),"settlement includes classified award and timeline");
             var candidate=new io.wifi.starrailexpress.stats.MvpRecorder.Candidate(owner.getUUID(),WanghunRole.ID.toString(),true,false,0,0);

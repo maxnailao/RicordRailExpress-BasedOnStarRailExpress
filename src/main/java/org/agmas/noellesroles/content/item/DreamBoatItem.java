@@ -63,9 +63,12 @@ public class DreamBoatItem extends Item implements AdventureUsable {
         if (!place(sp, pos)) {
             return InteractionResult.FAIL;
         }
-        player.getCooldowns().addCooldown(this,
-                NoellesRolesConfig.instance().dreamBoatCooldownSeconds * 20);
+        player.getCooldowns().addCooldown(this, cooldownTicks());
         return InteractionResult.SUCCESS;
+    }
+
+    protected int cooldownTicks() {
+        return NoellesRolesConfig.instance().dreamBoatCooldownSeconds * 20;
     }
 
     protected boolean place(ServerPlayer player, Vec3 pos) {

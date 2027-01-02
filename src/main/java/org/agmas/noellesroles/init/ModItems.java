@@ -816,8 +816,6 @@ public class ModItems {
     public static final Item FIRE_AXE = register(
             new FireAxeItem(new Item.Properties().stacksTo(1).durability(FireAxeItem.MAX_DURABILITY)),
             "fire_axe", WEAPONS_GROUP);
-    public static final Item STEVE_PICKAXE = register(new Item(new Item.Properties().durability(1)),
-            "steve_pickaxe", ROLE_ITEMS_GROUP);
     public static final Item STEVE_BOAT = register(
             new org.agmas.noellesroles.game.roles.innocence.steve.SteveBoat(),
             "steve_boat", ROLE_ITEMS_GROUP);

@@ -78,6 +78,34 @@ public class InstinctRenderer {
     }
 
     public static void registerInstinctEvents() {
+        // 无线电雷达实体直觉透视（必须置于雪原猎手常规直觉拦截器之前）：
+        // 雪原猎手、杀手阵营、杀手中立阵营开启直觉时均可透视到无线电雷达实体位置。
+        OnGetInstinctHighlight.EVENT.register((target, hasInstinct) -> {
+            if (!hasInstinct
+                    || !(target instanceof org.agmas.noellesroles.game.roles.killer.snow_hunter.RadioRadarEntity)) {
+                return -1;
+            }
+            Minecraft mc = Minecraft.getInstance();
+            if (mc == null || mc.player == null || SREClient.gameComponent == null || !SREClient.gameComponent.isRunning()) {
+                return -1;
+            }
+            Player self = mc.player;
+            if (!SREClient.isPlayerAliveAndInSurvival()) {
+                return -1;
+            }
+            var selfRole = SREClient.gameComponent.getRole(self);
+            if (selfRole == null) {
+                return -1;
+            }
+            if (SREClient.gameComponent.isRole(self, ModRoles.SNOW_HUNTER)
+                    || selfRole.canUseKiller()
+                    || selfRole.isNeutralForKiller()
+                    || SREClient.gameComponent.isKillerTeamRole(selfRole)) {
+                return 0x4CE8FF; // 极地战术冰青高亮轮廓
+            }
+            return -1;
+        });
+
         // 雪原猎手本能限制（必须最先注册，拦截千面人/扮演者等杀手共享本能处理器）：
         // - 常规状态开启直觉：什么都透视不到（全部返回 -2）；
         // - 狙击姿态（开镜或开启直觉）：仅允许透视杀手阵营与杀手中立阵营队友，其余目标一律不可见。

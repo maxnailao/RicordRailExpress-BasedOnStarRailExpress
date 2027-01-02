@@ -45,6 +45,7 @@ public final class WanghunRoleData extends SimpleRoleData implements BloodScythe
     public final Map<UUID, WraithStashManager.Entry> stashed = new ConcurrentHashMap<>();
     final List<Gun> guns = new ArrayList<>();
     final List<Pull> pulls = new ArrayList<>();
+    final List<WanghunInteractions.Impale> impales = new ArrayList<>();
     final Vec3[] holePositions = new Vec3[HOLES];
     private boolean oldTimeFrozen, frozeTime, oldGlowing, ownShield;
     private int oldArmor;
@@ -113,6 +114,8 @@ public final class WanghunRoleData extends SimpleRoleData implements BloodScythe
         lastStep = tick;
         spitGuns();
         if (phase == Phase.FINISHED) return;
+        // 开局分配和大厅指令赋职先于 ACTIVE，不能把尚未开始的职业提前结算。
+        if (!SREGameWorldComponent.KEY.get(player.level()).isRunning() && phase == Phase.PHASE_ONE) return;
         if (!WanghunRole.activeOwner(owner())) { finish(false, false); return; }
         validateMark();
         if (mark != null && phase == Phase.PHASE_ONE && tick % 5 == 0) {
@@ -126,6 +129,7 @@ public final class WanghunRoleData extends SimpleRoleData implements BloodScythe
         }
         tickChain();
         tickPulls();
+        WanghunInteractions.tick(this);
         if (phase == Phase.SUMMONING && tick >= summonEnd) startTrial();
         if (secondPhase()) {
             SREGameTimeComponent.KEY.get(player.level()).timeFrozen = true;
@@ -138,8 +142,8 @@ public final class WanghunRoleData extends SimpleRoleData implements BloodScythe
     }
 
     public boolean mark(ServerPlayer target) {
-        if (!WanghunRole.canAct(owner()) || phase == Phase.TRIAL || phase == Phase.FINISHED || chain != null
-                || now() < markReady || target == null || target == player || !WanghunRole.activeTarget(target)
+        if (!WanghunRole.canAct(owner()) || phase != Phase.PHASE_ONE || chain != null
+                || now() < markReady || target == null || target == player || !WanghunRole.markable(target)
                 || target.getUUID().equals(mark)
                 || player.distanceToSqr(target) > MARK_RANGE * MARK_RANGE || !player.hasLineOfSight(target)
                 || !WanghunRole.visibleTo(target, owner())) return false;
@@ -150,7 +154,10 @@ public final class WanghunRoleData extends SimpleRoleData implements BloodScythe
         // 新目标替换唯一印记；旧目标正在被链锁拉入时，上方校验禁止转移。
         chainReady = now() + CHAIN_CD;
         SREAbilityPlayerComponent.KEY.get(player).setSkillCooldown(WanghunRole.CHAIN, (int) (chainReady - now()));
-        target.sendSystemMessage(Component.translatable("message.noellesroles.wanghun.marked"));
+        target.connection.send(new net.minecraft.network.protocol.game.ClientboundSetTitlesAnimationPacket(10, 50, 15));
+        target.connection.send(new net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket(Component.empty()));
+        target.connection.send(new net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket(
+                Component.translatable("message.noellesroles.wanghun.marked")));
         WanghunPackets.markEffect(owner(), target);
         publish();
         return true;
@@ -161,20 +168,23 @@ public final class WanghunRoleData extends SimpleRoleData implements BloodScythe
     private void validateMark() {
         if (mark == null) return;
         var target = owner().server.getPlayerList().getPlayer(mark);
-        if (target == null || !WanghunRole.activeTarget(target)
+        if (target == null || !WanghunRole.markable(target)
                 || SREGameWorldComponent.KEY.get(target.level()).getRole(target) != markedRole
                 || !target.level().dimension().location().equals(markedDimension)) { clearMark(); publish(); }
     }
 
     public boolean startChain() {
-        if (!WanghunRole.canAct(owner()) || phase == Phase.TRIAL || phase == Phase.FINISHED
+        if (!WanghunRole.canAct(owner()) || phase != Phase.PHASE_ONE
                 || mark == null || chain != null || now() < chainReady) return false;
         var target = owner().server.getPlayerList().getPlayer(mark);
         if (!WanghunRole.activeTarget(target) || target.level() != player.level()
                 || player.distanceToSqr(target) > CHAIN_RANGE * CHAIN_RANGE || !player.hasLineOfSight(target)
-                || !WanghunRole.visibleTo(target, owner())) return false;
+                || !WanghunRole.visibleTo(target, owner()) || WanghunRole.aim(owner(), CHAIN_RANGE) != target) return false;
         chain = new Chain(target, now());
         chainReady = now() + CHAIN_CD;
+        if (WanghunInteractions.looseEnd(target)) {
+            chain=null;WanghunInteractions.intercept(this,target,WanghunRole.SACRIFICE);clearMark();publish();return true;
+        }
         publish();
         return true;
     }
@@ -274,6 +284,9 @@ public final class WanghunRoleData extends SimpleRoleData implements BloodScythe
         if (target != null) {
             consumedHoles |= 1 << selected;
             holePositions[selected] = anchor;
+            if (WanghunInteractions.looseEnd(target)) {
+                WanghunInteractions.intercept(this,target,WanghunRole.SACRIFICE);skills();publish();return true;
+            }
             var restrictions = new WanghunRestrictions();
             restrictions.apply(target, false);
             target.stopUsingItem();
@@ -370,6 +383,8 @@ public final class WanghunRoleData extends SimpleRoleData implements BloodScythe
     /** 完成链锁后强制献祭；普通刀与镰刃仍使用各自的命中和护盾规则。 */
     public boolean submitKill(ServerPlayer target, Cause cause, Vec3 anchor) {
         if (!WanghunRole.activeTarget(target) || phase == Phase.FINISHED || finishing) return false;
+        if (WanghunInteractions.intercept(this, target, cause==Cause.SCYTHE
+                ? io.wifi.starrailexpress.game.GameConstants.DeathReasons.KNIFE : WanghunRole.SACRIFICE)) { clearMarkIf(target.getUUID()); publish(); return true; }
         if (cause == Cause.CHAIN && secondPhase()) return captureSecondPhase(target, cause, anchor);
         pendingCause = cause;
         pendingAnchor = anchor;
@@ -410,6 +425,8 @@ public final class WanghunRoleData extends SimpleRoleData implements BloodScythe
 
     private boolean captureSecondPhase(ServerPlayer victim, Cause cause, Vec3 anchor) {
         if (!secondPhase() || finishing || !WanghunRole.activeTarget(victim)) return false;
+        if (WanghunInteractions.intercept(this, victim, cause==Cause.DIRECT
+                ? io.wifi.starrailexpress.game.GameConstants.DeathReasons.KNIFE : WanghunRole.SACRIFICE)) { clearMarkIf(victim.getUUID()); publish(); return true; }
         var appearance = cause == Cause.SCYTHE ? WanghunPackets.appearance(victim) : null;
         if (!WraithStashManager.stash(this, victim, cause, anchor, cause != Cause.SCYTHE)) return false;
         if (cause == Cause.CHAIN || cause == Cause.THRUST)
@@ -530,6 +547,7 @@ public final class WanghunRoleData extends SimpleRoleData implements BloodScythe
     }
 
     private void cleanupPowers() {
+        WanghunInteractions.clear(this);
         cancelChain();
         clearMark();
         for (var pull : List.copyOf(pulls)) {
@@ -564,7 +582,7 @@ public final class WanghunRoleData extends SimpleRoleData implements BloodScythe
     public java.util.List<Integer> selectableSlots() {
         return switch (phase) {
             case PHASE_ONE -> sacrificeCount >= SACRIFICES ? java.util.List.of(0, 1, 2) : java.util.List.of(0, 1);
-            case SUMMONING -> java.util.List.of(0, 1);
+            case SUMMONING -> java.util.List.of();
             case TRIAL -> shieldBroken ? java.util.List.of() : remainingHoles() > 0 ? java.util.List.of(3)
                     : pulls.isEmpty() ? java.util.List.of(4) : java.util.List.of();
             case FINISHED -> java.util.List.of();
@@ -573,7 +591,7 @@ public final class WanghunRoleData extends SimpleRoleData implements BloodScythe
 
     void skills() {
         var ability = SREAbilityPlayerComponent.KEY.get(player);
-        boolean first = phase == Phase.PHASE_ONE || phase == Phase.SUMMONING;
+        boolean first = phase == Phase.PHASE_ONE;
         ability.setSkillCooldown(WanghunRole.MARK, first ? (int) Math.max(0, markReady - now()) : 1000000);
         ability.setSkillCooldown(WanghunRole.CHAIN, first ? (int) Math.max(0, chainReady - now()) : 1000000);
         ability.setSkillCooldown(WanghunRole.SUMMON, phase == Phase.PHASE_ONE && sacrificeCount >= SACRIFICES ? 0 : 1000000);
@@ -666,6 +684,12 @@ public final class WanghunRoleData extends SimpleRoleData implements BloodScythe
             visualPulls.add(p);
         }
         tag.put("visualPulls",visualPulls);
+        var visualImpales = new ListTag();
+        for (var entry : impales) {
+            var p=point(entry.anchor());p.putUUID("target",entry.target());p.putLong("start",entry.end()-40);
+            visualImpales.add(p);
+        }
+        tag.put("visualImpales",visualImpales);
         tag.putBoolean("won",won);tag.putBoolean("failed",timeoutDefeated);
         return tag;
     }
@@ -709,6 +733,12 @@ public final class WanghunRoleData extends SimpleRoleData implements BloodScythe
             p.put("restrictions",pull.restrictions.snapshot());pulling.add(p);
         }
         lifecycle.put("pulls",pulling);
+        var impaling = new ListTag();
+        for (var entry : impales) {
+            var p=point(entry.anchor());p.putUUID("target",entry.target());p.putLong("end",entry.end());
+            p.put("restrictions",entry.restrictions().snapshot());impaling.add(p);
+        }
+        lifecycle.put("impales",impaling);
         tag.put("lifecycle",lifecycle);
         var victims=new ListTag();for(var id:permanentVictims)victims.add(StringTag.valueOf(id.toString()));tag.put("permanentVictims",victims);
     }

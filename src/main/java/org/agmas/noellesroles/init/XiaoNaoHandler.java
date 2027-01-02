@@ -29,6 +29,9 @@ public class XiaoNaoHandler {
         CorruptionTracker.register();
         OnTeammateKilledTeammate.EVENT.register((victim, killer, isInnocent, deathReason) -> {
             if (org.agmas.noellesroles.game.apocalypse.SeventhSealManager.BETRAYED.equals(deathReason)) return;
+            // 千面人真实换成好人后仍属于其独立中立身份，包括本次死亡耗尽次数的情况。
+            var disguisedVictim=ThousandFacesPlayerComponent.KEY.maybeGet(victim).orElse(null);
+            if(disguisedVictim!=null&&disguisedVictim.isActive())return;
             if (GameUtils.isPlayerAliveAndSurvival(killer)) {
                 if (isInnocent) {
                     // 千面人伪装成其他职业期间不触发小脑惩罚：

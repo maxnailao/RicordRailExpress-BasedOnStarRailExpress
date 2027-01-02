@@ -54,6 +54,13 @@ for (const id of ids) {
   assert.equal(stream.channels, 1);
   assert.equal(stream.sample_rate, '48000');
 }
+for (const [event, file] of [['summoning', 'summoning_trial'], ['trial', 'trial']]) {
+  const definition = sounds['wanghun.' + event];
+  assert(definition, 'missing music event: wanghun.' + event);
+  assert.equal(definition.sounds[0].name, 'noellesroles:wanghun/music/' + file);
+  assert.equal(definition.sounds[0].stream, true, 'long music must use streaming');
+  assert.equal(fs.readFileSync(path.join(assets, 'noellesroles/sounds/wanghun/music/' + file + '.ogg')).subarray(0, 4).toString(), 'OggS');
+}
 const java = path.join(root, 'src/main/java/org/agmas/noellesroles/game/roles/neutral/wanghun');
 for (const name of fs.readdirSync(java).filter(p => p.endsWith('.java'))) {
   const text = fs.readFileSync(path.join(java, name), 'utf8');
@@ -64,4 +71,4 @@ for (const list of [mixins.mixins, mixins.client]) for (const name of list.filte
   const file = path.join(root, 'src/main/java/org/agmas/noellesroles/mixin/' + name.replaceAll('.', '/') + '.java');
   assert(fs.existsSync(file), file);
 }
-console.log('PASS — 111 parts / 720 triangles, 405 sampled frames, vertical charge, all returns and 27 mid-charge cancellations, miss has no slash, 3 languages, 5 mono 48 kHz sounds, common/client isolation and mixin paths.');
+console.log('PASS — 111 parts / 720 triangles, 405 sampled frames, vertical charge, all returns and 27 mid-charge cancellations, miss has no slash, 3 languages, 5 mono 48 kHz sounds, 2 streaming music definitions and OGG files, common/client isolation and mixin paths.');

@@ -31,6 +31,7 @@ public final class WanghunRewind {
     private WanghunRewind(){}
     public static void register(){
         TimeRewindEvents.CAPTURE.register((player,tag)->{
+            WanghunInteractions.captureControl(player,tag);
             var data=WanghunRole.data(player);if(data!=null)tag.putLong(ROUND,data.roundGeneration);
             var captor=WraithStashManager.owner(player.getUUID());
             if(captor!=null){var saved=captor.stashed.get(player.getUUID()).snapshot();
@@ -42,6 +43,7 @@ public final class WanghunRewind {
                 throw new IllegalStateException("亡魂超时终态或跨局节点禁止恢复");
         });
         TimeRewindEvents.AFTER_RESTORE.register(WanghunRewind::reconcileStashedPlayer);
+        TimeRewindEvents.AFTER_RESTORE.register(WanghunInteractions::reconcileControl);
     }
     /** 个体倒带仍遵守当前暂存生命周期，过期节点不会把已释放玩家重新锁在旁观镜头中。 */
     private static void reconcileStashedPlayer(ServerPlayer player,CompoundTag tag){
@@ -110,7 +112,7 @@ public final class WanghunRewind {
         tag.put("spatItems",items);tag.put("spatHeld",held);
     }
     private static void related(CompoundTag lifecycle,java.util.Set<UUID> ids){
-        for(String list:List.of("stash","guns","pulls")){var entries=lifecycle.getList(list,10);for(int i=0;i<entries.size();i++)if(entries.getCompound(i).hasUUID("target"))ids.add(entries.getCompound(i).getUUID("target"));}
+        for(String list:List.of("stash","guns","pulls","impales")){var entries=lifecycle.getList(list,10);for(int i=0;i<entries.size();i++)if(entries.getCompound(i).hasUUID("target"))ids.add(entries.getCompound(i).getUUID("target"));}
         var chain=lifecycle.getCompound("chain");if(chain.hasUUID("target"))ids.add(chain.getUUID("target"));
     }
     static void restore(WanghunRoleData data,CompoundTag tag,HolderLookup.Provider lookup){
@@ -124,6 +126,7 @@ public final class WanghunRewind {
         data.restoring=true;
         try{
             data.cancelChain();
+            WanghunInteractions.clear(data);
             for(var pull:List.copyOf(data.pulls)){var target=owner.server.getPlayerList().getPlayer(pull.target());if(target!=null)pull.restrictions().restore(target,false);}
             data.pulls.clear();WraithStashManager.releaseAll(data,owner.position());
             data.guns.clear();removeStamped(owner);
@@ -165,6 +168,12 @@ public final class WanghunRewind {
                 if(target==null||!restored.contains(target.getUUID())||!WanghunRole.activeTarget(target))continue;
                 var restriction=new WanghunRestrictions();restriction.readSnapshot(p.getCompound("restrictions"),shift);restriction.reassert(target,false);
                 data.pulls.add(new WanghunRoleData.Pull(target.getUUID(),SREGameWorldComponent.KEY.get(target.level()).getRole(target),point(p.getCompound("origin")),point(p),p.getLong("end")+shift,restriction));
+            }
+            var impales=lifecycle.getList("impales",10);
+            for(int i=0;i<impales.size();i++){var p=impales.getCompound(i);var target=owner.server.getPlayerList().getPlayer(p.getUUID("target"));
+                if(target==null||!restored.contains(target.getUUID())||!WanghunRole.activeTarget(target))continue;
+                var restriction=new WanghunRestrictions();restriction.readSnapshot(p.getCompound("restrictions"),shift);restriction.reassert(target,false);
+                data.impales.add(new WanghunInteractions.Impale(target.getUUID(),SREGameWorldComponent.KEY.get(target.level()).getRole(target),point(p),p.getLong("end")+shift,restriction));
             }
             restoreStamped(owner,tag,restored,lookup);
             ((org.agmas.noellesroles.mixin.roles.wanghun.WanghunKillCountsAccessor)SREGameWorldComponent.KEY.get(owner.level()))

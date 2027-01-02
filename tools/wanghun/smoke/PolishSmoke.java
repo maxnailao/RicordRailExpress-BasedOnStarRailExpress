@@ -23,6 +23,7 @@ public final class PolishSmoke {
     private static float rainHealth;
     private static net.minecraft.client.ParticleStatus oldParticles;
     private static int summoningEyes;
+    private static final java.util.List<net.minecraft.client.resources.sounds.SoundInstance> audioProbes=new java.util.ArrayList<>();
     private static void check(boolean ok,String text){if(!ok)throw new AssertionError(text);System.out.println("WANGHUN_POLISH_ASSERT_PASS "+text);}
     private static void client(Minecraft mc,Runnable action){mc.execute(()->{try{action.run();}catch(Throwable error){failed=true;error.printStackTrace();System.out.println("WANGHUN_SMOKE_FAIL");mc.stop();}});}
     private static void at(ServerPlayer p,double x,double z){p.teleportTo(x,-60,z);p.setYRot(0);p.setXRot(0);}
@@ -78,8 +79,20 @@ public final class PolishSmoke {
         }
         if(tick==24)client(mc,()->{
             check(WanghunMusic.active(),"music channel active with vanilla music muted");
+            for(var event:java.util.List.of(BloodScytheAssets.CHARGE,BloodScytheAssets.READY,BloodScytheAssets.SLASH,BloodScytheAssets.HIT,BloodScytheAssets.RETURN)){
+                var definition=mc.getSoundManager().getSoundEvent(event.getLocation());
+                check(definition!=null&&definition.getSound(net.minecraft.util.RandomSource.create()).getPath().toString().contains("wanghun/scythe/"),"client resolves scythe sound definition "+event.getLocation());
+                var sound=net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(event,1F);
+                audioProbes.add(sound);mc.getSoundManager().play(sound);
+            }
+            for(String name:java.util.List.of("summoning","trial"))
+                check(mc.getSoundManager().getSoundEvent(org.agmas.noellesroles.Noellesroles.id("wanghun."+name))!=null,"client resolves music definition "+name);
             check(WanghunMusic.decodedBytes()>0,"trial PCM decoded into audio stream");
             net.minecraft.client.Screenshot.grab(mc.gameDirectory,"20-wanghun-thrust-pull.png",mc.getMainRenderTarget(),m->{});
+        });
+        if(tick==25)client(mc,()->{
+            for(var sound:audioProbes)check(mc.getSoundManager().isActive(sound),"scythe sound reaches active audio source "+sound.getLocation());
+            audioProbes.clear();
             mc.getSoundManager().stop();
         });
         if(tick==90)client(mc,()->{

@@ -17,11 +17,13 @@ public abstract class WanghunChainKnifeMixin {
             at=@At(value="INVOKE",target="Lnet/minecraft/server/level/ServerLevel;getEntity(I)Lnet/minecraft/world/entity/Entity;",remap=true),cancellable=true,remap=false)
     private void wanghun$chain(KnifeStabPayload payload,ServerPlayNetworking.Context context,CallbackInfo ci){
         var player=context.player();
-        if(!(player.serverLevel().getEntity(payload.target()) instanceof WanghunChainTarget chain))return;
-        if(chain.hit(player,false)){
+        var target=player.serverLevel().getEntity(payload.target());
+        if(!(target instanceof WanghunChainTarget) && !(target instanceof net.minecraft.world.entity.player.Player victim
+                && org.agmas.noellesroles.game.roles.neutral.wanghun.WanghunRole.chaining(victim.getUUID())!=null))return;
+        if(org.agmas.noellesroles.game.roles.neutral.wanghun.WanghunRole.rescue(player,target,false)){
             player.swing(InteractionHand.MAIN_HAND);
-            if(!player.isCreative())player.getCooldowns().addCooldown(player.getMainHandItem().getItem(),
-                    io.wifi.starrailexpress.game.GameConstants.ITEM_COOLDOWNS.getOrDefault(player.getMainHandItem().getItem(),60));
+            player.playSound(io.wifi.starrailexpress.index.TMMSounds.ITEM_KNIFE_STAB,1F,1F);
+            if(!player.isCreative())player.getCooldowns().addCooldown(player.getMainHandItem().getItem(),200);
         }
         ci.cancel();
     }

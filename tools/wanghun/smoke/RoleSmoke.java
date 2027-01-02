@@ -61,6 +61,7 @@ public final class RoleSmoke {
                 text -> System.out.println("WANGHUN_SCREENSHOT " + name)));
     }
 
+    private static boolean chain(ServerPlayer owner,WanghunRoleData data) { if(data.mark!=null){var target=owner.server.getPlayerList().getPlayer(data.mark);if(target!=null){var d=target.getBoundingBox().getCenter().subtract(owner.getEyePosition());owner.setYRot((float)Math.toDegrees(Math.atan2(-d.x,d.z)));owner.setXRot((float)-Math.toDegrees(Math.atan2(d.y,Math.sqrt(d.x*d.x+d.z*d.z))));}} return data.startChain(); }
     public static void tick(Minecraft client) {
         if (failed) return;
         if(ticks<480)client.setScreen(null);
@@ -143,6 +144,7 @@ public final class RoleSmoke {
             System.out.println("WANGHUN_SMOKE_READY");
         }
         if(Boolean.getBoolean("wanghun.assignmentSmoke")){AssignmentSmoke.tick(client,owner,bots);return;}
+        if(Boolean.getBoolean("wanghun.interopSmoke")){InteropSmoke.tick(client,owner,bots);return;}
         if(Boolean.getBoolean("wanghun.visionSmoke")){VisionSmoke.tick(client,owner,bots);return;}
         if(Boolean.getBoolean("wanghun.uiSmokeOnly")){UiSmoke.tick(client,owner,bots);return;}
         if(Boolean.getBoolean("wanghun.polishSmokeOnly")){PolishSmoke.tick(client,owner,bots);return;}
@@ -172,17 +174,17 @@ public final class RoleSmoke {
             check(WanghunRole.visibleTo(owner,bot(15)),"three block visibility boundary");
             at(bot(15),27,5);
             at(bot(0),0,2.5);
-            check(!data.startChain(),"chain requires mark");
+            check(!chain(owner,data),"chain requires mark");
             check(data.mark(bot(0)),"mark success");
             check(!data.mark(bot(1)),"mark cooldown prevents immediate transfer");
-            check(!data.startChain(),"mark forces five second chain cooldown");
+            check(!chain(owner,data),"mark forces five second chain cooldown");
             check(data.markReady-owner.level().getGameTime()==300,"mark success cooldown");
         }
         if(ticks==112){
             SREArmorPlayerComponent.KEY.get(bot(0)).setArmor(3,false);
             io.wifi.starrailexpress.event.AllowPlayerDeathWithKiller.EVENT.register((victim,killer,reason)->
                     victim!=bot(0)||!WanghunRole.SACRIFICE.equals(reason));
-            check(data.startChain(),"chain cast after cooldown against shield and death veto");
+            check(chain(owner,data),"chain cast after cooldown against shield and death veto");
         }
         if(ticks==114)client.execute(()->{client.player.setXRot(18);client.player.setYRot(0);});
         if(ticks==125){owner.setXRot(18);screenshot(client,"10-wanghun-bone-chain.png");}
@@ -215,7 +217,7 @@ public final class RoleSmoke {
                     : bot(0).getInventory().contains(new ItemStack(ModItems.FAKE_REVOLVER)),"fake gun follows ordinary death rule");
             at(bot(1),0,2.5);data.markReady=0;data.chainReady=0;
             check(data.mark(bot(1)),"mark next target");data.chainReady=0;
-            check(data.startChain(),"rescue chain started");
+            check(chain(owner,data),"rescue chain started");
         }
         if(ticks==221){
             var knife=BuiltInRegistries.ITEM.stream().filter(i->i instanceof KnifeItem&&!(i instanceof org.agmas.noellesroles.content.item.FakeKnifeItem)).findFirst().orElseThrow();

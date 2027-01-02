@@ -29,6 +29,7 @@ public final class UiSmoke {
     private static void screen(Minecraft mc, String name) {
         Screenshot.grab(mc.gameDirectory, name, mc.getMainRenderTarget(), text -> {});
     }
+    private static boolean chain(ServerPlayer owner,WanghunRoleData data) { if(data.mark!=null){var target=owner.server.getPlayerList().getPlayer(data.mark);if(target!=null){var d=target.getBoundingBox().getCenter().subtract(owner.getEyePosition());owner.setYRot((float)Math.toDegrees(Math.atan2(-d.x,d.z)));owner.setXRot((float)-Math.toDegrees(Math.atan2(d.y,Math.sqrt(d.x*d.x+d.z*d.z))));}} return data.startChain(); }
     public static void tick(Minecraft mc, ServerPlayer owner, List<ServerPlayer> bots) {
         if (failed) return;
         if(tick>=255){PolishSmoke.tick(mc,owner,bots);return;}
@@ -100,7 +101,8 @@ public final class UiSmoke {
         }
         if(tick==78) {
             check(data.summon(),"manual summoning remains playable");
-            check(SREAbilityPlayerComponent.KEY.get(owner).getSelectedSkill()==0,"summoning drops now-unavailable summon slot");
+            check(data.selectableSlots().isEmpty()&&!SREAbilityPlayerComponent.KEY.get(owner).canUseSkill(WanghunRole.MARK)
+                    &&!SREAbilityPlayerComponent.KEY.get(owner).canUseSkill(WanghunRole.CHAIN),"summoning disables all skill slots");
             data.startTrial();check(data.selectableSlots().equals(List.of(3)),"trial only exposes chain thrust");
             check(!WanghunRole.selectSkill(owner,0),"trial cannot select mark");
             data.breakShield();check(data.selectableSlots().isEmpty(),"broken shield disables chain cycling");
@@ -122,7 +124,7 @@ public final class UiSmoke {
             check(io.wifi.starrailexpress.api.RoleSkill.beginUse(owner,null,0,io.wifi.starrailexpress.api.RoleSkill.Phase.PRESS,false),"unified skill entry transfers mark to aimed player");
             check(data.mark.equals(bots.get(1).getUUID())&&!WanghunRole.marked(victim)&&WanghunRole.marked(bots.get(1)),"only new target retains demon mark");
             check(data.chainReady-level.getGameTime()==WanghunRules.CHAIN_CD&&!SREAbilityPlayerComponent.KEY.get(owner).canUseSkill(WanghunRole.CHAIN),"transfer restarts full chain cooldown in role data and skill component");
-            check(!data.startChain(),"transferred mark cannot bypass fresh chain cooldown");
+            check(!chain(owner,data),"transferred mark cannot bypass fresh chain cooldown");
         }
         if(tick==120) client(mc,()->{
             var old=mc.level.getPlayerByUUID(victim.getUUID());var next=mc.level.getPlayerByUUID(bots.get(1).getUUID());
@@ -133,7 +135,7 @@ public final class UiSmoke {
             data.markReady=level.getGameTime();long before=data.chainReady;
             check(!data.mark(bots.get(1))&&data.chainReady==before,"same target does not consume another mark or reset chain cooldown");
             check(!data.mark(bots.get(16))&&data.mark.equals(bots.get(1).getUUID())&&data.chainReady==before,"invalid transfer preserves current mark and cooldown");
-            data.chainReady=level.getGameTime();check(data.startChain(),"new marked target starts chain after cooldown");
+            data.chainReady=level.getGameTime();check(chain(owner,data),"new marked target starts chain after cooldown");
         }
         if(tick==130||tick==175) {
             data.markReady=level.getGameTime();long before=data.chainReady;var oldChain=data.chain;
@@ -151,7 +153,7 @@ public final class UiSmoke {
             client(mc,()->{check(mc.player.isCreative()&&WanghunRole.data(mc.player).phase==WanghunRules.Phase.PHASE_ONE,"creative GUI receives live phase one state");screen(mc,"31-wanghun-creative-hud.png");});
         }
         if(tick==205) {owner.setGameMode(GameType.SURVIVAL);check(data.sacrificeCount==3&&data.phase==WanghunRules.Phase.PHASE_ONE&&WanghunRole.canAct(owner),"return to survival preserves progress and resumes skills");}
-        if(tick==210) {data.sacrificeCount=8;check(data.summon(),"summoning starts before creative lifecycle test");data.markReady=level.getGameTime();check(data.mark(victim),"summoning also allows transferring existing mark");}
+        if(tick==210) {data.sacrificeCount=8;check(data.summon(),"summoning starts before creative lifecycle test");data.markReady=level.getGameTime();check(!data.mark(victim),"summoning blocks mark transfer");}
         if(tick==211) {owner.setGameMode(GameType.CREATIVE);data.summonEnd=level.getGameTime()+12;data.publish();}
         if(tick==218) client(mc,()->check(mc.player.isCreative()&&WanghunRole.data(mc.player).phase==WanghunRules.Phase.SUMMONING&&WanghunStageHud.active(),"creative keeps summoning GUI and top progress bar"));
         if(tick==228) {

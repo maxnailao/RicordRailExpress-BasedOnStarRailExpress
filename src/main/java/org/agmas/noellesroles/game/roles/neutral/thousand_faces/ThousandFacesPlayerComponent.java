@@ -91,6 +91,13 @@ public class ThousandFacesPlayerComponent implements RoleComponent, ServerTickin
     public static final double DISGUISE_RANGE = 4.0D;
 
     static {
+        var neutralPhase=Noellesroles.id("thousand_faces_no_friendly_fire");
+        io.wifi.starrailexpress.event.AllowShootRevolverDrop.EVENT.addPhaseOrdering(neutralPhase,net.fabricmc.fabric.api.event.Event.DEFAULT_PHASE);
+        io.wifi.starrailexpress.event.AllowShootRevolverDrop.EVENT.register(neutralPhase,(shooter,target)-> {
+            var victim=KEY.maybeGet(target).orElse(null);
+            return victim!=null&&victim.isActive()?io.wifi.starrailexpress.util.TrueFalseResult.FALSE
+                    :io.wifi.starrailexpress.util.TrueFalseResult.PASS;
+        });
         // 纳入开局/局末的统一 clear()：本组件用 initialized 标记区分「开局」与「中途变回千面人」，
         // 若开局不 clear，上一局的次数会被保留。注意职业链式 setComponentKey 发生在
         // TMMRoles.registerRole 之后，不会被自动收录，需手动登记。

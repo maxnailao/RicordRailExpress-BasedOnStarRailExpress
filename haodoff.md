@@ -17,6 +17,8 @@
 
 ## 已完成功能
 
+- 最新音频修复包：build/libs/Ricord-rail-express-1.0.0.jar，53,002,328 字节，SHA256 764835EAAEECA9189323290277666A8833BAD3E869BAB4AD4418C3F8CF7DBE03。audio-manifest-release-build.log 构建成功且 verifyWanghunSounds 实际通过，另检查无 smoke 类。此条覆盖下文历史包大小/哈希；服务器和所有客户端均需替换并重启。
+- 正式服无声修复：本轮开始时当前源码与发布包 sounds.json 已无任何 wanghun.* 定义，但七个 OGG 仍全部存在；check-scythe.cjs 当场复现缺少 wanghun.scythe.charge_spin。恢复五条镰刃音效及 summoning/trial 两条流式音乐定义，不修改已确认音频。新增 verifyWanghunSounds 构建任务校验真正 remapJar 内的七条定义、路径、字幕、流式标记与 OGG 文件头，check/assemble 自动依赖。PolishSmoke 增加七事件实际解析和五音效活动音源断言；UpgradeSmoke 仅补当前结算 PlayerEntry 新增的 killedBySnowHunter=false 测试参数。audio-manifest-fixed.log 已通过 104 项断言与 WANGHUN_POLISH_SMOKE_PASS，无失败，包含真实活动音源、PCM、自然衔接、重试与晚加入；本次仍为内置服客户端测试，未连接用户正式服务器。正式构建日志 audio-manifest-release-build.log。客户端必须一起更新，服务端无法自动下发模组内资源。
 - 本轮修复：activeOwner 不再把临时创造模式当作生命周期结束，canAct 单独保留创造禁用技能；个人 GUI 与阶段状态保留，召唤/审判继续推进。rawAlive 与通用淘汰语义保持原样，旁观者仍正常结束。恶魔之印移除“已有印记不能再施放”的限制，改为禁止 chain!=null 和重复标记同人，合法新目标原子替换并重置五秒锁链冷却；公共状态中的 mark 变化清轮廓缓存。UiSmoke 增加实际统一技能入口转移、两段链锁进行期拒绝、创造→生存与创造中召唤→审判回归。
 - 本轮 creative-mark-full.log 完整回归通过 295 项断言及五组 PASS，creative-mark-vision-final.log 专项通过 66 项断言与 WANGHUN_VISION_SMOKE_PASS，两者均无 SMOKE_FAIL/AssertionError。截图 31-wanghun-creative-hud.png 与 32-wanghun-creative-trial-hud.png 已查看，创造中个人 GUI 确实显示，献祭与阶段正确。check-scythe.cjs 资源检查通过。正式构建日志为 creative-mark-release-build.log，构建结果见下方最新记录。
 - 最新正式 JAR 已构建成功：build/libs/Ricord-rail-express-1.0.0.jar，52,449,440 字节，SHA256 E78BA14FEFFB939C24802C4E45C16FD037062A0B180A7E67D01B27CEE52F0177。包内已检查亡魂最新类、连续配乐、倒计时红字和“亡魂胜利”翻译存在，且没有 smoke 测试类。本记录替代下方历史构建大小与哈希；客户端和服务端均需更新。
@@ -84,3 +86,13 @@ PowerShell 中设置 JAVA_HOME=E:/JDK21、GRADLE_USER_HOME=C:/Users/Administrato
 ```
 
 仅执行本轮专项回归时，在 runClient 命令末尾增加 -PpolishSmoke。
+
+## 烙印 title 与特殊职业交互接续
+
+源码已完成此前未收尾的刀枪救援、倒计时禁技能、准星链锁、Chara 禁止标记、阿蒙宿主逃生、渡鸦狩猎返回、亡命徒两秒非致死破盾、千面人受害者免小脑和掉枪，以及 STARTING 指令赋职生命周期修复。烙印消息现在仅走原版 title（10/50/15 刻），真实客户端已验证且没有聊天消息。
+
+title-full-regression.log 的 307 项断言和原有五组 PASS 全通过；interop-final.log 的 52 项交互专项及 WANGHUN_INTEROP_SMOKE_PASS 通过，包含二阶段阿蒙、镰刃对亡命徒、个体和关联回溯清理、200 刻刀冷却与正常误杀对照。运行专项加 -PinteropSmoke；测试文件仍由 init.gradle 显式加入，不随发布包。初次 interop-first.log 和中间 interop-regression.log 存在已修正的测试时序/复用场景失败，应以两份最终日志为准。
+
+用户现已确认虫洞尖刺采用“旋涡绞刺”（口述“漩涡纹刺”）。WanghunImpaleEffects 接收 impale / impale_hit / impale_cancel 专用事件并绘制六个错层旋转红洞、缓存弯曲四棱尖刺及确认命中碎盾收尾。公共状态新增 visualImpales 支持晚加入与回溯，重复同步不重置时钟，结束/切世界清理。原四方案预览保留在当前聊天可视化目录 wanghun-wormhole-spikes.html，血眼既定的裂隙竖瞳继续保留。新增 ImpaleSmoke.java 及 InteropSmoke 客户端实际绘制断言，发布前须查看本轮 spiral-impale 日志。
+
+旋涡绞刺最终验证：spiral-impale-confirm.log 的 73 项断言与两组 PASS、spiral-impale-full.log 的 321 项断言与六组 PASS 均通过，最终日志无 AssertionError/SMOKE_FAIL。真实截图 33-wanghun-spiral-impale.png 已检查可见六洞与弯刺；采用现有暗红祭坛材质，常规深度测试，64 格绘制剔除，最多缓存 32 段，每段只画六洞和缓存尖刺。首次日志 spiral-impale-first.log 的失败是测试在服务器破盾当刻尚未收到客户端包，已后移接收断言，生产仍是 40 刻破盾。
