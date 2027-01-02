@@ -14,6 +14,8 @@ gradle.projectsEvaluated {
         classpath = p.sourceSets.main.compileClasspath + p.sourceSets.main.output
         destinationDirectory = p.layout.projectDirectory.dir('out/wanghun-runtime/smoke-classes')
         options.encoding = 'UTF-8'
+        source p.files('tools/wanghun/smoke/InteropSmoke.java')
+        source p.files('tools/wanghun/smoke/ImpaleSmoke.java')
         options.release = 21
     }
     def jarSmoke = p.tasks.register('jarScytheSmoke', Jar) {
@@ -27,6 +29,7 @@ gradle.projectsEvaluated {
         dependsOn jarSmoke
         jvmArgs '-Dsmoke.id=' + java.util.UUID.randomUUID().toString()
         if (p.hasProperty('roleSmoke')) jvmArgs '-Dwanghun.roleSmoke=true'
+        if (p.hasProperty('interopSmoke')) jvmArgs '-Dwanghun.interopSmoke=true'
         if (p.hasProperty('uiSmoke')) jvmArgs '-Dwanghun.uiSmokeOnly=true'
         if (p.hasProperty('polishSmoke')) jvmArgs '-Dwanghun.polishSmokeOnly=true'
         if (p.hasProperty('assignmentSmoke')) jvmArgs '-Dwanghun.assignmentSmoke=true'

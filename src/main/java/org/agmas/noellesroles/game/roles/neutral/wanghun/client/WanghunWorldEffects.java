@@ -58,7 +58,7 @@ public final class WanghunWorldEffects {
     private static final int[][] CUBE_FACES={{0,3,2,1},{4,5,6,7},{0,4,7,3},{1,2,6,5},{0,1,5,4},{3,7,6,2}};
     private static final float[][] CUBE_NORMALS={{0,0,-1},{0,0,1},{-1,0,0},{1,0,0},{0,-1,0},{0,1,0}};
     private WanghunWorldEffects() {}
-    public static void clear() { arms.clear(); thrusts.clear(); endings.clear(); rituals.clear(); corpses.clear(); pullBodies.clear(); nextArm = 0; stopAt = -1; lastAnimationMillis = 0; animationTicks = 0; }
+    public static void clear() { WanghunImpaleEffects.clear(); arms.clear(); thrusts.clear(); endings.clear(); rituals.clear(); corpses.clear(); pullBodies.clear(); nextArm = 0; stopAt = -1; lastAnimationMillis = 0; animationTicks = 0; }
 
     /** 短演出使用暂停感知的单调时钟，不受世界时间同步、补刻或重复状态包重置。 */
     private static double animationTime() {
@@ -70,6 +70,7 @@ public final class WanghunWorldEffects {
 
     private static Vec3 point(CompoundTag tag) { return new Vec3(tag.getDouble("x"),tag.getDouble("y"),tag.getDouble("z")); }
     static void state(CompoundTag tag) {
+        WanghunImpaleEffects.state(tag);
         UUID owner=tag.getUUID("owner");
         if(tag.hasUUID("chainTarget")) {
             UUID target=tag.getUUID("chainTarget");long start=tag.getLong("chainStart");
@@ -93,6 +94,7 @@ public final class WanghunWorldEffects {
     }
     static void effect(CompoundTag tag) {
         UUID owner=tag.getUUID("owner"),target=tag.getUUID("target");
+        if(tag.getString("effect").startsWith("impale")){WanghunImpaleEffects.effect(tag);return;}
         if("scythe_corpse".equals(tag.getString("effect"))) {
             var client=Minecraft.getInstance();var original=client.level==null?null:client.level.getPlayerByUUID(target);
             if(client.level==null)return;
@@ -229,6 +231,7 @@ public final class WanghunWorldEffects {
     static void tick(Minecraft client, boolean active) {
         if (client.level == null || client.player == null) return;
         animationTime();
+        WanghunImpaleEffects.tick();
         long now = client.level.getGameTime();
         thrusts.removeIf(t -> now - t.tick > 16);
         pullBodies.values().removeIf(b->now-b.thrust.tick>WanghunRules.THRUST_PULL);
@@ -373,6 +376,7 @@ public final class WanghunWorldEffects {
                         .08*(1-sinking),opening*close,15728880,false);
             }
         }
+        WanghunImpaleEffects.render(poses,vertices,camera);
         poses.popPose(); BUFFER.endBatch();
         renderCorpses(context,now,partial,camera);
         for(var body:pullBodies.values()) {

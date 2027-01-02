@@ -1,4 +1,32 @@
 {
+  "wanghun.scythe.charge_spin": {
+    "subtitle": "subtitles.noellesroles.wanghun.scythe.charge_spin",
+    "sounds": ["noellesroles:wanghun/scythe/charge_spin"]
+  },
+  "wanghun.scythe.overhead_ready": {
+    "subtitle": "subtitles.noellesroles.wanghun.scythe.overhead_ready",
+    "sounds": ["noellesroles:wanghun/scythe/overhead_ready"]
+  },
+  "wanghun.scythe.slash": {
+    "subtitle": "subtitles.noellesroles.wanghun.scythe.slash",
+    "sounds": ["noellesroles:wanghun/scythe/slash"]
+  },
+  "wanghun.scythe.hit": {
+    "subtitle": "subtitles.noellesroles.wanghun.scythe.hit",
+    "sounds": ["noellesroles:wanghun/scythe/hit"]
+  },
+  "wanghun.scythe.spin_return": {
+    "subtitle": "subtitles.noellesroles.wanghun.scythe.spin_return",
+    "sounds": ["noellesroles:wanghun/scythe/spin_return"]
+  },
+  "wanghun.summoning": {
+    "subtitle": "subtitles.noellesroles.wanghun.summoning",
+    "sounds": [{"name": "noellesroles:wanghun/music/summoning_trial", "stream": true}]
+  },
+  "wanghun.trial": {
+    "subtitle": "subtitles.noellesroles.wanghun.trial",
+    "sounds": [{"name": "noellesroles:wanghun/music/trial", "stream": true}]
+  },
   "dagou.bark": { "sounds": ["noellesroles:dagou/bark"] },
   "gunmugunmu.scream": { "sounds": ["noellesroles:gunmugunmu/scream"] },
   "skeleton.rattle": { "sounds": ["noellesroles:skeleton/rattle"] },

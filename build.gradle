@@ -284,6 +284,46 @@ jar {
     }
 }
 
+// 直接检查发布包，避免 OGG 仍存在但 sounds.json 定义丢失后静默发布。
+def verifyWanghunSounds = tasks.register('verifyWanghunSounds') {
+    dependsOn tasks.named('remapJar')
+    inputs.file(tasks.named('remapJar').flatMap { it.archiveFile })
+    doLast {
+        def archive = tasks.named('remapJar').get().archiveFile.get().asFile
+        new java.util.zip.ZipFile(archive).withCloseable { zip ->
+            def manifest = zip.getEntry('assets/noellesroles/sounds.json')
+            if (manifest == null) throw new GradleException('发布包缺少 noellesroles/sounds.json')
+            def definitions = zip.getInputStream(manifest).withCloseable { stream ->
+                new groovy.json.JsonSlurper().parse(stream, 'UTF-8')
+            }
+            def expected = [:]
+            ['charge_spin', 'overhead_ready', 'slash', 'hit', 'spin_return'].each { name ->
+                expected['wanghun.scythe.' + name] = 'wanghun/scythe/' + name
+            }
+            expected['wanghun.summoning'] = 'wanghun/music/summoning_trial'
+            expected['wanghun.trial'] = 'wanghun/music/trial'
+            expected.each { id, path ->
+                def definition = definitions[id]
+                def sound = definition?.sounds?.size() == 1 ? definition.sounds[0] : null
+                def name = sound instanceof Map ? sound.name : sound
+                if (name != 'noellesroles:' + path
+                        || definition.subtitle != 'subtitles.noellesroles.' + id
+                        || (id in ['wanghun.summoning', 'wanghun.trial'] && (!(sound instanceof Map) || sound.stream != true))) {
+                    throw new GradleException('发布包亡魂声音定义缺失或错误: ' + id)
+                }
+                def entry = zip.getEntry('assets/noellesroles/sounds/' + path + '.ogg')
+                if (entry == null || entry.size <= 4) throw new GradleException('发布包缺少亡魂声音文件: ' + path)
+                def magic = zip.getInputStream(entry).withCloseable { it.readNBytes(4) }
+                if (new String(magic, java.nio.charset.StandardCharsets.US_ASCII) != 'OggS')
+                    throw new GradleException('发布包亡魂声音不是有效 OGG: ' + path)
+            }
+            logger.lifecycle('亡魂发布音频校验通过：五条音效、两条流式音乐及全部 OGG。')
+        }
+    }
+}
+tasks.named('check') { dependsOn verifyWanghunSounds }
+tasks.named('assemble') { dependsOn verifyWanghunSounds }
+
 // configure the maven publication
 publishing {
     publications {

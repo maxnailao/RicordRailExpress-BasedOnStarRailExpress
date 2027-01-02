@@ -68,8 +68,8 @@ public final class WanghunChainTarget extends Entity implements GunTarget {
             var nearer=player.getBoundingBox().clip(eye,hit.get());
             if(nearer.isPresent()&&nearer.get().distanceToSqr(eye)+.001<distance)return false;
         }
-        var role=SREGameWorldComponent.KEY.get(level()).getRole(attacker);
-        if(!gun&&(attacker.getCooldowns().isOnCooldown(stack.getItem())||role!=null&&!role.onUseKnife(attacker)))return false;
+        // 救援不是刺杀，不调用可能消耗刀具的职业攻击钩子。
+        if(attacker.getCooldowns().isOnCooldown(stack.getItem()))return false;
         data.cancelChain();WanghunRole.record((ServerPlayer)data.getPlayer(),"rescue",attacker.getDisplayName());
         return true;
     }

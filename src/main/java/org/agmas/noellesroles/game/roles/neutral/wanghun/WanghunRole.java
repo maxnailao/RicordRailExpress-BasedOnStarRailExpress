@@ -77,7 +77,8 @@ public final class WanghunRole extends CustomWinnerRole {
         return player != null && player.isAlive() && !player.isSpectator() && !player.isCreative();
     }
     public static boolean activeTarget(Player player) {
-        return rawAlive(player) && !WraithStashManager.isStashed(player) && !PelicanManager.isStashed(player) && !pulling(player);
+        return rawAlive(player) && SREGameWorldComponent.KEY.get(player.level()).getRole(player) != null
+                && !WraithStashManager.isStashed(player) && !PelicanManager.isStashed(player) && !pulling(player);
     }
     public static boolean activeOwner(ServerPlayer player) {
         // 创造模式是临时调试状态，不能因此结束职业生命周期并清空 HUD。
@@ -88,6 +89,34 @@ public final class WanghunRole extends CustomWinnerRole {
         return activeOwner(player) && !player.isCreative() && !player.hasEffect(ModEffects.USED_BANED)
                 && !player.hasEffect(ModEffects.SKILL_BANED) && !player.hasEffect(ModEffects.MOVE_BANED)
                 && !net.exmo.sre.meeting.MeetingManager.isActive(player.serverLevel());
+    }
+
+    /** 标记仅接受真实参赛角色，Chara 不进入献祭链锁。 */
+    public static boolean markable(Player target) {
+        return activeTarget(target) && SREGameWorldComponent.KEY.get(target.level()).getRole(target) != ModRoles.CHARA;
+    }
+
+    /** 在武器消耗和误伤判定前消费合法救援；射线仍须命中锁链或受缚者。 */
+    public static boolean rescue(ServerPlayer attacker, net.minecraft.world.entity.Entity hit, boolean gun) {
+        if (hit instanceof WanghunChainTarget chain) return chain.hit(attacker, gun);
+        if (!(hit instanceof ServerPlayer victim)) return false;
+        var data = chaining(victim.getUUID());
+        if (data == null || attacker == victim || attacker == data.getPlayer() || !canAct(attacker)
+                || !canInterrupt(attacker.level().getGameTime() - data.chain.start)
+                || attacker.level() != victim.level() || !attacker.hasLineOfSight(victim)) return false;
+        var stack = attacker.getMainHandItem();
+        if (stack.isEmpty() || attacker.getCooldowns().isOnCooldown(stack.getItem())
+                || (gun ? !realGun(stack) : !(stack.getItem() instanceof KnifeItem)
+                || stack.getItem() instanceof org.agmas.noellesroles.content.item.FakeKnifeItem)) return false;
+        Vec3 eye = attacker.getEyePosition(), end = eye.add(attacker.getLookAngle().scale(gun ? 30 : 3));
+        if (victim.getBoundingBox().inflate(.015).clip(eye, end).isEmpty()) return false;
+        var first = net.minecraft.world.entity.projectile.ProjectileUtil.getEntityHitResult(attacker, eye, end,
+                attacker.getBoundingBox().expandTowards(end.subtract(eye)).inflate(1),
+                e -> e.isPickable() && e != attacker, eye.distanceToSqr(end));
+        if (first == null || first.getEntity() != victim && !(first.getEntity() instanceof WanghunChainTarget)) return false;
+        data.cancelChain();
+        record((ServerPlayer)data.getPlayer(), "rescue", attacker.getDisplayName());
+        return true;
     }
 
     public static ServerPlayer aim(ServerPlayer player, double range) {
@@ -132,6 +161,9 @@ public final class WanghunRole extends CustomWinnerRole {
     public static boolean locked(Player player) {
         if (WraithStashManager.isStashed(player)) return true;
         if (pulling(player)) return true;
+        if (SRE.SERVER!=null) for(var owner:SRE.SERVER.getPlayerList().getPlayers()) {
+            var own=data(owner);if(own!=null&&own.impales.stream().anyMatch(p->p.target().equals(player.getUUID())))return true;
+        }
         var data = chaining(player.getUUID());
         return data != null && data.chain.bound;
     }
@@ -158,9 +190,11 @@ public final class WanghunRole extends CustomWinnerRole {
 
     /** 返回 true 表示该次普通死亡请求已在前置阶段安全消费。 */
     public static boolean interceptDeath(Player victim, Player killer, ResourceLocation reason, boolean forced) {
-        if (forced && victim instanceof ServerPlayer target && killer != victim) {
+        if (victim instanceof ServerPlayer target && killer != victim) {
             var source = data(killer);
-            if (source != null && source.secondPhase() && !source.finishing && source.interceptKill(target)) return true;
+            if (source != null && (forced || source.pendingCause!=null || WanghunInteractions.projection(target))
+                    && WanghunInteractions.intercept(source, target, reason)) return true;
+            if (forced && source != null && source.secondPhase() && !source.finishing && source.interceptKill(target)) return true;
         }
         if (forced) return false;
         if (WraithStashManager.isStashed(victim) || killer != null && locked(killer)) return true;
@@ -251,6 +285,15 @@ public final class WanghunRole extends CustomWinnerRole {
     }
 
     public static void register() {
+        ModRoles.WANGHUN.addTwoWayOpposingRole(ModRoles.PELICAN);
+        var rescuePhase=Noellesroles.id("wanghun_rescue_gun");
+        AllowShootRevolverDrop.EVENT.addPhaseOrdering(rescuePhase,Event.DEFAULT_PHASE);
+        AllowShootRevolverDrop.EVENT.register(rescuePhase,(attacker,target)->{
+            var held=chaining(target.getUUID());
+            return held!=null&&attacker!=target&&attacker!=held.getPlayer()
+                    &&canInterrupt(target.level().getGameTime()-held.chain.start)
+                    ? TrueFalseResult.FALSE : TrueFalseResult.PASS;
+        });
         io.wifi.starrailexpress.rules.ArmorRules.canStickArmor.add(WanghunRole::chainExecution);
         WanghunChainTarget.init();
         WanghunStatistics.init();

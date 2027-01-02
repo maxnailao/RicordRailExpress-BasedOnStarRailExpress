@@ -18,6 +18,7 @@
     "roles.wanghun.WanghunReplayMixin",
     "roles.wanghun.WanghunKnifeTargetMixin",
     "roles.wanghun.WanghunChainKnifeMixin",
+    "roles.wanghun.WanghunChainGunMixin",
     "roles.wanghun.WanghunSettlementMixin",
     "roles.wanghun.WanghunMvpMixin",
     "roles.wanghun.WanghunKillCountsAccessor",

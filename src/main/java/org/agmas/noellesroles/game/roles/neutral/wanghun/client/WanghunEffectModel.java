@@ -15,7 +15,7 @@ final class WanghunEffectModel {
     private static final int FULL_LIGHT = 15728880;
     private static final Mesh ALTAR = altar(48), DISTANT_ALTAR = altar(24), SMALL_ALTAR=altar(12),
             LINK = link(false,12), LOW_LINK=link(false,6), CUFF = link(true,12),
-            SPIRAL=spiral(22), LOW_SPIRAL=spiral(10);
+            SPIRAL=spiral(22), LOW_SPIRAL=spiral(10), IMPALE_SPIKE=impaleSpike();
     private WanghunEffectModel() {}
 
     private static final class Mesh {
@@ -104,6 +104,26 @@ final class WanghunEffectModel {
     }
     private static Vec3 linkPoint(double a,double t,double width,double height,double tube) {
         return new Vec3(Math.cos(a)*(width+Math.cos(t)*tube),Math.sin(a)*(height+Math.cos(t)*tube),Math.sin(t)*tube);
+    }
+
+    /** 旋涡绞刺的弯曲四棱锥，预建网格后只缩放伸出长度。 */
+    private static Mesh impaleSpike() {
+        var mesh=new Mesh();
+        for(int i=0;i<12;i++)for(int face=0;face<4;face++) {
+            double t=i/12D,u=(i+1)/12D,a=face*Math.PI/2,b=(face+1)*Math.PI/2;
+            mesh.quad(impalePoint(t,a),impalePoint(u,a),impalePoint(u,b),impalePoint(t,b),
+                    face==0?0xFFFFAA91:face==1?0xFFEC304C:0xFF6C132F,true);
+        }
+        return mesh;
+    }
+    private static Vec3 impalePoint(double t,double angle) {
+        double radius=.115*(1-t);
+        return new Vec3(.22*Math.sin(t*Math.PI)+Math.cos(angle)*radius,t,
+                .09*Math.sin(t*Math.PI*2)+Math.sin(angle)*radius);
+    }
+    static void impaleSpike(PoseStack p,VertexConsumer v,double length,double extension) {
+        if(extension<=.001)return;
+        p.pushPose();p.scale(1,(float)(length*extension),1);IMPALE_SPIKE.draw(p,v,FULL_LIGHT);p.popPose();
     }
 
     static void portal(PoseStack p, VertexConsumer v, Vec3 at, double scale, double time, int light, boolean distant) {

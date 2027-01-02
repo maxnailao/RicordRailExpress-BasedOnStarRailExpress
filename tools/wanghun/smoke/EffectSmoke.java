@@ -108,6 +108,7 @@ public final class EffectSmoke {
             check(org.agmas.noellesroles.game.roles.neutral.wanghun.client.WanghunWorldEffects.sink(targetId,0)>0,
                     "late observer initializes phase-one sink from server event age");
             rituals.remove(ownerId);
+            ImpaleSmoke.run(mc);
             System.out.println("WANGHUN_EFFECT_SMOKE_PASS");
         }catch(ReflectiveOperationException error){throw new AssertionError(error);}
     }
