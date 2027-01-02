@@ -49,7 +49,10 @@ public final class GunmuRoleData extends SimpleRoleData {
 
     public static int form(Player p) {
         var effect = p.getEffect(ModEffects.GUNMU_FORM);
-        return effect == null ? NORMAL : effect.getAmplifier();
+        // 对局死亡会切换旁观模式，玩家实体本身仍可能存活。
+        if (effect == null || effect.getDuration() <= 0 || !p.isAlive() || p.isSpectator()
+                || !SREGameWorldComponent.getInstance(p).isRunning()) return NORMAL;
+        return effect.getAmplifier();
     }
 
     public static boolean restricted(Player p) {
@@ -73,7 +76,7 @@ public final class GunmuRoleData extends SimpleRoleData {
     private boolean eligible() {
         var game = SREGameWorldComponent.getInstance(player);
         return game.isRunning() && game.isRole(player, ModRoles.GUNMUGUNMU)
-                && player.isAlive() && GameUtils.isPlayerAliveAndSurvival(player);
+                && player.isAlive() && GameUtils.isPlayerAliveAndSurvivalIgnoreShitSplit(player);
     }
 
     private boolean atLeastHalf() {
@@ -145,7 +148,8 @@ public final class GunmuRoleData extends SimpleRoleData {
     private void show(ServerPlayer sp) {
         // 切换等级前移除旧标记，避免原版把较弱效果压在隐藏队列里。
         var previous = sp.getEffect(ModEffects.GUNMU_FORM);
-        if (previous != null && previous.getAmplifier() != phase) {
+        // 死亡时其他逻辑可能已经移除了服务端效果，仍需通知跟踪者清除外观。
+        if (phase == NORMAL || (previous != null && previous.getAmplifier() != phase)) {
             sp.removeEffect(ModEffects.GUNMU_FORM);
             var remove = new ClientboundRemoveMobEffectPacket(sp.getId(), ModEffects.GUNMU_FORM);
             PlayerLookup.tracking(sp).forEach(p -> p.connection.send(remove));

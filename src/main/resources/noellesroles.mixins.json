@@ -264,7 +264,6 @@
     "client.roles.silencer.SilencerHelpMixin",
     "client.roles.salted_fish.SaltedFishBodyRenderMixin",
     "client.roles.salted_fish.SaltedFishPlayerRenderMixin",
-    "client.roles.steve.StevePickaxeMixin",
     "client.roles.gangtiedan.PalmUseMixin",
     "client.roles.dagou.DogMoodMixin",
     "client.roles.dagou.DogSanityMixin",

@@ -21,6 +21,11 @@ public final class SteveBoat extends DreamBoatItem {
     }
 
     @Override
+    protected int cooldownTicks() {
+        return 30 * 20;
+    }
+
+    @Override
     protected boolean place(ServerPlayer sp, Vec3 pos) {
         return SteveRole.canUse(sp) && RoleData.test(Data.class, sp, data -> data.spawn(sp, pos));
     }
@@ -46,7 +51,7 @@ public final class SteveBoat extends DreamBoatItem {
             if (!level.getWorldBorder().isWithinBounds(trap.getBoundingBox()) || !level.addFreshEntity(trap))
                 return false;
             boat = trap;
-            end = level.getGameTime() + 60;
+            end = level.getGameTime() + 6 * 20;
             rides = DreamRoleData.pullPassengers(sp, boat, 0, 15, true);
             level.playSound(null, boat.blockPosition(), SoundEvents.WOOD_PLACE, SoundSource.PLAYERS, 1f, .8f);
             return true;

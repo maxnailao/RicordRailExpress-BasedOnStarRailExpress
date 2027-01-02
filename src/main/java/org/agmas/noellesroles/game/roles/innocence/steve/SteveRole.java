@@ -25,7 +25,6 @@ public final class SteveRole extends NormalRole {
     }
 
     public static void registerEvents() {
-        SteveMining.register();
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> removeBoat(handler.player));
         OnGameEnd.EVENT.register((level, game) -> level.players().forEach(SteveRole::removeBoat));
     }
@@ -54,7 +53,6 @@ public final class SteveRole extends NormalRole {
             stick.enchant(enchantments.getHolderOrThrow(Enchantments.KNOCKBACK), KnockbackStick.LEVEL);
         }
         return List.of(
-                new ShopEntry(ModItems.STEVE_PICKAXE.getDefaultInstance(), 100, ShopEntry.Type.TOOL),
                 new ShopEntry(ModItems.STEVE_BOAT.getDefaultInstance(), 150, ShopEntry.Type.TOOL),
                 new ShopEntry(stick, 150, ShopEntry.Type.WEAPON));
     }
