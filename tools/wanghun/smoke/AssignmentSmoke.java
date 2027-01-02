@@ -73,7 +73,7 @@ public final class AssignmentSmoke {
                 Harpymodloader.setRoleWeight(role,0F);
                 try {check(RoleAssignmentPool.create("WanghunZeroWeight",r->r==role).selectRole()==null,"zero role weight excluded from pool");}
                 finally {Harpymodloader.clearRoleWeight(role.identifier());}
-                check(!role.canBeRandomed()&&!TMMRoles.isSelfSelectableRole(role),"random transformations and self selection stay excluded");
+                check(!role.canBeRandomed()&&TMMRoles.isSelfSelectableRole(role),"self selection allowed while random transformations stay excluded");
             } finally {config.roleDetails.maps.put(role.identifier(),original);role.setSpawnInfo(original);}
             RoleUtils.changeRoleSilently(owner,TMMRoles.CIVILIAN);
             RoleUtils.changeRoleSilently(bots.getFirst(),role);

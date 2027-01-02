@@ -67,7 +67,7 @@ public final class WanghunRole extends CustomWinnerRole {
         setDefaultEnableNeededPlayerCount(MIN_PLAYERS);
         setDefaultEnableChance(1000);
         setDefaultMax(1);
-        setSelfSelectable(false);
+        setSelfSelectable(true);
         setCanBeRandomedByOtherRoles(false);
     }
 
