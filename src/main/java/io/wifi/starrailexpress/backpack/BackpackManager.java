@@ -7,6 +7,7 @@ import io.wifi.starrailexpress.SREConfig;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.game.GameUtils;
+import io.wifi.starrailexpress.network.CardTradePayload.Result;
 import io.wifi.starrailexpress.network.PlayerDataPartSyncPayload;
 import io.wifi.starrailexpress.progression.LevelRewardService;
 import io.wifi.starrailexpress.progression.PendingRoleCards;
@@ -128,6 +129,36 @@ public final class BackpackManager {
         entry.state.cards.put(type, current - count);
         markDirty(player, entry);
         return true;
+    }
+
+    /** 只检查当前玩家，不以申请结果暴露对方库存。 */
+    static Result checkTrade(ServerPlayer player, TradeCard give, TradeCard take) {
+        Entry entry = ENTRIES.get(player.getUUID());
+        if (entry == null || !entry.online || !entry.loaded || entry.loadInFlight) return Result.BUSY;
+        if (give == take) return Result.INVALID;
+        if (give.count(entry.state) < 1) return Result.STOCK;
+        int cap = getMaxCardsPerType();
+        int limit = cap > 0 ? cap : Integer.MAX_VALUE;
+        if (PendingRoleCards.hasRefundableCard(player.getUUID(), take.faction)) limit--;
+        return take.count(entry.state) >= limit ? Result.FULL : Result.NONE;
+    }
+
+    /** 仅在服务器主线程成交。先完成双边校验，再一起更新库存，最后同步；不触发用卡和冷却。 */
+    static Result exchange(ServerPlayer sender, ServerPlayer receiver, TradeCard give, TradeCard take) {
+        if (sender.getUUID().equals(receiver.getUUID())) return Result.INVALID;
+        Result check = checkTrade(sender, give, take);
+        if (check != Result.NONE) return check;
+        check = checkTrade(receiver, take, give);
+        if (check != Result.NONE) return check;
+        Entry a = ENTRIES.get(sender.getUUID());
+        Entry b = ENTRIES.get(receiver.getUUID());
+        give.change(a.state, -1);
+        give.change(b.state, 1);
+        take.change(b.state, -1);
+        take.change(a.state, 1);
+        markDirty(sender, a);
+        markDirty(receiver, b);
+        return Result.DONE;
     }
 
     // ====================== 自选职业卡 ======================
@@ -837,12 +868,13 @@ public final class BackpackManager {
                 : MysqlPlayerDataStore.loadEarliestCreatedAtAsync(player.getUUID()).exceptionally(ignored -> -1L);
         recordsFuture.thenCombine(firstJoinFuture, LoadResult::new)
                 .whenComplete((result, throwable) -> {
-                    entry.loadInFlight = false;
                     MinecraftServer server = player.getServer();
                     if (server == null) {
+                        entry.loadInFlight = false;
                         return;
                     }
                     server.execute(() -> {
+                        entry.loadInFlight = false;
                         if (ENTRIES.get(player.getUUID()) != entry) {
                             return;
                         }

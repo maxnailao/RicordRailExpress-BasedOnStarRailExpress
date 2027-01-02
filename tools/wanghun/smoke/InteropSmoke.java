@@ -165,6 +165,7 @@ public final class InteropSmoke {
         }
         if(tick==224)check(rescuer.getCooldowns().isOnCooldown(TMMItems.KNIFE),"knife rescue still cooling at 199 ticks");
         if(tick==225)check(!rescuer.getCooldowns().isOnCooldown(TMMItems.KNIFE),"knife rescue cooldown ends at exactly 200 ticks");
-        if(tick==230){check(sawTitle,"title verified on actual client");System.out.println("WANGHUN_INTEROP_SMOKE_PASS");mc.execute(mc::stop);}
+        if(tick==230){check(sawTitle,"title verified on actual client");System.out.println("WANGHUN_INTEROP_SMOKE_PASS");}
+        if(tick>=230)CharaImpaleSmoke.tick(mc,owner,bots);
     }
 }

@@ -141,6 +141,21 @@ public final class CharaRole extends EggRole implements org.agmas.noellesroles.g
         return d != null && d.level >= 2 ? d.hp : 0;
     }
 
+    /** 亡魂虫洞结束后固定扣十点虚拟生命；返回是否需要结算真正死亡。 */
+    public static boolean takeWanghunImpaleDamage(ServerPlayer target, ServerPlayer attacker) {
+        var d = data(target);
+        if (d == null || d.level < 2) return false;
+        d.hp = Math.max(0, d.hp - 10);
+        d.publish();
+        sound(target, CharaSounds.HEART_CRACK);
+        if (d.hp == 0) return true;
+        d.safeUntil = target.level().getGameTime() + 25;
+        CharaPackets.play(target, CharaPackets.Scene.REFUSE_LITE);
+        CharaPackets.say(target, "hurt_low", d.hp);
+        CharaCrossRole.onCharaDamagedBy(target, attacker);
+        return false;
+    }
+
     public static int quarterCooldown(int ticks) {
         return Math.max(1, Math.round(ticks / 4F));
     }

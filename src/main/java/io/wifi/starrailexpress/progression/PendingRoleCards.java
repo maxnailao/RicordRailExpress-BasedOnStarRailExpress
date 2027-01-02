@@ -112,6 +112,13 @@ public final class PendingRoleCards {
         return FACTION.containsKey(uuid);
     }
 
+    /** 换卡时为尚有可能退回的职业卡保留一格。 */
+    public static boolean hasRefundableCard(UUID uuid, FactionCardType type) {
+        if (type == FactionCardType.NONE) return SELF_SELECT.containsKey(uuid);
+        Claim<FactionCardType> claim = FACTION.get(uuid);
+        return claim != null && claim.target() == type;
+    }
+
     // ========================================================================
     // 平民卡：指定平民职业
     // ========================================================================

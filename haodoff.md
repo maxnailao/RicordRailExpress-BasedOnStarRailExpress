@@ -96,3 +96,11 @@ title-full-regression.log 的 307 项断言和原有五组 PASS 全通过；inte
 用户现已确认虫洞尖刺采用“旋涡绞刺”（口述“漩涡纹刺”）。WanghunImpaleEffects 接收 impale / impale_hit / impale_cancel 专用事件并绘制六个错层旋转红洞、缓存弯曲四棱尖刺及确认命中碎盾收尾。公共状态新增 visualImpales 支持晚加入与回溯，重复同步不重置时钟，结束/切世界清理。原四方案预览保留在当前聊天可视化目录 wanghun-wormhole-spikes.html，血眼既定的裂隙竖瞳继续保留。新增 ImpaleSmoke.java 及 InteropSmoke 客户端实际绘制断言，发布前须查看本轮 spiral-impale 日志。
 
 旋涡绞刺最终验证：spiral-impale-confirm.log 的 73 项断言与两组 PASS、spiral-impale-full.log 的 321 项断言与六组 PASS 均通过，最终日志无 AssertionError/SMOKE_FAIL。真实截图 33-wanghun-spiral-impale.png 已检查可见六洞与弯刺；采用现有暗红祭坛材质，常规深度测试，64 格绘制剔除，最多缓存 32 段，每段只画六洞和缓存尖刺。首次日志 spiral-impale-first.log 的失败是测试在服务器破盾当刻尚未收到客户端包，已后移接收断言，生产仍是 40 刻破盾。
+
+## Chara 虚拟生命的亡魂技能交互
+
+用户最新明确：仅拥有虚拟生命时，亡魂技能改扣 Chara 10 点虚拟生命并使用亡命徒同款六个错层虫洞；没有虚拟生命时继续普通技能击杀。已解除 Chara 印记禁选，WanghunInteractions.impaleTarget 将亡命徒与 CharaRole.fallen 统一接入 40 刻控制。链锁、冲击、镰刃在献祭/暂存前接入；存活 Chara 不拆盾、不计献祭或暂存，归零后使用强制死亡，resolvingImpaleVictim 只在本次调用期间屏蔽 HEAD 和 AfterShield 的再次尖刺/暂存。普通镰刃对其他职业仍沿用之前护盾流程。
+
+CharaImpaleSmoke.java 已加入隔离 smoke 编译，InteropSmoke 结束后继续执行。chara-impale-final.log 具有 WANGHUN_CHARA_IMPALE_SMOKE_PASS、WANGHUN_INTEROP_SMOKE_PASS、WANGHUN_IMPALE_SMOKE_PASS，无 AssertionError/SMOKE_FAIL，验证真实客户端六洞绘制、三个技能入口、10HP 精确扣除、保留护盾、重复不叠加、重置与失去虚拟生命后取消、LV1 普通献祭及 LV2 HP 归零真死，死亡事件内没有重新生成尖刺或暂存。前两轮测试误把清除链锁冷却放在标记之前而失败，最终已修正测试顺序；以 final 日志为准。专用远程正式服务器仍未实测。
+
+Chara 修订正式包已构建：build/libs/Ricord-rail-express-1.0.0.jar，53,029,996 字节，SHA256 为 255FA1D2CA592CDF27CA53D749139B5A1631718F50D544C500BEA50A73D52226。chara-impale-release.log 为 BUILD SUCCESSFUL，verifyWanghunSounds 通过五音效及两流式音乐校验，ZIP 检查没有 noellesroles/smoke 测试类。客户端和服务端均须更新。

@@ -101,6 +101,16 @@ public final class SpecialTitles {
             "chaodabei", "超大杯", "F2C94C", false,
             SRE.id("textures/title/chaodabei.png"), '\uE79B');
 
+    /** 阿远：粉色樱花车票与深莓红字样。 */
+    public static final SpecialTitle A_YUAN = new SpecialTitle(
+            "a_yuan", "阿远", "FF91B8", false,
+            SRE.id("textures/title/a_yuan.png"), '\uE79C');
+
+    /** 涟漪：蓝白双鱼、水波与气泡。 */
+    public static final SpecialTitle LIAN_YI = new SpecialTitle(
+            "lian_yi", "涟漪", "82CBFF", false,
+            SRE.id("textures/title/lian_yi.png"), '\uE79D');
+
     static {
         register(QI_ZUI);
         register(CHEESE);
@@ -114,6 +124,8 @@ public final class SpecialTitles {
         register(XIAO_KONG);
         register(TIAN_TIAN);
         register(CHAODABEI);
+        register(A_YUAN);
+        register(LIAN_YI);
     }
 
     private SpecialTitles() {
