@@ -556,14 +556,19 @@ public final class CharaDialogueOverlay {
         owner = null;
     }
     private static String pendingEnding;
+    private static long lobbySince;
 
     static void tick(Minecraft client) {
         boolean running = client.level != null && SREGameWorldComponent.KEY.get(client.level).isRunning();
         if (running && !wasRunning) { pendingEnding = null; resetRound(); }
         wasRunning = running;
         if (client.level == null) pendingEnding = null;
+        if (running || client.screen != null || pendingEnding == null) lobbySince = 0;
         if (!running && client.screen == null && pendingEnding != null && client.player != null
                 && !io.wifi.starrailexpress.client.gui.settlement.RoundSettlementClient.isHandlingCurrentEnd()) {
+            long now = net.minecraft.Util.getMillis();
+            if (lobbySince == 0) lobbySince = now;
+            if (now - lobbySince < 600) return;
             String key = pendingEnding;
             pendingEnding = null;
             if (CharaClientConfig.enabled() && !CharaMetaMemory.inCalm()) {
