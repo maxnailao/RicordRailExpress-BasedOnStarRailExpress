@@ -113,6 +113,7 @@ public final class CharaEraseChoiceScreen extends Screen {
     }
 
     @Override protected void init() {
+        ink.clear();
         if (opened == 0) {
             opened = Util.getMillis();
             String memory = history == null ? "" : history.line();
@@ -274,9 +275,9 @@ public final class CharaEraseChoiceScreen extends Screen {
         float open = ease((elapsed + 60) / 210);
         int w = Math.min(410, width - 24);
         int wrap = Math.max(80, w - 26);
-        int promptH = blockHeight(line, wrap);
-        int refuseH = blockHeight(msg("pause"), wrap) + blockHeight(msg("strange"), wrap)
-                + blockHeight(msg("control"), wrap) + 6;
+        int promptH = ink.blockHeight(line, wrap);
+        int refuseH = ink.blockHeight(msg("pause"), wrap) + ink.blockHeight(msg("strange"), wrap)
+                + ink.blockHeight(msg("control"), wrap) + 6;
         int boxH = Math.clamp(Math.max(promptH, refuseH) + 22, 68, Math.max(68, height - 120));
         int top = height - 46 - boxH;
 
@@ -308,15 +309,15 @@ public final class CharaEraseChoiceScreen extends Screen {
                     start * (1 - ease((ms - (refused ? 350 : 0)) / 130)), left, ty, wrap, false);
             if (chosen != 0) {
                 if (refused) {
-                    int y2 = ty + blockHeight(msg("pause"), wrap) + 3;
-                    int y3 = y2 + blockHeight(msg("strange"), wrap) + 3;
+                    int y2 = ty + ink.blockHeight(msg("pause"), wrap) + 3;
+                    int y3 = y2 + ink.blockHeight(msg("strange"), wrap) + 3;
                     ink.type(graphics, msg("pause"), ms - 455, 160, fade, left, ty, wrap, false);
                     ink.type(graphics, msg("strange"), ms - 785, 520, fade, left, y2, wrap, false);
                     int shake = CharaEraseTheater.full() && ms > 1580 && ms < 2370
                             ? Math.round((float) Math.sin(ms * .072)) : 0;
                     ink.type(graphics, msg("control"), ms - 1530, 780, fade, left + shake, y3, wrap, false);
                 } else {
-                    int y2 = ty + blockHeight(msg("knew"), wrap) + 4;
+                    int y2 = ty + ink.blockHeight(msg("knew"), wrap) + 4;
                     ink.type(graphics, msg("knew"), ms - 110, 550, fade, left, ty, wrap, false);
                     ink.type(graphics, msg("thanks"), ms - 860, 270, fade, left, y2, wrap, false);
                 }

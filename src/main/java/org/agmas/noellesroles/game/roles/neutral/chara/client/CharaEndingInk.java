@@ -4,6 +4,11 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.network.chat.Component;
+import net.minecraft.util.FormattedCharSequence;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import static org.agmas.noellesroles.game.roles.neutral.chara.CharaSounds.*;
 import static org.agmas.noellesroles.game.roles.neutral.chara.client.CharaSprite.*;
 
@@ -124,33 +129,64 @@ final class CharaEndingInk {
         }
     }
 
-    static int blockHeight(String raw, int wrap) {
-        var font = Minecraft.getInstance().font;
-        int lines = Math.max(1, font.split(CharaFont.rich(raw, -1), Math.max(24, wrap)).size());
-        return lines * 12;
+    private static final class TypedLine {
+        final String plain;
+        final Component fullText;
+        int visible = -1;
+        int voiced = -1;
+        int wrap = -1;
+        int fullWrap = -1;
+        int height;
+        Component text;
+        List<FormattedCharSequence> rows;
+
+        TypedLine(String raw) {
+            plain = CharaFont.plain(raw);
+            fullText = CharaFont.rich(raw, -1);
+        }
     }
 
-    private int syllable = -1;
+    private final Map<String, TypedLine> lines = new HashMap<>();
+
+    void clear() { lines.clear(); }
+
+    int blockHeight(String raw, int wrap) {
+        var line = lines.computeIfAbsent(raw, TypedLine::new);
+        wrap = Math.max(24, wrap);
+        if (line.fullWrap != wrap) {
+            line.height = Math.max(1, Minecraft.getInstance().font.split(line.fullText, wrap).size()) * 12;
+            line.fullWrap = wrap;
+        }
+        return line.height;
+    }
 
     int type(GuiGraphics g, String raw, float elapsed, float duration, float alpha, int x, int y, int wrap, boolean narrator) {
         if (elapsed <= 0 || alpha < 0.025F) return y;
-        String plain = CharaFont.plain(raw);
+        var line = lines.computeIfAbsent(raw, TypedLine::new);
+        String plain = line.plain;
         if (plain.isEmpty()) return y;
         int count = duration <= 0 ? plain.length() : Math.min(plain.length(), 1 + (int) (plain.length() * elapsed / duration));
-        int id = 31 * raw.hashCode() + count;
-        if (elapsed < duration && id != syllable) {
-            syllable = id;
+        if (elapsed < duration && count != line.voiced) {
             CharaDialogueOverlay.voice(plain.charAt(count - 1), narrator ? TXT_NARRATOR : TXT_CHARA);
         }
+        line.voiced = count;
         var f = Minecraft.getInstance().font;
-        var text = CharaFont.rich(raw, count);
+        if (line.visible != count) {
+            line.text = count == plain.length() ? line.fullText : CharaFont.rich(raw, count);
+            line.visible = count;
+            line.rows = null;
+        }
         int color = tint(WHITE, alpha * ease(elapsed / 80F));
         if ((color >>> 24) < 5) return y;
         if (wrap == 0) {
-            g.drawString(f, text, x - f.width(CharaFont.rich(raw, -1)) / 2, y, color, false);
+            g.drawString(f, line.text, x - f.width(line.fullText) / 2, y, color, false);
             return y + 12;
         }
-        for (var row : f.split(text, wrap)) {
+        if (line.rows == null || line.wrap != wrap) {
+            line.rows = f.split(line.text, wrap);
+            line.wrap = wrap;
+        }
+        for (var row : line.rows) {
             g.drawString(f, row, x, y, color, false);
             y += 12;
         }
